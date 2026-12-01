@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadConfig } = require('../src/config');
+const { loadConfig, loadConfigWithDiagnosis, missingConfigVariables } = require('../src/config');
 
 const base = { FACTURATIONS_DATABASE_URL: 'postgresql://localhost/facturations', WAVE_BUSINESS_ID: 'business-one' };
 
@@ -165,4 +165,25 @@ test('Stripe test-mode payments cannot be enabled on a production instance', () 
     loadConfig({ ...production, FACTURATIONS_STRIPE_ALLOW_TEST_MODE: '' }).stripeAllowTestMode,
     false
   );
+});
+
+test('names every missing production variable without echoing any value', () => {
+  const secretUrl = 'postgresql://facturations_app:do-not-print@db.internal/facturations';
+  const env = { NODE_ENV: 'production', FACTURATIONS_DATABASE_URL: secretUrl,
+    FACTURATIONS_INTEGRATION_ENABLED: '1', FACTURATIONS_INTEGRATION_ISSUER: 'takatak-v1-staging' };
+  assert.deepEqual(missingConfigVariables(env), ['WAVE_BUSINESS_ID', 'FACTURATIONS_PUBLIC_ORIGIN',
+    'FACTURATIONS_TOTP_ENCRYPTION_KEY', 'FACTURATIONS_TRUST_PROXY',
+    'FACTURATIONS_INTEGRATION_AUDIENCE', 'FACTURATIONS_INTEGRATION_HMAC_SECRET']);
+  assert.throws(() => loadConfigWithDiagnosis(env), (error) => {
+    assert.match(error.message, /\(missing: WAVE_BUSINESS_ID, FACTURATIONS_PUBLIC_ORIGIN, /);
+    assert.doesNotMatch(error.message, /do-not-print|db\.internal|takatak-v1-staging/);
+    return true;
+  });
+});
+
+test('diagnosis leaves valid configs and value errors unchanged', () => {
+  assert.deepEqual(missingConfigVariables({}), []);
+  assert.deepEqual(loadConfigWithDiagnosis(base), loadConfig(base));
+  assert.throws(() => loadConfigWithDiagnosis({ PORT: 'abc' }),
+    { message: 'PORT must be an integer from 0 to 65535' });
 });

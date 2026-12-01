@@ -151,4 +151,34 @@ function loadConfig(env = process.env) {
   });
 }
 
-module.exports = { loadConfig };
+// Names (never values) of the variables a deployment still lacks, so a failed
+// start shows every missing setting in the host's logs at once.
+function missingConfigVariables(env = process.env) {
+  const blank = name => !String(env[name] || '').trim();
+  const missing = [];
+  const required = [];
+  if ((env.NODE_ENV || '').trim() === 'production') {
+    required.push('FACTURATIONS_DATABASE_URL', 'WAVE_BUSINESS_ID', 'FACTURATIONS_PUBLIC_ORIGIN',
+      'FACTURATIONS_TOTP_ENCRYPTION_KEY', 'FACTURATIONS_TRUST_PROXY');
+  }
+  if ((env.FACTURATIONS_INTEGRATION_ENABLED || '').trim()) {
+    required.push('FACTURATIONS_DATABASE_URL', 'WAVE_BUSINESS_ID', 'FACTURATIONS_INTEGRATION_ISSUER',
+      'FACTURATIONS_INTEGRATION_AUDIENCE', 'FACTURATIONS_INTEGRATION_HMAC_SECRET');
+  }
+  for (const name of required) {
+    if (blank(name) && !missing.includes(name)) missing.push(name);
+  }
+  return missing;
+}
+
+function loadConfigWithDiagnosis(env = process.env) {
+  try {
+    return loadConfig(env);
+  } catch (error) {
+    const missing = missingConfigVariables(env);
+    if (missing.length) error.message += ` (missing: ${missing.join(', ')})`;
+    throw error;
+  }
+}
+
+module.exports = { loadConfig, loadConfigWithDiagnosis, missingConfigVariables };

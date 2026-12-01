@@ -1,6 +1,6 @@
 'use strict';
 
-const { loadConfig } = require('./src/config');
+const { loadConfig, loadConfigWithDiagnosis } = require('./src/config');
 const { createServer } = require('./src/server');
 const { attachReadOnlyDashboardCookie } = require('./src/browser-dashboard-session');
 const { attachBrowserStaffLogin } = require('./src/browser-staff-login');
@@ -41,7 +41,7 @@ const { createPaymentEvidenceStore } = require('./src/payment-evidence-store');
 const { createIntegrationReplayGuard } = require('./src/integration-replay-guard');
 
 if (require.main === module) {
-  const config = loadConfig();
+  const config = loadConfigWithDiagnosis();
   let draftStore = null;
   let dashboardStore = null;
   let staffAuthStore = null;

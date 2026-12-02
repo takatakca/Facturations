@@ -1,5 +1,9 @@
 # Facturations — File des tâches
 
+## File au 2026-12-02
+
+La liste à jour, item par item, est [`FINALISATION.md`](FINALISATION.md). Les lignes ci-dessous (octobre) sont historiques : #158–#160 fusionnées, #171 ré-intégrée sur `claude/compassionate-dijkstra-kmyerl`, #165 à décider.
+
 Date de triage : 2026-10-28. Statuts : `DONE_PR` = code poussé mais pas nécessairement fusionné; `REVIEW` = attendre une revue autorisée; `BLOCKED_EXTERNAL` = preuve réelle ou accès opérateur absent. Les tâches peuvent évoluer; toujours comparer à GitHub avant d'agir.
 
 | Priorité | Tâche | État vérifié | Prochaine action |

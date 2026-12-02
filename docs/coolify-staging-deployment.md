@@ -64,7 +64,7 @@ What each command does:
 - **`ops:prepare-db`**
   - Verifies the migration lock.
   - Refuses any database that already contains a foreign schema (for example TAKATAK) or untracked tables.
-  - Applies migrations 001–045 exactly once.
+  - Applies migrations 001–046 exactly once (the count follows `db/migration-integrity-lock.json`).
   - Creates `facturations_app` and applies `ops/runtime-db-grants.sql`.
   - Re-running it is safe: it applies only what is pending.
 - **`check:runtime-db`** proves the app's role is least-privileged and uses an encrypted connection.
@@ -77,6 +77,16 @@ What each command does:
 Then restart the application once. Sign in at `https://<host>/internal/login?lang=fr` with email, password and authenticator code.
 
 After the first deployment, you may remove `FACTURATIONS_MIGRATION_DATABASE_URL` and `FACTURATIONS_RUNTIME_DB_PASSWORD` from the application environment. Add them back only to run future migrations.
+
+## If the application restarts in a loop (no Terminal, 0 migrations)
+
+The console in step 3 opens only while the container runs. In `NODE_ENV=production` the app refuses to start until every required variable is set, so a missing variable means: container exits → Coolify restarts it → no Terminal → migrations stay at 0 → the proxy shows "Site not available" (503) and a self-signed certificate.
+
+1. Coolify → application → **Logs**. The first line names the problem and lists every missing variable by name, for example `(missing: WAVE_BUSINESS_ID)`. Values are never printed.
+2. Add the missing variables from the table in step 2, then **Redeploy**.
+3. Once the container stays up, run step 3. `/ready` returns 200 only after `ops:prepare-db` and the restart.
+
+`WAVE_BUSINESS_ID` is written on every row and cannot be changed later without migrating data. Use the real Wave business id of GROUPE TAKATAK (Wave → the business's settings, or the API's `businesses` query), and give TAKATAK the same value as `FACTURATIONS_BUSINESS_ID`.
 
 ## 4. Verify
 

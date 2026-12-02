@@ -1,5 +1,9 @@
 # Facturations — État vérifié du projet
 
+## État au 2026-12-02
+
+`main` `d74fb98` : code et CI verts. Production **non démarrée** : application et base existent dans Coolify, mais le conteneur s'arrête faute de `WAVE_BUSINESS_ID`; migrations 0/46. Détail item par item : [`FINALISATION.md`](FINALISATION.md).
+
 Dernière vérification de GitHub : **2026-10-28**. Source de vérité : [`AGENTS.md`](../AGENTS.md), [`README.md`](../README.md), [audit #27](https://github.com/takatakca/Facturations/issues/27) et [GO / NO-GO](staging-go-no-go.md). Ce document est un instantané, **pas** une preuve de déploiement.
 
 ## Vérification du 28 octobre 2026

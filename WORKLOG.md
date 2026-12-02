@@ -3,5 +3,5 @@
 Newest first, one line per piece of work. Rule: `AGENTS.md` › Work log rule.
 Format: `YYYY-MM-DD | agent | branch → PR | status | what | next step`
 
-- 2026-12-02 | claude (session 01KBGh1v) | claude/compassionate-dijkstra-kmyerl → PR #172 | PR #172 | audit Coolify (WAVE_BUSINESS_ID manquant → boucle → 0/46), FINALISATION.md, ré-intégration #171, diagnostic des variables manquantes, skills TAKATAK | gestes du propriétaire : FINALISATION items 10–12 puis 14
+- 2026-12-02 | claude (session 01KBGh1v) | claude/compassionate-dijkstra-kmyerl → PR #172 | done (fusionnée 909887a) | audit Coolify (WAVE_BUSINESS_ID manquant → boucle → 0/46), FINALISATION.md, ré-intégration #171, diagnostic des variables manquantes, skills TAKATAK | gestes du propriétaire : FINALISATION items 10–12 puis 14
 - 2026-10-08 | claude (owner setup) | default branch | done | Added the work log rule, this log and the stop reminder | every agent follows AGENTS.md › Work log rule

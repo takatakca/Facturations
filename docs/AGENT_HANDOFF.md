@@ -1,5 +1,12 @@
 # Facturations — Relève entre agents
 
+## Reprise du 2026-12-03 — claude (session 01KBGh1v)
+
+- **Avant :** `main` `467ff32`, 0 PR ouverte; site `503` (variables Coolify toujours absentes).
+- **Fait :** ré-intégration du correctif de la PR #165. Sur `main`, `readJson` restait en attente si le client coupait la connexion en plein envoi (reproduit); le nouveau lecteur `src/http-json-body.js` rejette, refuse les `Content-Length` invalides et ferme la connexion sur 413.
+- **Reste :** uniquement les gestes du propriétaire de `FINALISATION.md` (items 10–12, 14, 16–17, 21–26).
+— signé : claude (session 01KBGh1v) @ Claude Code cloud · 2026-12-03
+
 ## Reprise du 2026-12-02 — claude (session 01KBGh1v), branche `claude/compassionate-dijkstra-kmyerl`
 
 - **État lu avant :** `main` `d74fb98`, aucune PR ouverte; #158, #159, #160 fusionnées; #165 et #171 fermées sans fusion. `facturations.bolon.ca` → serveur Coolify, `503 Site not available`, certificat auto-signé (constaté en direct).

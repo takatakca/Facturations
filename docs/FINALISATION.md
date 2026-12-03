@@ -42,7 +42,7 @@ Ce fichier ne contient ni secret, ni valeur de variable, ni donnée client. Il n
 | 24 | Processeur de paiement (Stripe optionnel : `FACTURATIONS_STRIPE_WEBHOOK_SECRET`) | PROPRIÉTAIRE | Optionnel; mode test interdit en production |
 | 25 | Intégration TAKATAK (`FACTURATIONS_INTEGRATION_*`) | PROPRIÉTAIRE | Rester désactivée tant que 10–16 ne sont pas faits; le secret HMAC est partagé avec TAKATAK |
 | 26 | Revue humaine indépendante + approbation d'hébergement (GO/NO-GO) | PROPRIÉTAIRE | `npm run go-no-go:staging` avec preuves réelles; `docs/staging-go-no-go.md` |
-| 27 | Correctif « JSON abort » de la PR #165 (fermée sans fusion, diff divergent) | BLOQUÉ | Décision : ré-intégrer dans une PR dédiée ou abandonner |
+| 27 | Lecteur JSON borné : une coupure client en plein envoi ne bloque plus la requête; `Content-Length` invalide refusé; 413 ferme la connexion (correctif de la PR #165, fermée sans fusion) | FAIT | Ré-intégré le 2026-12-03 (`src/http-json-body.js`, 6 tests); blocage reproduit sur l'ancien code |
 | 28 | Flux IA / voix (ambiguïté, injection, envoi accidentel) | BLOQUÉ | Après staging; intégration ChatGPT à autoriser séparément |
 
 ## Ordre d'exécution une fois les secrets posés

@@ -1,5 +1,20 @@
 # Facturations — File des tâches
 
+## Priorités à jour — 2026-12-05
+
+| Priorité | Travail | Statut réel | Condition de clôture |
+| --- | --- | --- | --- |
+| P0 | [#178] Démarrage découplé de Wave | **CODE FUSIONNÉ** `608b9c0d`, CI verte | Déploiement réel du SHA vérifié dans Coolify |
+| P0 | Mettre `FACTURATIONS_BUSINESS_ID` / DB / origine HTTPS / MFA dans la **ressource Coolify dédiée** | **BLOQUÉ : accès Coolify non connecté** | Paramètres vérifiés dans l'environnement privé, aucun secret public |
+| P0 | Exécuter `ops:prepare-db` sur la base dédiée après sauvegarde et contrôle du nom | **NON EXÉCUTÉ DANS CETTE SESSION** | Ledger complet, `check:runtime-db` réussi, aucune base d'un autre projet |
+| P0 | Attester certificat, `/health` et `/ready` externes | **CODE DE PREUVE EN PR**, HTTPS non confirmé | `npm run ops:verify-production` = PASS + certificat public + les deux HTTP 200 |
+| P0 | Clients / brouillons et articles / taxes saisies | **CODE EXISTANT**, usage réel non validé | Sessions OWNER réelles, permission croisée interdite, saisie et persistance vérifiées |
+| P1 | Catalogue autonome de produits/services et taux fiscaux réutilisables | **À CONSTRUIRE** | Migration, CRUD propriétaire, tests DB et formulaires FR/EN |
+| P1 | Paiement Stripe en mode live | **INCOMPLET** (webhook de preuve seulement) | Checkout/intent validé avec compte réel et consentement, pas de fausse preuve |
+| P1 | Comptabilité double entrée et reporting de parité Wave | **À CONSTRUIRE** | Journal équilibré, rapports et contrôles d'intégrité propres à Facturations |
+
+Le tableau ci-dessous est historique et ne remplace pas ces priorités.
+
 ## File au 2026-12-02
 
 La liste à jour, item par item, est [`FINALISATION.md`](FINALISATION.md). Les lignes ci-dessous (octobre) sont historiques : #158–#160 fusionnées, #171 ré-intégrée sur `claude/compassionate-dijkstra-kmyerl`, #165 à décider.

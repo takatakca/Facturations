@@ -1,5 +1,14 @@
 # Facturations — Décisions et contraintes
 
+## Décision propriétaire supérieure et vérifiée — 2026-12-04/05
+
+- **D-014 (ADOPTÉE)** : abandon du fournisseur Wave, développement d'une application Facturations interne avec parité fonctionnelle cible (cf. `docs/SPEC-PARITE-WAVE.md` et PR #175, #176, #177). `FACTURATIONS_BUSINESS_ID` identifie le périmètre de la base Facturations; `WAVE_BUSINESS_ID` n'est plus nécessaire au démarrage depuis [PR #178](https://github.com/takatakca/Facturations/pull/178), fusionnée au SHA `608b9c0ddf8ae48405c7021601d0555aed6bc077`. Les décisions précédentes mentionnant Wave s'appliquent à l'historique, pas à la nouvelle architecture.
+- **D-015 (EN COURS)** : avant de déclarer production LIVE, capturer preuve TLS public valide et `GET /health` + `GET /ready` à 200 depuis l'extérieur. Le code de contrôle ne remplace pas une vérification du SHA déployé, du rôle runtime, des migrations ou de Stripe.
+- **D-016 (NON VALIDÉE)** : aucune configuration ou exécution réelle Coolify, migration, émission, email ou opération Stripe n'est attestée dans cette session. Un webhook d'observation Stripe ne constitue pas le Checkout ni un paiement.
+
+Les décisions historiques restent reproduites ci-dessous pour traçabilité et ne doivent pas être appliquées lorsqu'elles contredisent D-014.
+
+
 Historique de décisions techniques observées, vérifié au **2026-10-28**. Ce document distingue expressément les décisions déjà inscrites au dépôt des propositions encore soumises à revue.
 
 | ID | Décision/contrainte | Source | État |

@@ -1,5 +1,12 @@
 # Facturations — Déploiement vérifiable, sans production implicite
 
+## État actuel réconcilié au 2026-12-05
+
+[#178 fusionnée](https://github.com/takatakca/Facturations/pull/178) (`main` `608b9c0ddf8ae48405c7021601d0555aed6bc077`) supprime l'exigence `WAVE_BUSINESS_ID` pour le démarrage. Utiliser `FACTURATIONS_BUSINESS_ID` avec la base PostgreSQL **dédiée**. Les instructions d'octobre et du 2 décembre qui réclament encore Wave sont **historiques**, et ne prouvent pas l'état présent du serveur. Ne pas réactiver Wave.
+
+Lire [PRODUCTION_STARTUP_NO_WAVE.md](PRODUCTION_STARTUP_NO_WAVE.md) pour la configuration opérateur, les migrations et la preuve publique indépendante. `npm run ops:verify-production` vérifie avec TLS approuvé `/health` et `/ready`; ce contrôle ne valide pas automatiquement le SHA servi, les transactions Stripe ni l'authentification. Depuis cette session, Coolify n'est pas connecté, et aucune réponse HTTPS 200 n'est attestée.
+
+
 ## Constat du 2026-12-02
 
 Cible retenue : Coolify sur Contabo (#159 fusionnée), `facturations.bolon.ca` y pointe. Proxy : `503 Site not available`, certificat auto-signé → aucun conteneur sain. Cause : variables de production manquantes (`WAVE_BUSINESS_ID` au moins). Marche à suivre : [`coolify-staging-deployment.md`](coolify-staging-deployment.md) et [`FINALISATION.md`](FINALISATION.md). Aucune migration appliquée (0/46).

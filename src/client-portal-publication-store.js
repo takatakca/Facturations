@@ -116,7 +116,7 @@ function createClientPortalPublicationStore({pool,businessId}={}){
            JOIN invoice_customers c
              ON c.business_id=d.business_id AND c.id=d.customer_id
           WHERE q.business_id=$1 AND q.id=$2
-          FOR SHARE OF q,i,d,c`,
+          FOR SHARE OF c`,
         [tenant,qualifiedDocumentId]
       );
       if(!chain.rows.length) throw new ClientPortalPublicationError('QUALIFIED_DOCUMENT_NOT_FOUND',404);
@@ -195,7 +195,7 @@ function createClientPortalPublicationStore({pool,businessId}={}){
       const ownerId=await requireOwner(client,input);
       const publication=await client.query(
         `SELECT id FROM facturations_client_portal_publications
-          WHERE business_id=$1 AND id=$2 FOR SHARE`,
+          WHERE business_id=$1 AND id=$2`,
         [tenant,publicationId]
       );
       if(!publication.rows.length) throw new ClientPortalPublicationError('PUBLICATION_NOT_FOUND',404);

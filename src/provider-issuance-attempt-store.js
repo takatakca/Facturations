@@ -100,8 +100,7 @@ function createProviderIssuanceAttemptStore({ pool, businessId }) {
              ON d.business_id=a.business_id AND d.id=a.draft_id
           WHERE a.business_id=$1 AND a.id=$2
             AND a.state='AUTHORIZED_PENDING_PROVIDER'
-            AND a.provider='WAVE' AND d.status='DRAFT'
-          FOR SHARE OF a,d`,
+            AND a.provider='WAVE' AND d.status='DRAFT'`,
         [tenant, authorizationId]
       );
       if (!authorized.rows.length) {

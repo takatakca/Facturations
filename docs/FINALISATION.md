@@ -24,8 +24,8 @@ Ce fichier ne contient ni secret, ni valeur de variable, ni donnée client. Il n
 | 6 | Guide Coolify : boucle de redémarrage, 001–046 | FAIT | `docs/coolify-staging-deployment.md` |
 | 7 | DNS `facturations.bolon.ca` → serveur Coolify | FAIT | Constaté en direct le 2026-12-02 |
 | 8 | Application et base PostgreSQL créées dans Coolify | FAIT | Selon la coordination; l'application ne tourne pas (item 9) |
-| 9 | Conteneur démarré dans Coolify (Terminal accessible) | BLOQUÉ | Attend les items 10 et 11, puis *Redeploy* |
-| 10 | `WAVE_BUSINESS_ID` dans Coolify | PROPRIÉTAIRE | Identifiant réel de l'entreprise Wave. Clé de locataire **permanente** (écrite dans chaque ligne). Donner la même valeur à TAKATAK comme `FACTURATIONS_BUSINESS_ID` |
+| 9 | Conteneur démarré dans Coolify (Terminal accessible) | PROPRIÉTAIRE | Ne dépend plus de Wave (PR #178). Reste `FACTURATIONS_BUSINESS_ID` (item 10), puis *Redeploy* |
+| 10 | `FACTURATIONS_BUSINESS_ID` dans Coolify | PROPRIÉTAIRE | **Seul geste propriétaire restant côté code** : clé de locataire **permanente** propre à l'app (texte court stable, ex. `groupe-takatak`), écrite dans chaque ligne. Aucune variable Wave. Même valeur chez TAKATAK. Voir `docs/PRODUCTION-CHECKLIST.md` |
 | 11 | Autres variables obligatoires : `FACTURATIONS_DATABASE_URL` (rôle runtime), `FACTURATIONS_PUBLIC_ORIGIN=https://facturations.bolon.ca`, `FACTURATIONS_TOTP_ENCRYPTION_KEY` (64 hex), `FACTURATIONS_TRUST_PROXY=1`, `NODE_ENV=production` | PROPRIÉTAIRE | À vérifier dans Coolify; le journal du prochain démarrage les nomme si elles manquent |
 | 12 | Variables de préparation BD : `FACTURATIONS_MIGRATION_DATABASE_URL`, `FACTURATIONS_RUNTIME_DB_ROLE`, `FACTURATIONS_RUNTIME_DB_PASSWORD` | PROPRIÉTAIRE | Secrets; jamais dans le dépôt |
 | 13 | Certificat HTTPS Let's Encrypt | BLOQUÉ | Le contrôle de santé exige `/ready`, qui ne passe qu'après les migrations (item 14) et un redémarrage; Coolify émet alors le certificat |

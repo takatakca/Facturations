@@ -2,6 +2,7 @@
 
 // This module only calculates a preview. It NEVER persists, issues, sends, or posts invoices.
 const { hasUnpairedSurrogate } = require('./unicode-validation');
+const { hasLegalQuebecRate } = require('./quebec-sales-taxes');
 const MAX_TOTAL_CENTS = 1_000_000_000_000;
 
 class DraftValidationError extends Error {
@@ -98,12 +99,16 @@ function previewDraft(payload) {
       throw new DraftValidationError('INVALID_TAX_CODE');
     }
     taxCodes.add(code);
-    return {
+    const tax = {
       code,
       label: text(item.label, 80, 'INVALID_TAX_LABEL'),
-      // 5000 = 5.000%; 9975 = 9.975%. No jurisdictional rate is assumed.
+      // 5000 = 5.000%; 9975 = 9.975%. No rate is assumed or prefilled here.
       rateMilliPercent: integer(item.rateMilliPercent, 0, 100000, 'INVALID_TAX_RATE'),
     };
+    // A tax named TPS/GST or TVQ/QST must carry its legal rate (5 % / 9.975 %):
+    // inverted labels are refused before anything is stored.
+    if (!hasLegalQuebecRate(tax)) throw new DraftValidationError('TAX_RATE_MISMATCH');
+    return tax;
   });
   let subtotal = 0n;
   let taxableSubtotal = 0n;

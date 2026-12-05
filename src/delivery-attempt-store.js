@@ -89,8 +89,7 @@ function createDeliveryAttemptStore({ pool, businessId }) {
              ON q.business_id=a.business_id AND q.id=a.qualified_document_id
            JOIN facturations_issued_invoices AS i
              ON i.business_id=a.business_id AND i.id=a.issued_invoice_id
-          WHERE a.business_id=$1 AND a.id=$2
-          FOR SHARE OF a,q,i`,
+          WHERE a.business_id=$1 AND a.id=$2`,
         [tenant, authorizationId]
       );
       if (!found.rows.length) throw new DeliveryAttemptError('AUTHORIZATION_NOT_FOUND', 404);

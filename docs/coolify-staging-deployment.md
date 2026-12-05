@@ -33,7 +33,7 @@ TAKATAK server ──HTTPS + signed 60 s token──▶ /integration/v1/*  (draf
 | `NODE_ENV` | `production` |
 | `FACTURATIONS_TRUST_PROXY` | `1` |
 | `FACTURATIONS_PUBLIC_ORIGIN` | `https://<facturations-staging-host>` (exact, no trailing slash) |
-| `WAVE_BUSINESS_ID` | the GROUPE TAKATAK business id (also used by TAKATAK as `FACTURATIONS_BUSINESS_ID`) |
+| `FACTURATIONS_BUSINESS_ID` | the app's own permanent tenant key, a short stable text you choose once (for example `groupe-takatak`); the same value is used by TAKATAK as `FACTURATIONS_BUSINESS_ID`. No Wave variable is needed. |
 | `FACTURATIONS_TOTP_ENCRYPTION_KEY` | `openssl rand -hex 32` (64 hex characters) |
 | `FACTURATIONS_MIGRATION_DATABASE_URL` | internal URL from step 1 + `?sslmode=no-verify` |
 | `FACTURATIONS_RUNTIME_DB_ROLE` | `facturations_app` |
@@ -82,11 +82,11 @@ After the first deployment, you may remove `FACTURATIONS_MIGRATION_DATABASE_URL`
 
 The console in step 3 opens only while the container runs. In `NODE_ENV=production` the app refuses to start until every required variable is set, so a missing variable means: container exits → Coolify restarts it → no Terminal → migrations stay at 0 → the proxy shows "Site not available" (503) and a self-signed certificate.
 
-1. Coolify → application → **Logs**. The first line names the problem and lists every missing variable by name, for example `(missing: WAVE_BUSINESS_ID)`. Values are never printed.
+1. Coolify → application → **Logs**. The first line names the problem and lists every missing variable by name, for example `(missing: FACTURATIONS_BUSINESS_ID)`. Values are never printed.
 2. Add the missing variables from the table in step 2, then **Redeploy**.
 3. Once the container stays up, run step 3. `/ready` returns 200 only after `ops:prepare-db` and the restart.
 
-`WAVE_BUSINESS_ID` is written on every row and cannot be changed later without migrating data. Use the real Wave business id of GROUPE TAKATAK (Wave → the business's settings, or the API's `businesses` query), and give TAKATAK the same value as `FACTURATIONS_BUSINESS_ID`.
+`FACTURATIONS_BUSINESS_ID` is written on every row and cannot be changed later without migrating data. It is the app's own key (Wave is abandoned, `docs/DECISION-APP-MAISON-2026-12-04.md`); the legacy `WAVE_BUSINESS_ID` is read only as a fallback for a database created before the rename. Give TAKATAK the same value.
 
 ## 4. Verify
 
@@ -103,7 +103,7 @@ FACTURATIONS_ORIGIN=https://<facturations-staging-host>
 FACTURATIONS_INTEGRATION_HMAC_SECRET=<same secret>
 FACTURATIONS_INTEGRATION_ISSUER=<same issuer>
 FACTURATIONS_INTEGRATION_AUDIENCE=<same audience>
-FACTURATIONS_BUSINESS_ID=<WAVE_BUSINESS_ID>
+FACTURATIONS_BUSINESS_ID=<same value as the Facturations application>
 ```
 
 TAKATAK **Admin → Billing • Facturations** then shows "Configured". Drafts it creates appear in Facturations under **Brouillons à examiner** (`/internal/review`).

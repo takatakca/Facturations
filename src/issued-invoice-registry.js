@@ -108,8 +108,7 @@ function createIssuedInvoiceRegistry({ pool, businessId }) {
            FROM facturations_issuance_authorizations AS a
            JOIN invoice_drafts AS d
              ON d.business_id=a.business_id AND d.id=a.draft_id
-          WHERE a.business_id=$1 AND a.id=$2 AND a.draft_id=$3
-          FOR SHARE OF a,d`,
+          WHERE a.business_id=$1 AND a.id=$2 AND a.draft_id=$3`,
         [tenant, attempt.authorization_id, attempt.draft_id]
       );
       if (!chainResult.rows.length) {

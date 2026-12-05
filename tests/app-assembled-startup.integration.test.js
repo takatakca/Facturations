@@ -16,14 +16,17 @@ test('assembled app boots with dedicated disposable PostgreSQL settings and deni
     assert.equal(target.pathname, '/facturations_test');
     assert.equal(process.env.FACTURATIONS_DATABASE_URL, undefined, 'Never share application database with tests');
 
-    // Deliberately do not inherit the caller's environment: no production Wave,
-    // administrative key, customer information or deployed host can reach this child.
+    // Deliberately do not inherit the caller's environment: no production
+    // credentials, administrative key, customer information or deployed host
+    // can reach this child. The child also receives no Wave variable at all:
+    // the application must boot on FACTURATIONS_BUSINESS_ID alone
+    // (Wave abandoned, decision 2026-12-04).
     const child = spawn(process.execPath, ['app.js'], {
       cwd: join(__dirname, '..'),
       env: {
         PORT: '0',
         FACTURATIONS_DATABASE_URL: DATABASE,
-        WAVE_BUSINESS_ID: 'startup-' + crypto.randomUUID(),
+        FACTURATIONS_BUSINESS_ID: 'startup-' + crypto.randomUUID(),
         FACTURATIONS_PUBLIC_ORIGIN: 'https://facturations.example.test',
         FACTURATIONS_TOTP_ENCRYPTION_KEY: 'a'.repeat(64), // Synthetic CI key only.
       },

@@ -27,11 +27,16 @@ function loadConfig(env = process.env) {
     throw new Error('TAKATAK_ADMIN_KEY must contain at least 32 characters');
   }
   const databaseUrl = (env.FACTURATIONS_DATABASE_URL || '').trim();
-  const businessId = (env.WAVE_BUSINESS_ID || '').trim();
+  // The application is independent from Wave (decision 2026-12-04): its tenant
+  // scope is its own FACTURATIONS_BUSINESS_ID and no Wave variable is required
+  // to start. WAVE_BUSINESS_ID stays accepted as a legacy fallback only, so a
+  // dedicated database created before the rename keeps its existing scope.
+  const businessId = (env.FACTURATIONS_BUSINESS_ID || '').trim() ||
+    (env.WAVE_BUSINESS_ID || '').trim();
   if (Boolean(databaseUrl) !== Boolean(businessId)) {
-    throw new Error('FACTURATIONS_DATABASE_URL and WAVE_BUSINESS_ID must be configured together');
+    throw new Error('FACTURATIONS_DATABASE_URL and FACTURATIONS_BUSINESS_ID must be configured together');
   }
-  if (businessId.length > 200) throw new Error('WAVE_BUSINESS_ID is too long');
+  if (businessId.length > 200) throw new Error('FACTURATIONS_BUSINESS_ID is too long');
   if (databaseUrl && !/^postgres(?:ql)?:\/\//.test(databaseUrl)) {
     throw new Error('FACTURATIONS_DATABASE_URL must be a PostgreSQL URL');
   }
@@ -158,15 +163,22 @@ function missingConfigVariables(env = process.env) {
   const missing = [];
   const required = [];
   if ((env.NODE_ENV || '').trim() === 'production') {
-    required.push('FACTURATIONS_DATABASE_URL', 'WAVE_BUSINESS_ID', 'FACTURATIONS_PUBLIC_ORIGIN',
+    required.push('FACTURATIONS_DATABASE_URL', 'FACTURATIONS_PUBLIC_ORIGIN',
       'FACTURATIONS_TOTP_ENCRYPTION_KEY', 'FACTURATIONS_TRUST_PROXY');
   }
   if ((env.FACTURATIONS_INTEGRATION_ENABLED || '').trim()) {
-    required.push('FACTURATIONS_DATABASE_URL', 'WAVE_BUSINESS_ID', 'FACTURATIONS_INTEGRATION_ISSUER',
+    required.push('FACTURATIONS_DATABASE_URL', 'FACTURATIONS_INTEGRATION_ISSUER',
       'FACTURATIONS_INTEGRATION_AUDIENCE', 'FACTURATIONS_INTEGRATION_HMAC_SECRET');
   }
   for (const name of required) {
     if (blank(name) && !missing.includes(name)) missing.push(name);
+  }
+  // The business ID heads the list when it is required: either the production
+  // set or the integration set needs it, and the legacy Wave fallback counts.
+  const businessIdRequired = (env.NODE_ENV || '').trim() === 'production' ||
+    Boolean((env.FACTURATIONS_INTEGRATION_ENABLED || '').trim());
+  if (businessIdRequired && blank('FACTURATIONS_BUSINESS_ID') && blank('WAVE_BUSINESS_ID')) {
+    missing.unshift('FACTURATIONS_BUSINESS_ID');
   }
   return missing;
 }

@@ -30,9 +30,45 @@ test('rejects invalid ports, weak admin keys and incomplete database configurati
     assert.throws(() => loadConfig({ PORT: port }), /PORT/);
   }
   assert.throws(() => loadConfig({ TAKATAK_ADMIN_KEY: 'short' }), /TAKATAK_ADMIN_KEY/);
-  assert.throws(() => loadConfig({ FACTURATIONS_DATABASE_URL: 'postgres://localhost/test' }), /WAVE_BUSINESS_ID/);
+  assert.throws(() => loadConfig({ FACTURATIONS_DATABASE_URL: 'postgres://localhost/test' }), /FACTURATIONS_BUSINESS_ID/);
   assert.throws(() => loadConfig({ WAVE_BUSINESS_ID: 'one' }), /FACTURATIONS_DATABASE_URL/);
   assert.throws(() => loadConfig({ FACTURATIONS_DATABASE_URL: 'https://example.test', WAVE_BUSINESS_ID: 'one' }), /PostgreSQL/);
+});
+
+test('starts on its own business ID with no Wave variable at all', () => {
+  const config = loadConfig({ FACTURATIONS_DATABASE_URL: 'postgresql://localhost/facturations',
+    FACTURATIONS_BUSINESS_ID: ' own-business ' });
+  assert.equal(config.businessId, 'own-business');
+  assert.equal(config.waveToken, '');
+});
+
+test('prefers FACTURATIONS_BUSINESS_ID over the legacy Wave fallback', () => {
+  const config = loadConfig({ FACTURATIONS_DATABASE_URL: 'postgresql://localhost/facturations',
+    FACTURATIONS_BUSINESS_ID: 'own-business', WAVE_BUSINESS_ID: 'legacy-wave-business' });
+  assert.equal(config.businessId, 'own-business');
+  const legacyOnly = loadConfig({ FACTURATIONS_DATABASE_URL: 'postgresql://localhost/facturations',
+    WAVE_BUSINESS_ID: 'legacy-wave-business' });
+  assert.equal(legacyOnly.businessId, 'legacy-wave-business');
+});
+
+test('production loads with FACTURATIONS_BUSINESS_ID and zero Wave variables', () => {
+  const config = loadConfig({
+    NODE_ENV: 'production',
+    PORT: '3000',
+    FACTURATIONS_DATABASE_URL: 'postgresql://db.example.test/facturations',
+    FACTURATIONS_BUSINESS_ID: 'own-business',
+    FACTURATIONS_PUBLIC_ORIGIN: 'https://facturations.example.test',
+    FACTURATIONS_TOTP_ENCRYPTION_KEY: 'ab'.repeat(32),
+    FACTURATIONS_TRUST_PROXY: '1',
+  });
+  assert.equal(config.businessId, 'own-business');
+  assert.equal(config.waveToken, '');
+});
+
+test('missing diagnosis accepts the legacy Wave business ID as configured', () => {
+  const missing = missingConfigVariables({ NODE_ENV: 'production', WAVE_BUSINESS_ID: 'legacy-wave-business' });
+  assert.ok(!missing.includes('FACTURATIONS_BUSINESS_ID'));
+  assert.ok(missing.includes('FACTURATIONS_DATABASE_URL'));
 });
 
 test('browser login requires paired strong secret, dedicated database and exact HTTPS origin', () => {
@@ -62,7 +98,7 @@ test('production fails closed unless the dedicated database and HTTPS browser se
     NODE_ENV: 'production',
     PORT: '3000',
     FACTURATIONS_DATABASE_URL: 'postgresql://db.example.test/facturations',
-    WAVE_BUSINESS_ID: 'business-one',
+    FACTURATIONS_BUSINESS_ID: 'business-one',
     FACTURATIONS_PUBLIC_ORIGIN: 'https://facturations.example.test',
     FACTURATIONS_TOTP_ENCRYPTION_KEY: secret,
     FACTURATIONS_TRUST_PROXY: '1',
@@ -171,11 +207,11 @@ test('names every missing production variable without echoing any value', () => 
   const secretUrl = 'postgresql://facturations_app:do-not-print@db.internal/facturations';
   const env = { NODE_ENV: 'production', FACTURATIONS_DATABASE_URL: secretUrl,
     FACTURATIONS_INTEGRATION_ENABLED: '1', FACTURATIONS_INTEGRATION_ISSUER: 'takatak-v1-staging' };
-  assert.deepEqual(missingConfigVariables(env), ['WAVE_BUSINESS_ID', 'FACTURATIONS_PUBLIC_ORIGIN',
+  assert.deepEqual(missingConfigVariables(env), ['FACTURATIONS_BUSINESS_ID', 'FACTURATIONS_PUBLIC_ORIGIN',
     'FACTURATIONS_TOTP_ENCRYPTION_KEY', 'FACTURATIONS_TRUST_PROXY',
     'FACTURATIONS_INTEGRATION_AUDIENCE', 'FACTURATIONS_INTEGRATION_HMAC_SECRET']);
   assert.throws(() => loadConfigWithDiagnosis(env), (error) => {
-    assert.match(error.message, /\(missing: WAVE_BUSINESS_ID, FACTURATIONS_PUBLIC_ORIGIN, /);
+    assert.match(error.message, /\(missing: FACTURATIONS_BUSINESS_ID, FACTURATIONS_PUBLIC_ORIGIN, /);
     assert.doesNotMatch(error.message, /do-not-print|db\.internal|takatak-v1-staging/);
     return true;
   });

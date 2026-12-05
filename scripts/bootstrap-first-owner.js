@@ -7,7 +7,8 @@
 //   node scripts/bootstrap-first-owner.js --email=owner@example.test --rotate-pending-secret
 //
 // Environment: FACTURATIONS_MIGRATION_DATABASE_URL (owner/migrator URL of the
-// dedicated database), WAVE_BUSINESS_ID, FACTURATIONS_TOTP_ENCRYPTION_KEY.
+// dedicated database), FACTURATIONS_BUSINESS_ID (legacy WAVE_BUSINESS_ID still
+// accepted as a fallback), FACTURATIONS_TOTP_ENCRYPTION_KEY.
 // The generated password and TOTP secret are printed ONCE to this console.
 
 const readline = require('node:readline');
@@ -64,10 +65,11 @@ async function confirmInteractively(context, email) {
 
 async function main() {
   const databaseUrl = (process.env.FACTURATIONS_MIGRATION_DATABASE_URL || '').trim();
-  const businessId = (process.env.WAVE_BUSINESS_ID || '').trim();
+  const businessId = (process.env.FACTURATIONS_BUSINESS_ID || '').trim() ||
+    (process.env.WAVE_BUSINESS_ID || '').trim();
   const encryptionKeyHex = (process.env.FACTURATIONS_TOTP_ENCRYPTION_KEY || '').trim();
   if (!/^postgres(?:ql)?:\/\//u.test(databaseUrl) || !businessId || !/^[a-f0-9]{64}$/iu.test(encryptionKeyHex)) {
-    throw new Error('FACTURATIONS_MIGRATION_DATABASE_URL, WAVE_BUSINESS_ID and FACTURATIONS_TOTP_ENCRYPTION_KEY are required');
+    throw new Error('FACTURATIONS_MIGRATION_DATABASE_URL, FACTURATIONS_BUSINESS_ID and FACTURATIONS_TOTP_ENCRYPTION_KEY are required');
   }
   const email = argument('email');
   const pool = new Pool({ connectionString: databaseUrl, max: 2, connectionTimeoutMillis: 10000 });

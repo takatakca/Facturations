@@ -4,6 +4,7 @@
 Newest first, one line per piece of work. Rule: `AGENTS.md` › Work log rule.
 Format: `YYYY-MM-DD | agent | branch → PR | status | what | next step`
 
+- 2026-12-05 | claude Sonnet (session 01YAyd8s) | claude/admiring-darwin-f1nrhh → PR à ouvrir | done (poussé, PR non ouverte) | Phase 1 parité Wave, lot 1 : catalogue produits/services + taux de taxes réutilisables (migration 047 append-only, magasin OWNER, tests PG) | lot 2 : routes/formulaires FR/EN, puis Checkout Stripe (test), rapports TPS/TVQ et vieillissement — signé Claude Sonnet 5.5
 - 2026-12-05 | claude (session 01Hdrs2X) | claude/adoring-sagan-ki1p4h → PR #180 | done (fusionnée e30a848) | audit du démarrage production : verrous de lignes refusés au rôle runtime (503 approbation), garde taux TPS 5 % / TVQ 9,975 %, liste de contrôle production | FACTURATIONS_BUSINESS_ID dans Coolify (geste de Matt); PR #179 : CI corrigée (actions épinglées, sonde live seulement planifiée)
 - 2026-12-04 | taktak | decouplage-wave-demarrage → PR #178 | PR #178 | découplage Wave au démarrage (décision app maison 2026-12-04) : FACTURATIONS_BUSINESS_ID propre à l'app, WAVE_BUSINESS_ID en repli hérité seulement, démarrage sans aucune variable Wave | fusion seulement si les checks requis sont verts; ensuite poser FACTURATIONS_BUSINESS_ID dans Coolify (geste séparé)
 - 2026-12-03 | claude (session 01KBGh1v) | claude/compassionate-dijkstra-kmyerl → PR #174 | PR #174 | ré-intégration du lecteur JSON borné de la PR #165 (coupure client ne bloque plus) | fusion après CI verte; puis gestes du propriétaire (FINALISATION)

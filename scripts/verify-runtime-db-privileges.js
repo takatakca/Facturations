@@ -3,6 +3,9 @@
 const { Pool } = require('pg');
 
 const EXPECTED_TABLES = Object.freeze([
+  'facturations_catalog_item_versions',
+  'facturations_catalog_items',
+  'facturations_tax_rate_versions',
   'facturations_client_access_links',
   'facturations_client_portal_publication_revocations',
   'facturations_client_portal_publications',

@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 
--- Provision only AFTER migrations 001-046, using the migration/owner role.
+-- Provision only AFTER migrations 001-047, using the migration/owner role.
 -- Required psql variables:
 --   -v runtime_role=facturations_app
 --   -v database_name=facturations
@@ -67,7 +67,10 @@ GRANT SELECT ON
   facturations_client_portal_publications,
   facturations_client_portal_publication_revocations,
   facturations_email_provider_evidence_summary,
-  facturations_payment_evidence_summary
+  facturations_payment_evidence_summary,
+  facturations_tax_rate_versions,
+  facturations_catalog_items,
+  facturations_catalog_item_versions
 TO :"runtime_role";
 
 GRANT INSERT ON
@@ -103,7 +106,10 @@ GRANT INSERT ON
   facturations_client_access_links,
   facturations_client_sessions,
   facturations_client_portal_publications,
-  facturations_client_portal_publication_revocations
+  facturations_client_portal_publication_revocations,
+  facturations_tax_rate_versions,
+  facturations_catalog_items,
+  facturations_catalog_item_versions
 TO :"runtime_role";
 
 GRANT UPDATE ON

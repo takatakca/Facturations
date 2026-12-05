@@ -52,6 +52,7 @@ Ce fichier ne contient ni secret, ni valeur de variable, ni donnée client. Il n
 | 25 | Intégration TAKATAK (`FACTURATIONS_INTEGRATION_*`) | PROPRIÉTAIRE | Rester désactivée tant que 10–16 ne sont pas faits; le secret HMAC est partagé avec TAKATAK |
 | 26 | Revue humaine indépendante + approbation d'hébergement (GO/NO-GO) | PROPRIÉTAIRE | `npm run go-no-go:staging` avec preuves réelles; `docs/staging-go-no-go.md` |
 | 27 | Lecteur JSON borné : une coupure client en plein envoi ne bloque plus la requête; `Content-Length` invalide refusé; 413 ferme la connexion (correctif de la PR #165, fermée sans fusion) | FAIT | Ré-intégré le 2026-12-03 (`src/http-json-body.js`, 6 tests); blocage reproduit sur l'ancien code |
+| 29 | Gestes propriétaire pour la parité Wave (liste vivante) | PROPRIÉTAIRE | Hébergement dédié MochaHost/Coolify + certificat; `ops:prepare-db` (46→47); compte Stripe : clé live et secret de webhook posés par le propriétaire (jamais dans le dépôt); fournisseur SMTP + identité TAK Auth; revue fiscale TPS/TVQ. Le code continue sans eux |
 | 28 | Flux IA / voix (ambiguïté, injection, envoi accidentel) | BLOQUÉ | Après staging; intégration ChatGPT à autoriser séparément |
 
 ## Ordre d'exécution une fois les secrets posés

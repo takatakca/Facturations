@@ -9,7 +9,7 @@
 | P0 | Exécuter `ops:prepare-db` sur la base dédiée après sauvegarde et contrôle du nom | **NON EXÉCUTÉ DANS CETTE SESSION** | Ledger complet, `check:runtime-db` réussi, aucune base d'un autre projet |
 | P0 | Attester certificat, `/health` et `/ready` externes | **CODE DE PREUVE EN PR**, HTTPS non confirmé | `npm run ops:verify-production` = PASS + certificat public + les deux HTTP 200 |
 | P0 | Clients / brouillons et articles / taxes saisies | **CODE EXISTANT**, usage réel non validé | Sessions OWNER réelles, permission croisée interdite, saisie et persistance vérifiées |
-| P1 | Catalogue autonome de produits/services et taux fiscaux réutilisables | **À CONSTRUIRE** | Migration, CRUD propriétaire, tests DB et formulaires FR/EN |
+| P1 | Catalogue autonome de produits/services et taux fiscaux réutilisables | **LOT 1 FAIT** (migration 047, magasin OWNER, tests PG; `docs/tax-rates-and-catalog.md`) — routes et formulaires FR/EN à faire | Lot 2 : CRUD HTTP + formulaires FR/EN, lignes de brouillon depuis le catalogue |
 | P1 | Paiement Stripe en mode live | **INCOMPLET** (webhook de preuve seulement) | Checkout/intent validé avec compte réel et consentement, pas de fausse preuve |
 | P1 | Comptabilité double entrée et reporting de parité Wave | **À CONSTRUIRE** | Journal équilibré, rapports et contrôles d'intégrité propres à Facturations |
 

@@ -30,7 +30,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
    npm run ops:prepare-db -- --confirm=APPLY_FACTURATIONS_MIGRATIONS
    npm run check:runtime-db
    ```
-   Le script refuse les tables étrangères, une migration déjà altérée, une base non reconnue et l'utilisation de la même URL de migration/runtime. Le total attendu sur `main` vérifié est 46 migrations; confirmer le nombre depuis le dernier `migration-integrity-lock.json` au moment de l'exécution.
+   Le script refuse les tables étrangères, une migration déjà altérée, une base non reconnue et l'utilisation de la même URL de migration/runtime. Le total attendu sur `main` vérifié est 46 migrations (47 avec la migration 047 du catalogue, une fois cette branche fusionnée); confirmer le nombre depuis le dernier `migration-integrity-lock.json` au moment de l'exécution.
 6. Redémarrer le conteneur, installer/renouveler un certificat public valide pour **facturations.bolon.ca**, vérifier le routage du proxy, bloquer l'exposition directe du port Node, puis exécuter :
    ```bash
    npm run ops:verify-production

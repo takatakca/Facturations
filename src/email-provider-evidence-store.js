@@ -156,8 +156,7 @@ function createEmailProviderEvidenceStore({pool,businessId,providerKey:configure
            FROM facturations_qualified_invoice_documents AS q
            JOIN facturations_issued_invoices AS i
              ON i.business_id=q.business_id AND i.id=q.issued_invoice_id
-          WHERE q.business_id=$1 AND q.id=$2
-          FOR SHARE OF q,i`,
+          WHERE q.business_id=$1 AND q.id=$2`,
         [tenant,qualifiedDocumentId]
       );
       if(!chain.rows.length) throw new EmailProviderEvidenceError('QUALIFIED_DOCUMENT_NOT_FOUND',404);

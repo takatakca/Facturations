@@ -242,8 +242,7 @@ function createPaymentEvidenceStore({pool,businessId,providerKey:configuredProvi
       const invoice=await client.query(
         `SELECT id,status,provider,issued_snapshot
            FROM facturations_issued_invoices
-          WHERE business_id=$1 AND id=$2
-          FOR SHARE`,
+          WHERE business_id=$1 AND id=$2`,
         [tenant,issuedInvoiceId]
       );
       if(!invoice.rows.length) throw new PaymentEvidenceError('ISSUED_INVOICE_NOT_FOUND',404);
@@ -260,8 +259,7 @@ function createPaymentEvidenceStore({pool,businessId,providerKey:configuredProvi
           `SELECT id
              FROM facturations_payment_evidence
             WHERE business_id=$1 AND issued_invoice_id=$2 AND provider_key=$3
-              AND provider_transaction_id=$4 AND event_type='PAYMENT_RECEIVED'
-            FOR SHARE`,
+              AND provider_transaction_id=$4 AND event_type='PAYMENT_RECEIVED'`,
           [tenant,issuedInvoiceId,event.providerKey,event.relatedProviderTransactionId]
         );
         if(related.rows.length!==1){

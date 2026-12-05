@@ -117,8 +117,7 @@ function createIssuedInvoiceDocumentStore({
                 official_invoice_number,request_hash,issued_snapshot,status,delivery_state,
                 provider_confirmed_at,materialized_at
            FROM facturations_issued_invoices
-          WHERE business_id=$1 AND id=$2
-          FOR SHARE`,
+          WHERE business_id=$1 AND id=$2`,
         [tenant, issuedInvoiceId]
       );
       if (!found.rows.length) {

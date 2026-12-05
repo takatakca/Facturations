@@ -110,8 +110,7 @@ function createInvoiceIssuerBindingStore({ pool, businessId }) {
       const issued = await client.query(
         `SELECT id,status,delivery_state
            FROM facturations_issued_invoices
-          WHERE business_id=$1 AND id=$2
-          FOR SHARE`,
+          WHERE business_id=$1 AND id=$2`,
         [tenant, fields.issuedInvoiceId]
       );
       if (!issued.rows.length) {
@@ -125,8 +124,7 @@ function createInvoiceIssuerBindingStore({ pool, businessId }) {
       const profile = await client.query(
         `SELECT id,profile_hash,profile_version,state
            FROM facturations_issuer_profiles
-          WHERE business_id=$1 AND id=$2
-          FOR SHARE`,
+          WHERE business_id=$1 AND id=$2`,
         [tenant, fields.issuerProfileId]
       );
       if (!profile.rows.length) {

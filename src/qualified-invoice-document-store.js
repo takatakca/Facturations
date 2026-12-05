@@ -162,8 +162,7 @@ function createQualifiedInvoiceDocumentStore({
              ON p.business_id=b.business_id AND p.id=b.issuer_profile_id
            JOIN facturations_issued_invoice_documents AS d
              ON d.business_id=b.business_id AND d.issued_invoice_id=b.issued_invoice_id
-          WHERE b.business_id=$1 AND b.id=$2
-          FOR SHARE OF b,i,p,d`,
+          WHERE b.business_id=$1 AND b.id=$2`,
         [tenant, bindingId]
       );
       if (!chain.rows.length) {

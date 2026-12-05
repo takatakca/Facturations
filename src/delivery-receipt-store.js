@@ -118,7 +118,7 @@ function createDeliveryReceiptStore({pool,businessId}){
            JOIN facturations_issued_invoices AS i
              ON i.business_id=t.business_id AND i.id=t.issued_invoice_id
           WHERE t.business_id=$1 AND t.id=$2
-          FOR SHARE OF t,a,q,i`,
+          FOR SHARE OF t`,
         [tenant,attemptId]
       );
       if(!chain.rows.length) throw new DeliveryReceiptError('DELIVERY_ATTEMPT_NOT_FOUND',404);

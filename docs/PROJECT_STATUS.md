@@ -1,5 +1,14 @@
 # Facturations — État vérifié du projet
 
+## Reprise du 5 décembre 2026 — nouvelle décision propriétaire
+
+- **GitHub :** `main` protégée au SHA `608b9c0ddf8ae48405c7021601d0555aed6bc077`; [PR #178](https://github.com/takatakca/Facturations/pull/178) **fusionnée**, aucune PR ouverte au moment du contrôle; 4 workflows CI du SHA au statut `success`.
+- **Wave abandonné :** `FACTURATIONS_BUSINESS_ID` prend le relais indépendant. Toutes les consignes antérieures exigeant un ID Wave pour lancer l'application sont périmées.
+- **Preuve LIVE :** pas d'accès Coolify depuis cette session, pas d'attestation des variables, ni de `ops:prepare-db` sur la base réelle, ni d'HTTPS 200 `/health` + `/ready`. Depuis ce contexte, la résolution du domaine `facturations.bolon.ca` a échoué; ne pas en conclure que le serveur Contabo est éteint. Un workflow de preuve externe est en préparation sur branche `ops/production-https-proof-20261205`.
+- **Fonctionnalités :** répertoire clients + brouillons/articles/taxes saisis et révus existent au niveau code, mais **catalogue autonome produits/taxes, parité comptable et Checkout Stripe live non finalisés**. Les événements Stripe signés alimentent la preuve de paiement seulement; aucun débit réel effectué.
+- **Blocages restants :** accès à la ressource Coolify Facturations exclusivement, identité métier/DB runtime, migration PostgreSQL dédiée, certificat public et test réel de l'authentification/MFA et du flux de facturation. Voir [la procédure actuelle](PRODUCTION_STARTUP_NO_WAVE.md).
+
+
 ## État au 2026-12-02
 
 `main` `d74fb98` : code et CI verts. Production **non démarrée** : application et base existent dans Coolify, mais le conteneur s'arrête faute de `WAVE_BUSINESS_ID`; migrations 0/46. Détail item par item : [`FINALISATION.md`](FINALISATION.md).

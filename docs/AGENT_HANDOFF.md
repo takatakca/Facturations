@@ -1,5 +1,17 @@
 # Facturations — Relève entre agents
 
+## Reprise du 2026-12-05 — GPT-6 : production autonome et preuve HTTPS
+
+- **Dernière tâche GitHub vérifiée avant nouvelle branche :** [PR #178](https://github.com/takatakca/Facturations/pull/178), fusionnée; `main` protégé `608b9c0ddf8ae48405c7021601d0555aed6bc077`; 4 workflows principaux `success`, aucune PR ouverte au contrôle. Nouvelle branche de travail `ops/production-https-proof-20261205`; lire son HEAD GitHub après chaque push.
+- **Tâche en cours :** produire une vérification HTTPS publique fiable et actualiser la documentation périmée qui bloque encore l'app sur `WAVE_BUSINESS_ID`, désormais remplacé par `FACTURATIONS_BUSINESS_ID` indépendant. Fichiers : `scripts/verify-public-production.js`, `tests/verify-public-production.test.js`, `.github/workflows/production-readonly-proof.yml`, `package.json`, `docs/PRODUCTION_STARTUP_NO_WAVE.md`, les cinq documents de suivi et `WORKLOG.md`.
+- **Actions réellement réalisées :** lecture `AGENTS.md`, PR/commits/Actions et code `src/config.js`, `app.js`, `ops:prepare-db`, migrations 001-046, signalements Coolify, Stripe. Ajout d'un contrôle public strict `GET /health` + `GET /ready` avec validation TLS et JSON, sans données client ni secrets; tests négatifs 301/503/TLS/non-ready et workflow exécutable sur PR/manual/schedule.
+- **Preuves en attente :** tests CI du dernier HEAD de la branche et exécution du workflow public depuis GitHub; aucun HTTP 200/certificat externe ni SHA réellement déployé vérifié avant ces contrôles. Résolution DNS échouée dans cet environnement : ce n'est pas une preuve de panne du serveur.
+- **Blocage opérateur :** pas de connecteur Coolify disponible; aucune variable ajoutée, aucune migration exécutée, aucun redéploiement, aucun remboursement, émission ou débit Stripe réel. `0/46` était un diagnostic au 2 décembre, pas une mesure récente. Ne pas contourner les contrôles d'identité/fiscalité/paiement.
+- **Accès nécessaires :** ressource Coolify **Facturations uniquement**, secrets en environnement privé, rôle PostgreSQL de migration distinct du rôle runtime, sauvegarde/restore, identité stable et authentification propriétaire/MFA. Aucun secret ne doit être placé dans GitHub.
+- **Prochaine action exacte :** ouvrir PR de la branche, vérifier `npm run check` / `npm test` et le résultat séparé du workflow public; corriger tout échec de code; revue/fusion normale; opérateur Coolify configure `FACTURATIONS_BUSINESS_ID`, exécute `ops:prepare-db` après contrôles, puis atteste `/health` et `/ready`, user flows et SHA déployé. Continuer le développement catalogue/Stripe sans faux live.
+- **Décision ferme :** Wave est abandonné selon `docs/SPEC-PARITE-WAVE.md`. Les paragraphes d'octobre/du 2 décembre plus bas sont historiques.
+
+
 ## Reprise du 2026-12-03 — claude (session 01KBGh1v)
 
 - **Avant :** `main` `467ff32`, 0 PR ouverte; site `503` (variables Coolify toujours absentes).

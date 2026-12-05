@@ -1,5 +1,12 @@
 # GROUPE TAKATAK — Facturations: instructions for coding agents
 
+## Owner decision (4–5 December 2026) — supersedes legacy Wave instructions below
+
+Facturations is now an **independent first-party invoicing/accounting product**. Wave is abandoned; `WAVE_ACCESS_TOKEN` and `WAVE_BUSINESS_ID` are **not** startup requirements. [Merged PR #178](https://github.com/takatakca/Facturations/pull/178) makes `FACTURATIONS_BUSINESS_ID` the tenant identifier; historical Wave fallback exists only to preserve already-created database scopes. The target includes reusable product/tax catalog, independently issued invoices and Stripe payments, but **those capabilities cannot be claimed complete just from the original draft/Stripe-webhook foundation**.
+
+Keep all existing invariants on tenant separation, private credentials, MFA, immutable invoice snapshots, explicit recipient/amount approval, real tax/legal review, least-privilege dedicated PostgreSQL, and verified HTTPS. No unreviewed live charges or customer-facing financial writes. `ops:prepare-db` is an operator action on the isolated Facturations database, never a push-to-main side effect. The production-preparation instructions in [PRODUCTION_STARTUP_NO_WAVE.md](docs/PRODUCTION_STARTUP_NO_WAVE.md) override older checklists requiring Wave.
+
+
 ## Mission
 Build a secure, independent, bilingual (FR/EN), mobile-first invoicing application for `facturations.bolon.ca`. Owner dictates a customer/invoice request in natural language; system creates a **draft** for review, owner explicitly approves issuance and separately approves delivery. Customers eventually receive authenticated access to **their own** issued invoices, payment status and PDF downloads. Support invoice amendments, partial payments, refunds and accounting reconciliation after provider verification. Work in small, reviewable increments; never claim the product is finished without end-to-end staging evidence.
 

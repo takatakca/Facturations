@@ -119,7 +119,7 @@ function createDraftApprovalStore({ pool, businessId }) {
       if (!owner.rows.length) throw new DraftApprovalError('OWNER_AUTH_REQUIRED', 403);
       const found = await client.query(
         `SELECT id,request_hash,snapshot FROM invoice_drafts
-          WHERE business_id=$1 AND id=$2 AND status='DRAFT' FOR SHARE`,
+          WHERE business_id=$1 AND id=$2 AND status='DRAFT'`,
         [tenant, fields.draftId]
       );
       if (!found.rows.length) throw new DraftApprovalError('DRAFT_NOT_FOUND', 404);

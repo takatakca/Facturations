@@ -137,8 +137,7 @@ function createIssuanceAuthorizationStore({ pool, businessId }) {
            FROM invoice_drafts AS d
            LEFT JOIN facturations_draft_approvals AS a
              ON a.business_id=d.business_id AND a.draft_id=d.id
-          WHERE d.business_id=$1 AND d.id=$2 AND d.status='DRAFT'
-          FOR SHARE OF d`,
+          WHERE d.business_id=$1 AND d.id=$2 AND d.status='DRAFT'`,
         [tenant, fields.draftId]
       );
       if (!draftResult.rows.length) throw new IssuanceAuthorizationError('DRAFT_NOT_FOUND', 404);

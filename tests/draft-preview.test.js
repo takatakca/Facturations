@@ -51,6 +51,10 @@ test('invalid inputs are rejected with stable codes', () => {
     [x => x.lines[0].taxable = 'yes', 'INVALID_TAXABLE_FLAG'],
     [x => x.taxes[1].code = 'GST', 'INVALID_TAX_CODE'],
     [x => x.taxes[0].rateMilliPercent = 1.5, 'INVALID_TAX_RATE'],
+    // Wave's inverted labels (TPS 9.975 % / TVQ 5 %) must never be accepted.
+    [x => { x.taxes[0].code = 'TPS'; x.taxes[0].rateMilliPercent = 9975; }, 'TAX_RATE_MISMATCH'],
+    [x => { x.taxes[1].code = 'TVQ'; x.taxes[1].rateMilliPercent = 5000; }, 'TAX_RATE_MISMATCH'],
+    [x => { x.taxes[0].label = 'TVQ (Québec)'; }, 'TAX_RATE_MISMATCH'],
     [x => x.dueDate = '2026-09-19', 'DUE_DATE_BEFORE_INVOICE_DATE'],
     [x => x.invoiceDate = '2026-02-30', 'INVALID_INVOICE_DATE'],
     [x => x.notes = 'a'.repeat(1001), 'INVALID_NOTES'],
@@ -104,4 +108,14 @@ test('server preview requires auth; never contacts Wave, and never creates invoi
     const invoice = await fetch(`${base}/api/invoices`, { method: 'POST', headers: { 'X-Admin-Key': key } });
     assert.equal(invoice.status, 404);
   } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+test('legal Québec rates are accepted: TPS 5 % and TVQ 9.975 %', () => {
+  const input = valid();
+  input.taxes = [{ code: 'TPS', label: 'TPS', rateMilliPercent: 5000 },
+    { code: 'TVQ', label: 'TVQ', rateMilliPercent: 9975 }];
+  input.lines = [{ description: 'Service exemple', quantity: 1, unitPriceCents: 10000, discountCents: 0, taxable: true }];
+  const result = previewDraft(input);
+  assert.deepEqual(result.taxes.map(t => [t.code, t.amountCents]), [['TPS', 500], ['TVQ', 998]]);
+  assert.equal(result.totalCents, 11498);
 });

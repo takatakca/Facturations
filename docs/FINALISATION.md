@@ -1,10 +1,19 @@
 # Facturations — Liste de finalisation
 
+## Correction autorisée au 2026-12-05 — démarrage sans Wave (priorité P0)
+
+- [#178](https://github.com/takatakca/Facturations/pull/178) est **fusionnée** sur `main` `608b9c0ddf8ae48405c7021601d0555aed6bc077`; `FACTURATIONS_BUSINESS_ID` est le nouvel identifiant indépendant. **WAVE_BUSINESS_ID n'est plus requis** au démarrage. La section de diagnostic du 2 décembre et ses items 10/22 sont historiques; ne plus demander de compte Wave.
+- Un `git push` ne configure pas le conteneur Coolify. Variables de production, base dédiée, état actuel des 46 migrations et HTTPS restent **NON VÉRIFIÉS** depuis cette session. État `0/46` mentionné le 2 décembre, **ne pas le présenter comme constat du 5 décembre**.
+- Les clients et les brouillons avec taux saisis manuellement existent dans le code; le catalogue de produits/services et de taux fiscaux réutilisables, l'émission/numérotation autonome et le paiement Stripe Checkout live **ne sont pas encore complets**. Les webhooks Stripe enregistrent des preuves validées, sans créer eux-mêmes une transaction.
+- Nouveau contrôle externe sécurisé : `npm run ops:verify-production` et workflow `Public production HTTPS evidence` (TLS fiable + réponses JSON 200 de `/health` et `/ready`). **Aucune preuve 200 obtenue** avant ce contrôle.
+- La marche à suivre opérateur détaillée est [PRODUCTION_STARTUP_NO_WAVE.md](PRODUCTION_STARTUP_NO_WAVE.md). Le propriétaire souhaitant un lancement direct n'autorise pas la suppression des vérifications de sécurité de la facturation et des paiements.
+
+
 État constaté le **2026-12-02** (`main` = `d74fb98`, aucune PR ouverte avant cette branche). Une ligne par item.
 Statuts : **FAIT** (vérifié dans le dépôt ou la CI), **BLOQUÉ** (attend un autre item), **PROPRIÉTAIRE** (geste réservé au propriétaire : code, secret, argent, signature, décision).
 Ce fichier ne contient ni secret, ni valeur de variable, ni donnée client. Il ne vaut pas preuve de déploiement.
 
-## Pourquoi la production ne démarre pas (diagnostic 2026-12-02)
+## ARCHIVE — diagnostic 2026-12-02 (remplacé par la PR #178)
 
 1. `facturations.bolon.ca` résout vers le serveur Coolify (Contabo) : DNS correct.
 2. Le proxy Coolify répond `503 Site not available` en HTTP et présente un certificat auto-signé en HTTPS : **aucun conteneur sain ne tourne**.
@@ -25,7 +34,7 @@ Ce fichier ne contient ni secret, ni valeur de variable, ni donnée client. Il n
 | 7 | DNS `facturations.bolon.ca` → serveur Coolify | FAIT | Constaté en direct le 2026-12-02 |
 | 8 | Application et base PostgreSQL créées dans Coolify | FAIT | Selon la coordination; l'application ne tourne pas (item 9) |
 | 9 | Conteneur démarré dans Coolify (Terminal accessible) | BLOQUÉ | Attend les items 10 et 11, puis *Redeploy* |
-| 10 | `WAVE_BUSINESS_ID` dans Coolify | PROPRIÉTAIRE | Identifiant réel de l'entreprise Wave. Clé de locataire **permanente** (écrite dans chaque ligne). Donner la même valeur à TAKATAK comme `FACTURATIONS_BUSINESS_ID` |
+| 10 | `FACTURATIONS_BUSINESS_ID` dans Coolify | BLOQUÉ / ACCÈS HÉBERGEMENT | Identifiant métier stable de Facturations, indépendant de Wave; vérifier l'environnement réel, ne pas inventer sa valeur. L'ancien `WAVE_BUSINESS_ID` n'est pas requis (PR #178) |
 | 11 | Autres variables obligatoires : `FACTURATIONS_DATABASE_URL` (rôle runtime), `FACTURATIONS_PUBLIC_ORIGIN=https://facturations.bolon.ca`, `FACTURATIONS_TOTP_ENCRYPTION_KEY` (64 hex), `FACTURATIONS_TRUST_PROXY=1`, `NODE_ENV=production` | PROPRIÉTAIRE | À vérifier dans Coolify; le journal du prochain démarrage les nomme si elles manquent |
 | 12 | Variables de préparation BD : `FACTURATIONS_MIGRATION_DATABASE_URL`, `FACTURATIONS_RUNTIME_DB_ROLE`, `FACTURATIONS_RUNTIME_DB_PASSWORD` | PROPRIÉTAIRE | Secrets; jamais dans le dépôt |
 | 13 | Certificat HTTPS Let's Encrypt | BLOQUÉ | Le contrôle de santé exige `/ready`, qui ne passe qu'après les migrations (item 14) et un redémarrage; Coolify émet alors le certificat |
@@ -37,7 +46,7 @@ Ce fichier ne contient ni secret, ni valeur de variable, ni donnée client. Il n
 | 19 | Journaux sans données personnelles en staging, port Node non exposé | BLOQUÉ | Vérifier après item 9 |
 | 20 | Revue accessibilité / mobile en staging | BLOQUÉ | Après item 9 |
 | 21 | Validation légale de l'émetteur, revue fiscale TPS/TVQ et comptable, politique de confidentialité/rétention | PROPRIÉTAIRE | Professionnel externe; aucune facture réelle avant |
-| 22 | Compte Wave de test autorisé (opérations d'émission idempotentes) | PROPRIÉTAIRE | Aucune écriture Wave avant autorisation |
+| 22 | Émission interne sans Wave | BLOQUÉ / DÉVELOPPEMENT | Construire et homologuer l'émission autonome et sa numérotation; **aucun compte ni API Wave requis** |
 | 23 | Fournisseur courriel (envoi, rebonds, signature webhook) | PROPRIÉTAIRE | Aucun courriel client avant autorisation |
 | 24 | Processeur de paiement (Stripe optionnel : `FACTURATIONS_STRIPE_WEBHOOK_SECRET`) | PROPRIÉTAIRE | Optionnel; mode test interdit en production |
 | 25 | Intégration TAKATAK (`FACTURATIONS_INTEGRATION_*`) | PROPRIÉTAIRE | Rester désactivée tant que 10–16 ne sont pas faits; le secret HMAC est partagé avec TAKATAK |
@@ -47,7 +56,7 @@ Ce fichier ne contient ni secret, ni valeur de variable, ni donnée client. Il n
 
 ## Ordre d'exécution une fois les secrets posés
 
-1. Coolify → variables (items 10–12) → *Redeploy*.
+1. Coolify → variables modernes (items 10–12, **sans WAVE_BUSINESS_ID**) → *Redeploy*. Voir `PRODUCTION_STARTUP_NO_WAVE.md`.
 2. Journal : `GROUPE TAKATAK Facturations service listening on port …`; sinon lire `(missing: …)`.
 3. Terminal : `npm run ops:prepare-db -- --confirm=APPLY_FACTURATIONS_MIGRATIONS`, puis `npm run check:runtime-db`.
 4. *Restart* dans Coolify, puis `https://facturations.bolon.ca/health` et `/ready` → 200, certificat valide.

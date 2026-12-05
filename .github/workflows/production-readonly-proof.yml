@@ -1,0 +1,32 @@
+name: Public production HTTPS evidence
+
+# Read-only external checks. This is NOT a deployment and touches no credentials.
+# A failed check means the public site is NOT verified live. Do not override it.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - scripts/verify-public-production.js
+      - tests/verify-public-production.test.js
+      - .github/workflows/production-readonly-proof.yml
+      - package.json
+  workflow_dispatch:
+  schedule:
+    - cron: '17 12 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  public-https-and-readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read-only probe regression tests
+        run: node --test tests/verify-public-production.test.js
+      - name: Actual external HTTPS certificate + HTTP + PostgreSQL readiness proof
+        run: npm run ops:verify-production

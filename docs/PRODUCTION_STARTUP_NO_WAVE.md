@@ -1,0 +1,51 @@
+# Facturations — mise en service autonome sans Wave (état du 5 décembre 2026)
+
+Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturations/pull/178), `main` au SHA `608b9c0ddf8ae48405c7021601d0555aed6bc077` lors du contrôle. La décision propriétaire du 4 décembre abandonne Wave. Les anciennes instructions demandant `WAVE_BUSINESS_ID` ou un compte Wave ne s'appliquent plus au démarrage de la nouvelle application. Elles restent historiques dans `docs/FINALISATION.md`.
+
+## Ce que le dépôt sait actuellement faire
+
+- Serveur Node en `NODE_ENV=production` sans variable Wave, grâce à `FACTURATIONS_BUSINESS_ID` (le repli hérité Wave est conservé seulement pour les bases déjà existantes).
+- Répertoire privé des clients, brouillons de factures en CAD, articles et taux de taxes saisis par facture, revue / autorisations internes, PDF et portail client derrière les gates d'identité. Les fonctions réelles exigent la base dédiée migrée et les sessions autorisées.
+- Un webhook Stripe **de réception et de preuve** signé, avec refus des événements en mode test en production. **Cela n'est pas un moteur de création de paiement / Checkout.**
+- **Pas encore de catalogue autonome de produits/services et taxes réutilisables, ni de comptabilité double entrée complète.** La parité Wave est une exigence, pas un fait accompli.
+- `/health` renvoie la vie du processus, `/ready` requiert que PostgreSQL dédié réponde. Environnements absents et preuves réelles non obtenues ne doivent pas être présentés comme actifs.
+
+## Interventions sur le bon resource Coolify (personne ayant réellement accès)
+
+1. Confirmer que l'application Coolify est le projet **Facturations** et utilise le bon dépôt + SHA, avec son PostgreSQL **exclusivement dédié**. Ne pas toucher aux ressources TAKATAK-V1 ou aux autres applications.
+2. Placer les variables **dans l'environnement privé** de l'application :
+   - `NODE_ENV=production`
+   - `FACTURATIONS_BUSINESS_ID` : identifiant métier **stable de l'entreprise Facturations**, conforme au périmètre des données existantes. Ce n'est **pas** un identifiant Wave. Ne pas en changer après écritures sans migration contrôlée.
+   - `FACTURATIONS_DATABASE_URL` : URL du **rôle runtime à privilèges limités** de la base dédiée.
+   - `FACTURATIONS_PUBLIC_ORIGIN=https://facturations.bolon.ca`
+   - `FACTURATIONS_TOTP_ENCRYPTION_KEY` : clé privée hexadécimale de 32 octets, persistante.
+   - `FACTURATIONS_TRUST_PROXY=1`
+   - `PORT` si l'hébergement le requiert (par défaut 3000).
+   Aucun de ces secrets ou valeurs de locataire ne doit être committé ou transmis dans les journaux publics.
+3. Déployer le conteneur à partir du SHA autorisé. Si le terminal reste inaccessible lorsque le conteneur est `unhealthy` faute de schéma, utiliser **l'exécution de commande administrative sur le conteneur prévu à cet effet**, plutôt que désactiver les gardes de sécurité. L'application sans base migrée n'est pas `ready`.
+4. Pour préparer **uniquement la base Facturations**, donner au processus opérateur `FACTURATIONS_MIGRATION_DATABASE_URL` (compte migrateur distinct), `FACTURATIONS_RUNTIME_DB_ROLE`, `FACTURATIONS_RUNTIME_DB_PASSWORD`. Sauvegarde et contrôle du nom de base avant tout changement.
+5. Commandes opérateur, uniquement dans la ressource dédiée, après contrôle de l'accès et autorisation :
+   ```bash
+   npm run check:migrations
+   npm run ops:prepare-db -- --confirm=APPLY_FACTURATIONS_MIGRATIONS
+   npm run check:runtime-db
+   ```
+   Le script refuse les tables étrangères, une migration déjà altérée, une base non reconnue et l'utilisation de la même URL de migration/runtime. Le total attendu sur `main` vérifié est 46 migrations; confirmer le nombre depuis le dernier `migration-integrity-lock.json` au moment de l'exécution.
+6. Redémarrer le conteneur, installer/renouveler un certificat public valide pour **facturations.bolon.ca**, vérifier le routage du proxy, bloquer l'exposition directe du port Node, puis exécuter :
+   ```bash
+   npm run ops:verify-production
+   ```
+   Ce contrôle public utilise TLS vérifié et exige **HTTP 200 + JSON `ok:true`** sur **/health et /ready**. Le workflow GitHub `Public production HTTPS evidence` permet une confirmation externe. **Si l'un échoue, ne pas déclarer LIVE.**
+7. Initialiser le premier propriétaire avec MFA par la cérémonie privée `npm run ops:bootstrap-owner` (code personnel nécessaire), puis vérifier en vrai le login FR/EN, la gestion du répertoire client, la saisie des brouillons et l'isolation des droits. Les secrets de compte et TOTP ne doivent pas figurer dans GitHub.
+8. Stripe **live seulement si réellement configuré et autorisé** : attacher le webhook signé au même compte marchand avec son `FACTURATIONS_STRIPE_WEBHOOK_SECRET` réel; laisser `FACTURATIONS_STRIPE_ALLOW_TEST_MODE` absent. Le code existant valide des **preuves de paiement**, mais ne permet pas à lui seul de lancer un Checkout ni de facturer. Ne pas afficher de faux paiement ou de reçu.
+9. Ne déclarer les fonctions « clients, factures, produits, taxes, paiements » finalisées qu'après leur propre test fonctionnel réel et les vérifications d'identité, taxe, données, conformité et rapprochement, et non en se fondant sur `/ready` uniquement.
+
+## État des preuves au 5 décembre 2026
+
+- **GitHub** : #178 fusionnée, `main` `608b9c0d...`; workflows applicatifs verts.
+- **Coolify** : aucun accès opérateur connecté dans la session GPT-6; environnement, variables, migrations et statut du conteneur **non lus et non modifiés**.
+- **HTTPS externe** : ni certificat public valide ni réponses applicatives 200 confirmés pendant cette session; la résolution DNS depuis l'environnement d'exécution a échoué. Le contrôleur ajouté doit fournir un résultat indépendant depuis GitHub Actions.
+- **Base dédiée** : état `0/46` signalé le 2 décembre, mais **non confirmé aujourd'hui**; ne pas le traiter comme fait actuel sans accès SQL.
+- **Paiement Stripe live et fonctionnalités de parité** : non homologués; aucune transaction de test ou réelle effectuée.
+
+Cette procédure n'active ni émission, ni livraison, ni paiement, ni migration par un simple `git push`. Les interventions réelles doivent utiliser le compte d'hébergement et la base exclusivement dédiés à Facturations.

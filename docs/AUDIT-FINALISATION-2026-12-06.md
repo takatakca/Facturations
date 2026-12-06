@@ -59,3 +59,14 @@ Bootstrap propriétaire + TOTP, refus d'un second bootstrap, connexion (mauvais 
 - **Implémenté et testé** : draft → revue → approbation → autorisation d'émission, catalogue produits, contacts clients, MFA, rôle runtime minimal, `/ready` fermé, taxes légales.
 - **Non testé** : production réelle (HTTPS, ledger Coolify, SHA déployé), courriel, Stripe LIVE, portail client publié, restauration en Docker local.
 - **Bloqué** : tout ce qui dépend de P1–P6.
+
+## 4. Réconciliation #179 / #180 vs tête `6c60095` (vérifiée sur l'API GitHub le 2026-12-06)
+
+Les deux numéros viennent du même dépôt, `takatakca/Facturations`, base `main`. Rien n'est contradictoire : une tête inchangée à `6c60095` n'infirme pas des fusions antérieures.
+
+| PR | Branche source | SHA de tête de la branche | Fusionnée (UTC) | Commit de fusion |
+| --- | --- | --- | --- | --- |
+| [#180](https://github.com/takatakca/Facturations/pull/180) | `claude/adoring-sagan-ki1p4h` | `693289e3` | 2026-12-05 13:35:59 | `e30a8481cc6bcaafa800553c5805e570cb0ac9f1` |
+| [#179](https://github.com/takatakca/Facturations/pull/179) | `ops/production-https-proof-20261205` | `ff2d2a66` | 2026-12-05 16:24:33 | `e3e783d3aa832a8ca701867eb3f330ed920ef2c8` |
+
+Preuve : `git merge-base --is-ancestor e30a848 origin/main` réussit ; l'historique premier-parent de `main` est `6c60095` (#186) ← `bdaa5f8` (#185) ← `b571a1a` (#183) ← `950baeb` (#181) ← `e3e783d` (#179) ← `e30a848` (#180) ← `608b9c0` (#178). `e30a8481` était la tête de `main` au moment de la fusion de #180 ; elle a ensuite été dépassée par #179, #181, #183, #185, #186. Une PR fusionnée n'apparaît plus parmi les PR ouvertes ; seules #188 et #189 le sont.

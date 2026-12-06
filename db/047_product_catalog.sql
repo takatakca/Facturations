@@ -13,7 +13,8 @@ CREATE TABLE facturations_catalog_products (
   tax_codes text[] NOT NULL DEFAULT '{}'::text[]
     CHECK (tax_codes <@ ARRAY['TPS','TVQ']::text[]
       AND cardinality(tax_codes) <= 2
-      AND NOT (tax_codes @> ARRAY['TPS','TPS']::text[] AND false)),
+      AND array_position(tax_codes, NULL) IS NULL
+      AND (cardinality(tax_codes) < 2 OR tax_codes[1] <> tax_codes[2])),
   active boolean NOT NULL DEFAULT true,
   revision integer NOT NULL DEFAULT 1 CHECK (revision BETWEEN 1 AND 2147483647),
   created_at timestamptz NOT NULL DEFAULT now(),

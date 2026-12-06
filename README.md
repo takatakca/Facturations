@@ -4,7 +4,7 @@
 
 ## Émission native
 
-La migration 048 (reconstruite, voir `docs/emission-native.md`) ajoute le fournisseur `NATIVE`, une numérotation `FAC-n` sans trou par entreprise et `src/native-invoice-issuance.js` (émission + archivage du PDF qualifié). Testé sur base jetable ; non câblé à l'interface ; aucune émission, courriel ou paiement réel sans le oui explicite de Matt.
+La migration 048 (reconstruite, voir `docs/emission-native.md`) ajoute le fournisseur `NATIVE`, une numérotation `FAC-n` sans trou par entreprise et `src/native-invoice-issuance.js` (émission + archivage du PDF qualifié). Câblée à la révision propriétaire (formulaire d'émission, téléchargement du PDF) ; testée sur base jetable ; aucune émission, courriel ou paiement réel sans le oui explicite de Matt.
 
 ## Parcours interne proposé
 

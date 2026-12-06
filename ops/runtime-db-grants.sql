@@ -32,6 +32,8 @@ REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM :"runtime_role";
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM :"runtime_role";
 
 GRANT SELECT ON
+  facturations_catalog_products,
+  facturations_catalog_product_events,
   invoice_customers,
   invoice_drafts,
   invoice_audit_events,
@@ -71,6 +73,8 @@ GRANT SELECT ON
 TO :"runtime_role";
 
 GRANT INSERT ON
+  facturations_catalog_products,
+  facturations_catalog_product_events,
   invoice_customers,
   invoice_drafts,
   invoice_audit_events,
@@ -107,6 +111,7 @@ GRANT INSERT ON
 TO :"runtime_role";
 
 GRANT UPDATE ON
+  facturations_catalog_products,
   invoice_customers,
   facturations_staff_users,
   facturations_staff_sessions,

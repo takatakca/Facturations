@@ -27,6 +27,8 @@ const { createStaffTotpStore } = require('./src/staff-totp-store');
 const { createIntegrationIssuanceReadStore } = require('./src/integration-issuance-read-store');
 const { createLoginAttemptLimit } = require('./src/login-attempt-limit');
 const { createCustomerDirectory } = require('./src/customer-directory');
+const { createCatalogStore } = require('./src/product-catalog-store');
+const { attachBrowserProductCatalog } = require('./src/browser-product-catalog');
 const { createCustomerContactStore } = require('./src/customer-contact-store');
 const { createApprovalLedger } = require('./src/approval-ledger');
 const { createClientPortalAuthStore } = require('./src/client-portal-auth-store');
@@ -47,6 +49,7 @@ if (require.main === module) {
   let staffAuthStore = null;
   let attemptLimit = null;
   let customerDirectory = null;
+  let productCatalog = null;
   let customerContactStore = null;
   let approvalLedger = null;
   let clientPortalAuthStore = null;
@@ -82,6 +85,7 @@ if (require.main === module) {
       customerContactStore = createCustomerContactStore({ pool, businessId: config.businessId });
     }
     customerDirectory = createCustomerDirectory({ pool, businessId: config.businessId });
+    if (config.browserOrigin) productCatalog = createCatalogStore({ pool, businessId: config.businessId });
     approvalLedger = createApprovalLedger({ pool, businessId: config.businessId });
     if (config.integrationEnabled) {
       integrationReplayGuard = createIntegrationReplayGuard({ pool, businessId: config.businessId });
@@ -123,6 +127,8 @@ if (require.main === module) {
       staffAuthStore, customerDirectory });
     attachBrowserCustomerContact(server, { origin: config.browserOrigin, businessId: config.businessId,
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, contactStore: customerContactStore });
+    attachBrowserProductCatalog(server, { origin: config.browserOrigin, businessId: config.businessId,
+      encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, catalogStore: productCatalog });
     attachBrowserClientPortal(server, { origin: config.browserOrigin,
       authStore: clientPortalAuthStore, readStore: clientPortalReadStore });
   }

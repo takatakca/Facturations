@@ -1,6 +1,6 @@
 # Lot 3 (049, SMTP) — préparation du rebase après 048 (2026-12-06)
 
-**Statut : PRÉPARÉ, NON INTÉGRÉ. Aucune migration 049 ajoutée au dépôt, aucun courriel envoyé, aucune dépendance ajoutée.**
+**Statut : INTÉGRÉ dans une PR séparée (empilée sur le câblage navigateur du lot 2), non fusionné. Sections ci-dessous = préparation d'origine ; décisions : fournisseur `NATIVE`, câblage navigateur reconstruit (PR empilée), option runtime C toujours à trancher par le propriétaire. Aucun courriel réel envoyé.**
 
 ## Patch source (Drive, texte brut)
 `FACTURATIONS-lot-3-smtp.patch` : export texte normalisé, SHA-256 **0ed9889e75622c1076655e9d035599f8ed1dce75079aafc2f179a5f0b5c23788** (identique à la recette), 21 fichiers. Il suppose le lot 2 **d'origine**.

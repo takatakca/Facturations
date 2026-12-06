@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
-const CONFIRMATION = 'AUTHORIZE_QUALIFIED_PDF_DELIVERY';
+const SIMULATION_CONFIRMATION = 'AUTHORIZE_QUALIFIED_PDF_DELIVERY';
 
 class DeliveryAuthorizationError extends Error {
   constructor(code, statusCode = 422) {
@@ -47,13 +47,15 @@ function resultOf(row) {
   });
 }
 
-function createDeliveryAuthorizationStore({ pool, businessId }) {
+function createDeliveryAuthorizationStore({ pool, businessId, provider = 'SIMULATED_EMAIL' }) {
   if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
     throw new TypeError('Dedicated business ID required');
   }
+  if (!['SIMULATED_EMAIL','SMTP'].includes(provider)) throw new TypeError('Unknown delivery provider');
+  const confirmation = provider === 'SMTP' ? 'SEND_ARCHIVED_PDF_SMTP' : SIMULATION_CONFIRMATION;
   const tenant = businessId.trim();
 
   async function getByQualifiedDocument(input) {
@@ -64,8 +66,8 @@ function createDeliveryAuthorizationStore({ pool, businessId }) {
     const qualifiedDocumentId = uuid(input.qualifiedDocumentId, 'INVALID_QUALIFIED_DOCUMENT_ID');
     const found = await pool.query(
       `SELECT * FROM facturations_delivery_authorizations
-        WHERE business_id=$1 AND qualified_document_id=$2`,
-      [tenant, qualifiedDocumentId]
+        WHERE business_id=$1 AND qualified_document_id=$2 AND provider=$3`,
+      [tenant, qualifiedDocumentId, provider]
     );
     if (!found.rows.length) throw new DeliveryAuthorizationError('DELIVERY_AUTHORIZATION_NOT_FOUND', 404);
     return resultOf(found.rows[0]);
@@ -77,7 +79,7 @@ function createDeliveryAuthorizationStore({ pool, businessId }) {
           'confirmation,expectedRecipientEmail,ownerId,qualifiedDocumentId,sessionToken') {
       throw new DeliveryAuthorizationError('INVALID_DELIVERY_AUTHORIZATION');
     }
-    if (input.confirmation !== CONFIRMATION) {
+    if (input.confirmation !== confirmation) {
       throw new DeliveryAuthorizationError('DELIVERY_CONFIRMATION_REQUIRED');
     }
     if (typeof input.sessionToken !== 'string' || !TOKEN.test(input.sessionToken)) {
@@ -158,7 +160,7 @@ function createDeliveryAuthorizationStore({ pool, businessId }) {
           expectedRecipientEmail,
           recipientSnapshotHash,
           ownerId,
-          CONFIRMATION,
+          confirmation,
         ]
       );
 
@@ -166,8 +168,8 @@ function createDeliveryAuthorizationStore({ pool, businessId }) {
       if (!saved) {
         const prior = await client.query(
           `SELECT * FROM facturations_delivery_authorizations
-            WHERE business_id=$1 AND qualified_document_id=$2`,
-          [tenant, qualifiedDocumentId]
+            WHERE business_id=$1 AND qualified_document_id=$2 AND provider=$3`,
+          [tenant, qualifiedDocumentId, provider]
         );
         saved = prior.rows[0];
         if (!saved ||
@@ -176,7 +178,7 @@ function createDeliveryAuthorizationStore({ pool, businessId }) {
             saved.expected_recipient_email !== expectedRecipientEmail ||
             saved.recipient_snapshot_hash !== recipientSnapshotHash ||
             saved.authorized_by !== ownerId ||
-            saved.confirmation !== CONFIRMATION ||
+            saved.confirmation !== confirmation ||
             saved.state !== 'AUTHORIZED_PENDING_DELIVERY') {
           throw new DeliveryAuthorizationError('DELIVERY_AUTHORIZATION_CONFLICT', 409);
         }

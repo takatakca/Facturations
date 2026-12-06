@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { smtpForm } = require('./browser-smtp-form');
 const { TextDecoder } = require('node:util');
 const { readStaffSessionCookie } = require('./staff-session-cookie');
 const { IssuanceAuthorizationError } = require('./issuance-authorization-store');
@@ -10,12 +11,14 @@ const { escapeHtml, money } = require('./dashboard-view');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const CSRF = /^[A-Za-z0-9_-]{43}$/;
-const PATH = /^\/internal\/review\/([^/]+)\/authorize-issuance(\/native|\/pdf)?$/;
+const PATH = /^\/internal\/review\/([^/]+)\/authorize-issuance(\/native|\/pdf|\/smtp)?$/;
 const FIELDS = ['csrf', 'confirmation', 'provider', 'expectedTotalCents',
   'expectedCustomerEmail', 'reviewed'];
 const NATIVE_FIELDS = ['csrf', 'confirmation', 'provider', 'expectedTotalCents',
   'expectedCustomerEmail', 'issuerProfileId', 'reviewed'];
 const NATIVE_PURPOSE = 'facturations-native-issue-v1:';
+const SMTP_FIELDS = ['csrf', 'confirmation', 'documentId', 'digest', 'recipient', 'reviewed'];
+const SMTP_PURPOSE = 'facturations-smtp-send-v1:';
 const MAX_BODY = 2048;
 const HEADERS = Object.freeze({
   'Cache-Control': 'private, no-store',
@@ -111,7 +114,7 @@ function snapshotOf(row) {
   }
   return p;
 }
-function renderPage(row, lang, csrf, authorization = null, native = null) {
+function renderPage(row, lang, csrf, authorization = null, native = null, deliveryHtml = '') {
   if (!Object.hasOwn(COPY, lang)) throw new TypeError('Unsupported language');
   const p = snapshotOf(row);
   const t = COPY[lang];
@@ -132,7 +135,7 @@ function renderPage(row, lang, csrf, authorization = null, native = null) {
 <button type="submit">${t.nativeSubmit}</button></form></section>`
     : '';
   const state = nativeIssued
-    ? `<section class="panel status" role="status"><strong>${t.nativeIssued}</strong><h2>${t.nativeStatus}</h2><p>${t.number}: ${escapeHtml(native.pdf.officialInvoiceNumber)}</p><p>${t.digest}: <code>${escapeHtml(native.pdf.contentSha256)}</code></p><p><a href="/internal/review/${id}/authorize-issuance/pdf?lang=${lang}">${t.download}</a></p><p>${t.nativeNote}</p></section>`
+    ? `<section class="panel status" role="status"><strong>${t.nativeIssued}</strong><h2>${t.nativeStatus}</h2><p>${t.number}: ${escapeHtml(native.pdf.officialInvoiceNumber)}</p><p>${t.digest}: <code>${escapeHtml(native.pdf.contentSha256)}</code></p><p><a href="/internal/review/${id}/authorize-issuance/pdf?lang=${lang}">${t.download}</a></p><p>${t.nativeNote}</p></section>${deliveryHtml}`
     : authorization
     ? `<section class="panel status" role="status"><strong>${t.pending}</strong><h2>${t.status}</h2><p>${t.statusText}</p><p>${t.provider}: ${escapeHtml(authorization.provider)}</p></section>`
     : `<section class="panel"><form method="post" action="/internal/review/${id}/authorize-issuance?lang=${lang}" autocomplete="off">
@@ -192,7 +195,7 @@ function readBody(request, fields = FIELDS) {
 
 function attachBrowserIssuanceAuthorization(server, {
   origin, businessId, encryptionKeyHex, staffAuthStore, draftStore,
-  approvalStore, authorizationStore,
+  approvalStore, authorizationStore, smtpDelivery,
 }) {
   const nativeEnabled = !!authorizationStore && typeof authorizationStore.issueNative === 'function' &&
     typeof authorizationStore.getQualifiedPdf === 'function' &&
@@ -224,8 +227,11 @@ function attachBrowserIssuanceAuthorization(server, {
     if (!match) return previous(request, response);
     const nativeRoute = match[2] === '/native';
     const pdfRoute = match[2] === '/pdf';
+    const smtpRoute = match[2] === '/smtp';
     if ((nativeRoute || pdfRoute) && !nativeEnabled) return deny(response, 404);
-    if ((nativeRoute && request.method !== 'POST') || (pdfRoute && request.method !== 'GET') ||
+    if (smtpRoute && (!nativeEnabled || !smtpDelivery)) return deny(response, 404);
+    if ((nativeRoute && request.method !== 'POST') || (smtpRoute && request.method !== 'POST') ||
+        (pdfRoute && request.method !== 'GET') ||
         !['GET', 'POST'].includes(request.method)) return deny(response, 405);
     if (!UUID.test(match[1]) || url.hash ||
         [...url.searchParams.keys()].some(keyName =>
@@ -260,6 +266,22 @@ function attachBrowserIssuanceAuthorization(server, {
           'Content-Length': String(document.pdfBytes.length),
         });
       }
+      if (smtpRoute) {
+        const smtpFormData = await readBody(request, SMTP_FIELDS);
+        const smtpSupplied = smtpFormData.get('csrf');
+        const smtpExpected = csrfFor(key, token, row.id, SMTP_PURPOSE);
+        if (!CSRF.test(smtpSupplied || '') ||
+            !crypto.timingSafeEqual(Buffer.from(smtpSupplied), Buffer.from(smtpExpected))) {
+          return deny(response, 403);
+        }
+        if (smtpFormData.get('reviewed') !== 'yes') return deny(response, 422);
+        await smtpDelivery.submit({ ...ownerInput, documentId: smtpFormData.get('documentId'),
+          digest: smtpFormData.get('digest'), recipient: smtpFormData.get('recipient'),
+          confirmation: smtpFormData.get('confirmation') });
+        return send(response, 303, 'text/plain; charset=utf-8', '', {
+          Location: `/internal/review/${row.id}/authorize-issuance?lang=${lang}`,
+        });
+      }
       if (nativeRoute) {
         const nativeForm = await readBody(request, NATIVE_FIELDS);
         const nativeSupplied = nativeForm.get('csrf');
@@ -285,16 +307,22 @@ function attachBrowserIssuanceAuthorization(server, {
       if (request.method === 'GET') {
         const authorization = await authorizationStore.getAuthorization(ownerInput);
         let native = null;
+        let deliveryHtml = '';
         if (nativeEnabled) {
           if (authorization?.issued && authorization.provider === 'NATIVE') {
             native = { pdf: await authorizationStore.getQualifiedPdf(ownerInput) };
+            if (smtpDelivery) {
+              deliveryHtml = smtpForm(await smtpDelivery.review(row.id), lang,
+                `/internal/review/${row.id}/authorize-issuance/smtp?lang=${lang}`,
+                csrfFor(key, token, row.id, SMTP_PURPOSE));
+            }
           } else if (!authorization) {
             const profile = await authorizationStore.getIssuerForReview();
             if (profile) native = { profile, csrf: csrfFor(key, token, row.id, NATIVE_PURPOSE) };
           }
         }
         return send(response, 200, 'text/html; charset=utf-8',
-          renderPage(row, lang, authorization ? '' : csrfFor(key, token, row.id), authorization, native));
+          renderPage(row, lang, authorization ? '' : csrfFor(key, token, row.id), authorization, native, deliveryHtml));
       }
       const form = await readBody(request);
       const supplied = form.get('csrf');
@@ -323,7 +351,8 @@ function attachBrowserIssuanceAuthorization(server, {
       });
     } catch (error) {
       if (error instanceof IssuanceAuthorizationError ||
-          error instanceof DraftApprovalError || error instanceof StoreError) {
+          error instanceof DraftApprovalError || error instanceof StoreError ||
+          (error instanceof Error && Number.isInteger(error.statusCode))) {
         if ([401, 403, 404, 409, 422].includes(error.statusCode)) {
           return deny(response, error.statusCode);
         }

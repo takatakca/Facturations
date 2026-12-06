@@ -6,6 +6,8 @@
 
 La migration 048 (reconstruite, voir `docs/emission-native.md`) ajoute le fournisseur `NATIVE`, une numérotation `FAC-n` sans trou par entreprise et `src/native-invoice-issuance.js` (émission + archivage du PDF qualifié). Câblée à la révision propriétaire (formulaire d'émission, téléchargement du PDF) ; testée sur base jetable ; aucune émission, courriel ou paiement réel sans le oui explicite de Matt.
 
+La migration 049 (lot 3) ajoute une autorisation distincte pour envoyer par SMTP le PDF archivé d'une facture NATIVE ; voir [livraison SMTP](docs/livraison-smtp.md). Le SMTP est facultatif (variables `FACTURATIONS_SMTP_*`), testé uniquement contre un relais TLS local de test : aucun courriel réel envoyé, première réception en production à homologuer, et chaque envoi exige le oui explicite de Matt.
+
 ## Parcours interne proposé
 
 Connexion privée FR/EN du personnel avec mot de passe, MFA TOTP et session révocable; tableau de bord, éditeur mobile, recherche et historique des brouillons de travail. La sauvegarde automatique intervient après trois secondes sans saisie, côté serveur et avec révisions; elle n'est pas garantie lors d'une fermeture prématurée, d'une panne, d'un conflit entre onglets ou d'une perte de réseau. L'aperçu est calculé en cents, CAD seulement, avec taxes explicitement saisies — **aucune décision fiscale automatisée**.

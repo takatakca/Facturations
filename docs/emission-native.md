@@ -17,6 +17,9 @@ Le patch d'origine « lot 2 » (`db/048_native_issuance.sql`, 3059 octets, git b
 Sur `/internal/review/<brouillon>/authorize-issuance` : si un profil émetteur vérifié existe et qu'aucune autorisation n'est enregistrée, la page offre « Émettre la facture » (`POST …/native`, CSRF distinct `facturations-native-issue-v1:`, même origine, case de reconfirmation du destinataire et du total). Une fois émise, la page affiche le numéro (`FAC-n`), l'empreinte SHA-256 du PDF archivé et un lien `GET …/pdf` (téléchargement privé, propriétaire). Le formulaire d'autorisation Wave historique est inchangé. Un brouillon déjà autorisé pour WAVE refuse l'émission native (409). Fournisseur retenu : **`NATIVE`** (décision de cette reconstruction).
 Test : `tests/native-browser-issuance.integration.test.js` (CSRF, origine, méthodes, concurrence, aucune émission sur refus, isolement inter-entreprise, session révoquée).
 
+## Envoi SMTP (lot 3, migration 049)
+Voir `docs/livraison-smtp.md`. Le formulaire d'envoi apparaît sous la facture émise lorsque `FACTURATIONS_SMTP_*` est configuré ; autorisation SMTP distincte de la simulation, empreinte du PDF vérifiée avant la pièce jointe, résultat `CONFIRMED`/`FAILED`/`AMBIGUOUS`. Testé seulement contre un relais TLS local.
+
 ## Limites connues (non masquées)
 - **Rôle runtime** : le déclencheur 041 pose `FOR KEY SHARE` sur `facturations_issuance_authorizations` et `invoice_drafts`, ce qui exige UPDATE ; le rôle runtime n'en a pas (par conception). L'insertion d'une facture émise sous ce rôle échoue donc (42501) — limite préexistante, non introduite par 048. Les tests natifs tournent en rôle propriétaire. Décision propriétaire requise (rôle d'émission dédié ou fonction SECURITY DEFINER revue) avant tout câblage.
 - Les paiements pour factures NATIVE ne sont pas pris en charge (`src/payment-evidence-store.js` exige `WAVE`).

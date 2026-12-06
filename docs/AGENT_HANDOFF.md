@@ -1,5 +1,16 @@
 # Facturations — Relève entre agents
 
+## Point de reprise du 6 décembre 2026 — GPT-6 / Facturations
+
+- **GitHub**, au début de la reprise : `main` protégée `e3e783d3aa832a8ca701867eb3f330ed920ef2c8`, une PR ouverte, [#181](https://github.com/takatakca/Facturations/pull/181), HEAD `6ca0f9649637f5172fa9a4d8681a3e5f68c97033`. **10 contrôles CI success, 0 failure**, contrôle Cursor neutre; revue `claude[bot]` COMMENTED indiquant qu'aucune revue de fond n'a eu lieu faute de budget. Le statut « CI verte » ne vaut ni revue indépendante ni preuve LIVE.
+- **Drive** : [note de relève initiale, réconciliée en ajout](https://docs.google.com/document/d/1zp7-QT51to9iJx4zK0TeJh-lO3rVI7uWspXQZdvyUX8/edit) ; ancienne note du 28 octobre explicitement historique. La décision du 4 décembre abandonne Wave. Le [lot 3 SMTP en recette](https://docs.google.com/document/d/1D--R3YQjMaWg0LnogKu_OKWQW2tRpO3H5fL2K6dt17M/edit) attend son intégration; **ne pas l'envoyer ni exécuter**.
+- **Collision de migrations** : PR #181 introduit `047_product_catalog.sql`, le lot 1 Codex de Drive réclame également `047` et ses lots 2/3 ciblent `048/049`. Voir [coordination explicite](MIGRATION_SEQUENCE_COORDINATION_2026-12-06.md). Le correctif des verrous a déjà été fusionné par PR #180; déterminer ce qui reste réellement du lot 1 avant tout portage. Les versions historiques verrouillées ne se modifient pas silencieusement.
+- **HTTPS réel** : `curl` strict vers `https://facturations.bolon.ca/health` et `/ready` a échoué sur la résolution DNS depuis le conteneur de cet agent (`curl: (6)`), et le navigateur de recherche n'a pas obtenu de réponse. **Aucun 200 ni certificat TLS valide ni SHA déployé n'est démontré**, sans conclure à une panne globale.
+- **Blocage opérateur** : pas d'accès connecté à Coolify; impossible de lire ou définir `FACTURATIONS_BUSINESS_ID`, voir le ledger de la DB réelle, exécuter `ops:prepare-db`, démarrer le service, confirmer le compte Stripe LIVE ou l'authentification propriétaire. Aucune action sur les comptes externes.
+- **Règle propriétaire ferme** : **aucun achat ni aucun envoi externe sans « oui » de Matt, par item**; LIVE seulement. La fusion de code ne vaut pas autorisation d'envoyer une facture ni de débiter un client. Aucune facture, transaction, email, relance, publication externe ni achat effectué dans cette reprise.
+- **Prochaine action** : relire le nouveau HEAD après les mises à jour de documentation, confirmer la CI de #181; fusion si les règles GitHub et la revue technique le permettent, puis traiter les lots concurrents dans une nouvelle branche et les tâches purement internes. Pour la production, exiger séparément accès Coolify, PostgreSQL dédié, sauvegarde et preuve HTTPS vérifiée; ne pas inventer le « LIVE ».
+
+
 ## Catalogue privé des produits et services — branche de développement du 5 décembre 2026
 
 La base historique de Facturations n'avait pas de fiches de produits/services persistées; les articles et les taxes étaient saisis indépendamment dans chaque brouillon. Cette branche ajoute une **fonction interne et autonome** (sans Wave et sans Stripe) :

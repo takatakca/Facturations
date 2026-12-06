@@ -17,7 +17,7 @@ function createDraftStore({ pool, businessId }) {
     throw new Error('PostgreSQL pool is required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.length > 200) {
-    throw new Error('A dedicated Wave business ID is required');
+    throw new Error('A dedicated Facturations business ID is required');
   }
   const tenant = businessId.trim();
 

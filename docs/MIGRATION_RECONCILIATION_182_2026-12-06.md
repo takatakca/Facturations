@@ -27,3 +27,11 @@ Signé : claude (session 01Hdrs2X), 2026-12-06. Aucune migration appliquée null
 - Recalculer le verrou (`npm run check:migrations`), Node 20/22, privilèges du rôle runtime, PostgreSQL 16 jetable, répétition production.
 - Aucun envoi SMTP externe sans le « oui » de Matt par item ; la recette locale synthétique n'est pas LIVE ; pas de Wave.
 - Aucun `ops:prepare-db` sur Coolify avant cette réconciliation (la base Coolify attend **47/47** avec `main` actuel).
+
+## Recherche exhaustive des lots 1 et 2 (2026-12-06, seconde passe)
+- **Drive** : recherche plein texte `048_native_issuance`, `lot-1-verrous`, `lot-2-emission` → seuls résultats : le patch du lot 3 et sa recette. Aucun fichier de lot 1 ou 2.
+- **GitHub** : les 100 branches distantes listées, aucune ne contient de migration `048_*`/`049_*` (`git ls-tree` sur chacune) ; `git log --all -S native_issuance` et la recherche de code ne trouvent rien ; l'issue #182 n'a pas de patch en pièce jointe.
+- **Source probable** : les lignes de WORKLOG incluses dans le patch du lot 3 disent « lot-1-verrous-facturation → correctif remis en chat » et « lot-2-emission-native → correctif chat ». Les deux lots n'ont donc existé que dans la conversation Codex/ChatGPT, pas dans un dépôt ni dans Drive.
+
+## Demande précise à Codex / Taktak
+Remettre, en **texte brut** (jamais base64) dans le dossier Drive « 00 — Opérations TAKATAK » ou sur une branche de ce dépôt : `FACTURATIONS-lot-1.patch` (pour comparaison seulement : il est retiré comme redondant) et surtout `FACTURATIONS-lot-2-emission-native.patch` (048). Dès que le lot 2 est lisible, je l'intègre : rebase sur `main`, retrait de ce que #180 couvre, recalcul du verrou 001–049, tests Node 20/22, PostgreSQL 16, rôle runtime, répétition production, PR séparée, aucun envoi.

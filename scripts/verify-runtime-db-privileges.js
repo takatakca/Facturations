@@ -3,6 +3,8 @@
 const { Pool } = require('pg');
 
 const EXPECTED_TABLES = Object.freeze([
+  'facturations_catalog_product_events',
+  'facturations_catalog_products',
   'facturations_client_access_links',
   'facturations_client_portal_publication_revocations',
   'facturations_client_portal_publications',
@@ -47,6 +49,7 @@ const EXPECTED_VIEWS = Object.freeze([
 ].sort());
 
 const UPDATE_TABLES = new Set([
+  'facturations_catalog_products',
   'invoice_customers',
   'facturations_staff_users',
   'facturations_staff_sessions',

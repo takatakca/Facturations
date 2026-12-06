@@ -1,7 +1,7 @@
 {
   "version": 1,
   "algorithm": "git-blob-sha1",
-  "lockedThrough": 46,
+  "lockedThrough": 47,
   "migrations": [
     {
       "file": "001_draft_storage.sql",
@@ -232,6 +232,11 @@
       "file": "046_verified_stripe_payment_evidence.sql",
       "gitBlobSha1": "c8fa9fc824fc39e2c918b21b7981baf2ff7e6160",
       "bytes": 3493
+    },
+    {
+      "file": "047_product_catalog.sql",
+      "gitBlobSha1": "bd758f5d55dc9195b8cffa08d21441f0daeb2e9d",
+      "bytes": 2827
     }
   ]
 }

@@ -1,4 +1,5 @@
-2026-12-05 | GPT-6 ChatGPT | ops/production-https-proof-20261205 → PR pending | active | Owner priority: verify ACTUAL HTTPS /health + /ready with strict TLS from GitHub Actions; correct stale Wave production handoff; no Coolify connector available to set environment or run 0/46 DB migrations | next: implement read-only verifier with negative tests, CI, PR, record exact external HTTP evidence — signé GPT-6 ChatGPT
+2026-12-06 | GPT-6 ChatGPT | feat/standalone-product-catalog-20261205 → PR #181 | 10/10 CI success au 6ca0f964, doc de coordination ajoutée; CI à revérifier sur le SHA final, non déployé | Conflit Drive lot-1 sur migration 047, lot-2 048 et lot-3 SMTP 049; aucune opération Coolify, aucun HTTPS 200 ni transaction vérifiée | Prochaine étape : vérif CI, fusion selon protection GitHub, rebase technique des lots et preuve opérateur réelle; aucune dépense ni envoi externe sans oui de Matt par item — signé GPT-6
+2026-12-05 | GPT-6 ChatGPT | ops/production-https-proof-20261205 → PR #179 | done / fusionnée e3e783d; workflow PR n'exécute que les tests de sonde (sonde live ignorée sur PR), production non prouvée | Prochaine étape : déclencher/observer contrôle externe LIVE /health + /ready après configuration Coolify — signé GPT-6
 # Work log
 
 Newest first, one line per piece of work. Rule: `AGENTS.md` › Work log rule.

@@ -1,5 +1,26 @@
 # Facturations — File des tâches
 
+## Tri prioritaire du 6 décembre 2026 — LIVE, sans envoi externe
+
+- **PR #181** : CI sur SHA `6ca0f9649637f5172fa9a4d8681a3e5f68c97033` = 10 success / 0 failure; nouvelle doc et SHA à revalider après push, revue technique requise. Catalogue en code, **pas LIVE**.
+- **Conflit de schéma** : le lot 1 dans Drive réclame migration 047 alors que PR #181 utilise aussi 047. Le lot 2 émission native et lot 3 SMTP ne doivent pas être appliqués avant rebase / analyse et reprise des tests. Voir [coordination](MIGRATION_SEQUENCE_COORDINATION_2026-12-06.md).
+- **Blocage Coolify** : `FACTURATIONS_BUSINESS_ID` et URL DB runtime/migration, `ops:prepare-db`, certificat public, routes `/health` et `/ready` 200, auth OWNER réelle et Stripe LIVE non attestés. L'agent ne dispose pas du connecteur opérateur.
+- **Directive Matt** : aucun achat, envoi SMTP, paiement, remboursement, émission/relance ou communication externe sans oui distinct par action/client. Ne pas substituer une recette synthétique à une preuve LIVE.
+
+
+## Catalogue privé des produits et services — branche de développement du 5 décembre 2026
+
+La base historique de Facturations n'avait pas de fiches de produits/services persistées; les articles et les taxes étaient saisis indépendamment dans chaque brouillon. Cette branche ajoute une **fonction interne et autonome** (sans Wave et sans Stripe) :
+
+- `db/047_product_catalog.sql` + verrou d'intégrité `migration-integrity-lock.json` : table `facturations_catalog_products` avec `business_id`, `sku` unique par entreprise, prix CAD en centimes, codes TPS/TVQ explicitement choisis, révision optimiste, état actif/inactif; journal `facturations_catalog_product_events` immuable. Les 46 premières migrations restent inchangées.
+- `src/product-catalog-store.js` : lecture et écriture réservées à une **session OWNER vivante et confirmée par PostgreSQL**, recherche toujours conditionnée par `business_id`, changements et audit transactionnels, refus de SKU déjà utilisé et de révision dépassée.
+- `src/browser-product-catalog.js` : pages FR/EN `/internal/products` (liste de 100 + création/édition), cache interdit, contrôle d'origine, cookie de session, CSRF HMAC, formulaire UTF-8 limité; **aucune facturation déclenchée**.
+- `app.js` et `src/dashboard-view.js` : navigation réservée au propriétaire; `ops/runtime-db-grants.sql` et `scripts/verify-runtime-db-privileges.js` : droits stricts d'un rôle runtime sans DELETE ni modification des historiques.
+- `tests/product-catalog.test.js` et `tests/product-catalog.integration.test.js` : validation de prix, taxes, échappement HTML, isolation locataire, session révoquée, audit, concurrence et unicité.
+
+**Important :** les codes de taxe sont des choix explicites TPS (5 %) et TVQ (9,975 %) et ne décident pas automatiquement du caractère taxable d'une vente. Le catalogue ne modifie pas les brouillons immuables existants, et l'application ne dispose pas encore d'un mécanisme de conversion automatique produit → ligne de facture. Aucune migration réelle ou facture de client n'a été exécutée depuis cette session. Une fois la PR examinée et les tests verts, l'opérateur appliquera la migration **047** exclusivement à la base Facturations dédiée, après sauvegarde et contrôle des privilèges.
+
+
 ## Priorités à jour — 2026-12-05
 
 | Priorité | Travail | Statut réel | Condition de clôture |

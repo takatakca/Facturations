@@ -1,5 +1,29 @@
 # Facturations — Relève entre agents
 
+## Point de reprise du 6 décembre 2026 — GPT-6 / Facturations
+
+- **GitHub**, au début de la reprise : `main` protégée `e3e783d3aa832a8ca701867eb3f330ed920ef2c8`, une PR ouverte, [#181](https://github.com/takatakca/Facturations/pull/181), HEAD `6ca0f9649637f5172fa9a4d8681a3e5f68c97033`. **10 contrôles CI success, 0 failure**, contrôle Cursor neutre; revue `claude[bot]` COMMENTED indiquant qu'aucune revue de fond n'a eu lieu faute de budget. Le statut « CI verte » ne vaut ni revue indépendante ni preuve LIVE.
+- **Drive** : [note de relève initiale, réconciliée en ajout](https://docs.google.com/document/d/1zp7-QT51to9iJx4zK0TeJh-lO3rVI7uWspXQZdvyUX8/edit) ; ancienne note du 28 octobre explicitement historique. La décision du 4 décembre abandonne Wave. Le [lot 3 SMTP en recette](https://docs.google.com/document/d/1D--R3YQjMaWg0LnogKu_OKWQW2tRpO3H5fL2K6dt17M/edit) attend son intégration; **ne pas l'envoyer ni exécuter**.
+- **Collision de migrations** : PR #181 introduit `047_product_catalog.sql`, le lot 1 Codex de Drive réclame également `047` et ses lots 2/3 ciblent `048/049`. Voir [coordination explicite](MIGRATION_SEQUENCE_COORDINATION_2026-12-06.md). Le correctif des verrous a déjà été fusionné par PR #180; déterminer ce qui reste réellement du lot 1 avant tout portage. Les versions historiques verrouillées ne se modifient pas silencieusement.
+- **HTTPS réel** : `curl` strict vers `https://facturations.bolon.ca/health` et `/ready` a échoué sur la résolution DNS depuis le conteneur de cet agent (`curl: (6)`), et le navigateur de recherche n'a pas obtenu de réponse. **Aucun 200 ni certificat TLS valide ni SHA déployé n'est démontré**, sans conclure à une panne globale.
+- **Blocage opérateur** : pas d'accès connecté à Coolify; impossible de lire ou définir `FACTURATIONS_BUSINESS_ID`, voir le ledger de la DB réelle, exécuter `ops:prepare-db`, démarrer le service, confirmer le compte Stripe LIVE ou l'authentification propriétaire. Aucune action sur les comptes externes.
+- **Règle propriétaire ferme** : **aucun achat ni aucun envoi externe sans « oui » de Matt, par item**; LIVE seulement. La fusion de code ne vaut pas autorisation d'envoyer une facture ni de débiter un client. Aucune facture, transaction, email, relance, publication externe ni achat effectué dans cette reprise.
+- **Prochaine action** : relire le nouveau HEAD après les mises à jour de documentation, confirmer la CI de #181; fusion si les règles GitHub et la revue technique le permettent, puis traiter les lots concurrents dans une nouvelle branche et les tâches purement internes. Pour la production, exiger séparément accès Coolify, PostgreSQL dédié, sauvegarde et preuve HTTPS vérifiée; ne pas inventer le « LIVE ».
+
+
+## Catalogue privé des produits et services — branche de développement du 5 décembre 2026
+
+La base historique de Facturations n'avait pas de fiches de produits/services persistées; les articles et les taxes étaient saisis indépendamment dans chaque brouillon. Cette branche ajoute une **fonction interne et autonome** (sans Wave et sans Stripe) :
+
+- `db/047_product_catalog.sql` + verrou d'intégrité `migration-integrity-lock.json` : table `facturations_catalog_products` avec `business_id`, `sku` unique par entreprise, prix CAD en centimes, codes TPS/TVQ explicitement choisis, révision optimiste, état actif/inactif; journal `facturations_catalog_product_events` immuable. Les 46 premières migrations restent inchangées.
+- `src/product-catalog-store.js` : lecture et écriture réservées à une **session OWNER vivante et confirmée par PostgreSQL**, recherche toujours conditionnée par `business_id`, changements et audit transactionnels, refus de SKU déjà utilisé et de révision dépassée.
+- `src/browser-product-catalog.js` : pages FR/EN `/internal/products` (liste de 100 + création/édition), cache interdit, contrôle d'origine, cookie de session, CSRF HMAC, formulaire UTF-8 limité; **aucune facturation déclenchée**.
+- `app.js` et `src/dashboard-view.js` : navigation réservée au propriétaire; `ops/runtime-db-grants.sql` et `scripts/verify-runtime-db-privileges.js` : droits stricts d'un rôle runtime sans DELETE ni modification des historiques.
+- `tests/product-catalog.test.js` et `tests/product-catalog.integration.test.js` : validation de prix, taxes, échappement HTML, isolation locataire, session révoquée, audit, concurrence et unicité.
+
+**Important :** les codes de taxe sont des choix explicites TPS (5 %) et TVQ (9,975 %) et ne décident pas automatiquement du caractère taxable d'une vente. Le catalogue ne modifie pas les brouillons immuables existants, et l'application ne dispose pas encore d'un mécanisme de conversion automatique produit → ligne de facture. Aucune migration réelle ou facture de client n'a été exécutée depuis cette session. Une fois la PR examinée et les tests verts, l'opérateur appliquera la migration **047** exclusivement à la base Facturations dédiée, après sauvegarde et contrôle des privilèges.
+
+
 ## Reprise du 2026-12-05 — GPT-6 : production autonome et preuve HTTPS
 
 - **Dernière tâche GitHub vérifiée avant nouvelle branche :** [PR #178](https://github.com/takatakca/Facturations/pull/178), fusionnée; `main` protégé `608b9c0ddf8ae48405c7021601d0555aed6bc077`; 4 workflows principaux `success`, aucune PR ouverte au contrôle. Nouvelle branche de travail `ops/production-https-proof-20261205`; lire son HEAD GitHub après chaque push.

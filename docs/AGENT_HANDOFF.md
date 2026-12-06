@@ -1,5 +1,16 @@
 # Facturations — Relève entre agents
 
+## Reprise 2026-12-06 — PR #181 fusionnée et readiness avant migrations
+
+- [PR #181](https://github.com/takatakca/Facturations/pull/181) **fusionnée**. Le SHA vérifié de `main` immédiatement après fusion est `950baeb458308c4addd02f190439ba181e59a3b3` et le verrou contient 47 migrations, `047_product_catalog.sql`. Le commit fusionné a lancé ses workflows CI, dont le verdict final doit être relu sur ce SHA. **Aucune migration 047 exécutée en production**; le badge GitHub n'est pas preuve de serveur LIVE.
+- **Nouvelle branche** `fix/readiness-requires-invoicing-schema-20261206` : le diagnostic actuel montre que `/ready` vérifiait seulement `SELECT 1`, donc une base non migrée pouvait être déclarée opérationnelle. `src/readiness-probe.js` vérifie maintenant les tables `invoice_customers`, `facturations_catalog_products` et `facturations_catalog_product_events` par une requête `LIMIT 0` **sans lire les données**. Si une table ou permission manque, `/ready` renvoie 503. Le drainage SIGTERM reste prioritaire.
+- Tests dans `tests/readiness-probe.test.js` : refus des erreurs PostgreSQL `42P01` et `42501`, refus d'un ping invalide, fermeture pendant les deux étapes. Vérifier les suites Node 20/22, Chromium et PostgreSQL sur le HEAD de la PR qui suivra.
+- **Attention opérationnelle** : le nouveau /ready reste volontairement NON PRÊT sur un déploiement sans migration 047. Si Coolify refuse l'accès au terminal d'un conteneur unhealthy, opérer les migrations **dans une console administrative dédiée** avec sauvegarde/contrôle du DB/URL, jamais désactiver les gardes.
+- [Issue #182](https://github.com/takatakca/Facturations/issues/182) suit la collision 047 de la recette native/SMTP issue de Drive. Ne pas écraser la migration 047 fusionnée.
+- **Règle inchangée** : LIVE seulement, aucun achat ni envoi externe / opération financière sans oui de Matt pour chaque item. Pas de connecteur Coolify dans cette session, pas de preuve HTTPS publique ni Stripe live, aucune action client exécutée.
+- Drive : [relève mise à jour](https://docs.google.com/document/d/1zp7-QT51to9iJx4zK0TeJh-lO3rVI7uWspXQZdvyUX8/edit). Toute preuve future doit porter le SHA réellement déployé et les résultats des routes réelles.
+
+
 ## Point de reprise du 6 décembre 2026 — GPT-6 / Facturations
 
 - **GitHub**, au début de la reprise : `main` protégée `e3e783d3aa832a8ca701867eb3f330ed920ef2c8`, une PR ouverte, [#181](https://github.com/takatakca/Facturations/pull/181), HEAD `6ca0f9649637f5172fa9a4d8681a3e5f68c97033`. **10 contrôles CI success, 0 failure**, contrôle Cursor neutre; revue `claude[bot]` COMMENTED indiquant qu'aucune revue de fond n'a eu lieu faute de budget. Le statut « CI verte » ne vaut ni revue indépendante ni preuve LIVE.

@@ -1,5 +1,12 @@
 # Facturations — liste de contrôle de démarrage en production
 
+## Contrôle bloquant ajouté le 6 décembre 2026
+
+Après fusion du catalogue (#181), `main` a 47 migrations verrouillées, mais **le nombre exécuté dans Coolify est inconnu**. Le précédent `/ready` ne testait que `SELECT 1` et pouvait réussir sur une base vide. La branche `fix/readiness-requires-invoicing-schema-20261206` vérifie aussi l'existence/l'accès en lecture des tables nécessaires de facturation et catalogue sans lire leurs lignes. Une base sans 047 ou un rôle runtime sans les droits SELECT retourne volontairement **503**; cela ne doit pas être masqué en forçant le healthy.
+
+Ordre d'exécution : identifier la ressource et DB dédiée dans Coolify, sauvegarder, vérifier l'intégrité du lock, appliquer la migration 047 après 001–046 via le compte migrateur, attribuer les droits runtime et exécuter `npm run check:runtime-db`, redémarrer puis recueillir les deux preuves HTTPS `/health` **et** `/ready` 200 via sonde externe. La réponse `/ready` seule n'atteste toujours pas le numéro du SHA déployé, la MFA OWNER ou une transaction Stripe live. Ne faire aucun achat ni envoi externe sans oui de Matt pour le geste distinct.
+
+
 ## Catalogue privé des produits et services — branche de développement du 5 décembre 2026
 
 La base historique de Facturations n'avait pas de fiches de produits/services persistées; les articles et les taxes étaient saisis indépendamment dans chaque brouillon. Cette branche ajoute une **fonction interne et autonome** (sans Wave et sans Stripe) :

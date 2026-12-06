@@ -1,5 +1,13 @@
 # Facturations — File des tâches
 
+## Tri prioritaire du 6 décembre 2026 — LIVE, sans envoi externe
+
+- **PR #181** : CI sur SHA `6ca0f9649637f5172fa9a4d8681a3e5f68c97033` = 10 success / 0 failure; nouvelle doc et SHA à revalider après push, revue technique requise. Catalogue en code, **pas LIVE**.
+- **Conflit de schéma** : le lot 1 dans Drive réclame migration 047 alors que PR #181 utilise aussi 047. Le lot 2 émission native et lot 3 SMTP ne doivent pas être appliqués avant rebase / analyse et reprise des tests. Voir [coordination](MIGRATION_SEQUENCE_COORDINATION_2026-12-06.md).
+- **Blocage Coolify** : `FACTURATIONS_BUSINESS_ID` et URL DB runtime/migration, `ops:prepare-db`, certificat public, routes `/health` et `/ready` 200, auth OWNER réelle et Stripe LIVE non attestés. L'agent ne dispose pas du connecteur opérateur.
+- **Directive Matt** : aucun achat, envoi SMTP, paiement, remboursement, émission/relance ou communication externe sans oui distinct par action/client. Ne pas substituer une recette synthétique à une preuve LIVE.
+
+
 ## Catalogue privé des produits et services — branche de développement du 5 décembre 2026
 
 La base historique de Facturations n'avait pas de fiches de produits/services persistées; les articles et les taxes étaient saisis indépendamment dans chaque brouillon. Cette branche ajoute une **fonction interne et autonome** (sans Wave et sans Stripe) :

@@ -23,7 +23,11 @@
     "ops:verify-production": "node scripts/verify-public-production.js"
   },
   "dependencies": {
+    "nodemailer": "10.6.3",
     "pg": "^8.13.0"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "smtp-server": "3.21.9"
+  }
 }

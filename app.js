@@ -1,5 +1,6 @@
 'use strict';
 
+const { smtpSettings, createSmtpTransport, createSmtpDelivery } = require('./src/smtp-delivery');
 const { loadConfig, loadConfigWithDiagnosis } = require('./src/config');
 const { createServer } = require('./src/server');
 const { attachReadOnlyDashboardCookie } = require('./src/browser-dashboard-session');
@@ -120,9 +121,12 @@ if (require.main === module) {
       pool, businessId: config.businessId });
     attachBrowserOwnerPrint(server, { origin: config.browserOrigin, businessId: config.businessId,
       staffAuthStore, draftStore, approvalStore: draftApprovalStore });
+    const smtp = smtpSettings(process.env);
+    const smtpDelivery = smtp && createSmtpDelivery({ pool, businessId: config.businessId,
+      from: smtp.from, transport: createSmtpTransport(smtp) });
     attachBrowserIssuanceAuthorization(server, { origin: config.browserOrigin, businessId: config.businessId,
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, draftStore,
-      approvalStore: draftApprovalStore, authorizationStore: issuanceAuthorizationStore });
+      approvalStore: draftApprovalStore, authorizationStore: issuanceAuthorizationStore, smtpDelivery });
     attachBrowserCustomerDirectory(server, { origin: config.browserOrigin, businessId: config.businessId,
       staffAuthStore, customerDirectory });
     attachBrowserCustomerContact(server, { origin: config.browserOrigin, businessId: config.businessId,

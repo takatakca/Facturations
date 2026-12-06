@@ -24,6 +24,7 @@ const EXPECTED_TABLES = Object.freeze([
   'facturations_issuance_authorizations',
   'facturations_issued_invoice_documents',
   'facturations_issued_invoices',
+  'facturations_native_invoice_numbers',
   'facturations_issuer_profiles',
   'facturations_login_attempt_limits',
   'facturations_mfa_recovery_authorizations',

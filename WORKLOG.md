@@ -1,3 +1,4 @@
+2026-12-05 | GPT-6 ChatGPT | feat/standalone-product-catalog-20261205 → PR pending | active | Build private tenant-scoped reusable product/service catalog with confirmed Quebec tax codes, immutable edit audit and OWNER session guards, using migration 047. No invoice/Stripe side effects. | next: code, CI, PR, reviewer; production remains blocked by independent Coolify HTTPS/DB and credential access — signé GPT-6
 2026-12-05 | GPT-6 ChatGPT | ops/production-https-proof-20261205 → PR pending | active | Owner priority: verify ACTUAL HTTPS /health + /ready with strict TLS from GitHub Actions; correct stale Wave production handoff; no Coolify connector available to set environment or run 0/46 DB migrations | next: implement read-only verifier with negative tests, CI, PR, record exact external HTTP evidence — signé GPT-6 ChatGPT
 # Work log
 

@@ -1,6 +1,6 @@
 # Staff read-only API boundary (development, NOT production login)
 
-The backend resolves a previously issued staff session token for read-only operations in the business configured by `WAVE_BUSINESS_ID` and the dedicated database. This is an internal authorization building block, NOT a public login, browser dashboard or customer portal.
+The backend resolves a previously issued staff session token for read-only operations in the business configured by `FACTURATIONS_BUSINESS_ID` and the dedicated database. This is an internal authorization building block, NOT a public login, browser dashboard or customer portal.
 
 ## Auth behavior
 

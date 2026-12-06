@@ -61,7 +61,7 @@ function fakePool() {
   return { pool, audit, calls, drafts, get releases() { return releases; } };
 }
 
-test('saves a normalized draft with one customer and one audit event', async () => {
+test('requires an explicit dedicated Facturations business scope', () => {\n  const db = fakePool();\n  assert.throws(() => createDraftStore({ pool: db.pool, businessId: '' }),\n    /A dedicated Facturations business ID is required/);\n  assert.throws(() => createDraftStore({ pool: db.pool, businessId: 'x'.repeat(201) }),\n    /A dedicated Facturations business ID is required/);\n});\n\ntest('saves a normalized draft with one customer and one audit event', async () => {
   const db = fakePool();
   const store = createDraftStore({ pool: db.pool, businessId: BUSINESS });
   const saved = await store.createDraft(valid(), KEY);

@@ -35,7 +35,7 @@ Bootstrap propriétaire + TOTP, refus d'un second bootstrap, connexion (mauvais 
 ### A. Réservé au propriétaire (Matt) — rien n'est fait à sa place
 | # | Geste | Pourquoi |
 | --- | --- | --- |
-| P1 | `FACTURATIONS_BUSINESS_ID` dans Coolify (valeur stable, ex. `groupe-takatak`), puis *Redeploy* | Clé de locataire permanente |
+| P1 | `FACTURATIONS_BUSINESS_ID` dans Coolify (valeur stable, ex. `groupe-takatak`), puis *Redeploy* | **Posée et vérifiée selon Matt (rapporté, 2026-12-06)** ; non confirmée par une preuve externe — voir section 5 |
 | P2 | Autres variables privées : `FACTURATIONS_DATABASE_URL` (rôle runtime), `FACTURATIONS_PUBLIC_ORIGIN`, `FACTURATIONS_TOTP_ENCRYPTION_KEY`, `FACTURATIONS_TRUST_PROXY=1`, `NODE_ENV=production`, variables de préparation BD | Secrets |
 | P3 | Approuver `ops:prepare-db` sur la base Coolify (attendu **47/47**), puis `check:runtime-db`, *Restart* ; le certificat valide suit | Migration de production |
 | P4 | `ops:bootstrap-owner` en sa présence (TOTP) | MFA propriétaire |
@@ -70,3 +70,14 @@ Les deux numéros viennent du même dépôt, `takatakca/Facturations`, base `mai
 | [#179](https://github.com/takatakca/Facturations/pull/179) | `ops/production-https-proof-20261205` | `ff2d2a66` | 2026-12-05 16:24:33 | `e3e783d3aa832a8ca701867eb3f330ed920ef2c8` |
 
 Preuve : `git merge-base --is-ancestor e30a848 origin/main` réussit ; l'historique premier-parent de `main` est `6c60095` (#186) ← `bdaa5f8` (#185) ← `b571a1a` (#183) ← `950baeb` (#181) ← `e3e783d` (#179) ← `e30a848` (#180) ← `608b9c0` (#178). `e30a8481` était la tête de `main` au moment de la fusion de #180 ; elle a ensuite été dépassée par #179, #181, #183, #185, #186. Une PR fusionnée n'apparaît plus parmi les PR ouvertes ; seules #188 et #189 le sont.
+
+## 5. Vérification en direct (skill `verification_deploiement`: pas de « vérifié » sur lecture partielle)
+
+- Depuis le conteneur de l'agent, `facturations.bolon.ca` n'est pas joignable (proxy 403 / `ENOTFOUND`) : aucune lecture directe possible.
+- Preuve externe indépendante : workflow `Public production HTTPS evidence` (TLS strict, sans contournement).
+  - Exécution planifiée `47697610173` du 2026-12-06 20:26 UTC sur `6c60095a` : échec `DEPTH_ZERO_SELF_SIGNED_CERT`.
+  - Exécution manuelle `47699783027` du 2026-12-06 20:47 UTC sur `main` : même échec `DEPTH_ZERO_SELF_SIGNED_CERT`.
+  - Les tests de régression de la sonde (`probe-regression-tests`) réussissent ; seule la sonde réelle échoue.
+- **Lecture** : à 20:47 UTC le public présente encore le certificat auto-signé du proxy, donc aucun `200` sur `/health` et `/ready` n'est prouvé. La variable posée est **nécessaire mais pas suffisante** : le certificat n'est émis qu'après un conteneur sain (`/ready` 200), qui exige les migrations (47/47 attendues) puis un redémarrage. La cause exacte n'est pas observable de l'extérieur ; ne pas l'affirmer.
+- **Révision servie vs `main`** : non vérifiable (aucune réponse applicative reçue). `main` = `6c60095a`.
+- **Prochaine preuve** : relancer la sonde (`workflow_dispatch`) après P3 ; elle doit passer au vert (TLS valide + `/health` + `/ready` 200) avant d'écrire « LIVE ».

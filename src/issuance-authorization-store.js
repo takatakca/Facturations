@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
-const PROVIDER = 'WAVE';
+const PROVIDERS = Object.freeze(['WAVE', 'NATIVE']);
 const CONFIRMATION = 'AUTHORIZE_ISSUANCE_PENDING_PROVIDER';
 
 class IssuanceAuthorizationError extends Error {
@@ -26,7 +26,7 @@ function validateWrite(input) {
   if (confirmation !== CONFIRMATION) {
     throw new IssuanceAuthorizationError('CONFIRMATION_REQUIRED');
   }
-  if (provider !== PROVIDER) throw new IssuanceAuthorizationError('INVALID_PROVIDER');
+  if (!PROVIDERS.includes(provider)) throw new IssuanceAuthorizationError('INVALID_PROVIDER');
   if (typeof draftId !== 'string' || !UUID.test(draftId)) {
     throw new IssuanceAuthorizationError('INVALID_DRAFT_ID');
   }

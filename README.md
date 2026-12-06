@@ -2,6 +2,10 @@
 
 **Application en développement, non déployée : aucune facture réelle ne doit être émise.** Le dépôt est public : ne jamais y placer des secrets, données clients, factures, sauvegardes ou journaux sensibles. Facturations exige un hébergement et une base PostgreSQL exclusivement dédiés, sans toucher aux services TAKATAK existants. Ni le site `facturations.bolon.ca` ni Wave réel n'ont été homologués. Le socle historique a été fusionné sur `main` via la PR #118; les extensions et correctifs encore ouverts ne font partie de `main` qu'après leur propre revue, CI et fusion explicite.
 
+## Émission native
+
+La migration 048 (reconstruite, voir `docs/emission-native.md`) ajoute le fournisseur `NATIVE`, une numérotation `FAC-n` sans trou par entreprise et `src/native-invoice-issuance.js` (émission + archivage du PDF qualifié). Testé sur base jetable ; non câblé à l'interface ; aucune émission, courriel ou paiement réel sans le oui explicite de Matt.
+
 ## Parcours interne proposé
 
 Connexion privée FR/EN du personnel avec mot de passe, MFA TOTP et session révocable; tableau de bord, éditeur mobile, recherche et historique des brouillons de travail. La sauvegarde automatique intervient après trois secondes sans saisie, côté serveur et avec révisions; elle n'est pas garantie lors d'une fermeture prématurée, d'une panne, d'un conflit entre onglets ou d'une perte de réseau. L'aperçu est calculé en cents, CAD seulement, avec taxes explicitement saisies — **aucune décision fiscale automatisée**.

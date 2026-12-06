@@ -2,7 +2,7 @@
 
 ## Appliquer le correctif
 
-Partir de la branche qui contient les lots 1 et 2 et leurs migrations 047 et 048. Si la branche part de `e3e783d`, appliquer d’abord `FACTURATIONS-lot-1.patch`, puis `FACTURATIONS-lot-2-emission-native.patch`. Le lot 3 ajoute la migration 049. L’émission et l’archivage restent ceux du lot 2.
+Ce lot est intégré sur la branche `claude/smtp-049`, empilée sur le câblage navigateur de l’émission native (PR #191) et la migration 048 reconstruite (PR #190). Le lot 3 ajoute la migration 049 ; le fournisseur de facture est `NATIVE`. Le patch Drive d’origine n’est plus à appliquer.
 
 ```sh
 git apply --check /chemin/FACTURATIONS-lot-3-smtp.patch
@@ -24,7 +24,7 @@ FACTURATIONS_SMTP_TEST_RECEIPT_DIR="$receipt_parent/preuve" \
   node --test tests/smtp-delivery.integration.test.js
 ```
 
-Le répertoire `preuve` doit être nouveau. Le test crée ses propres sociétés, clients et identifiants fictifs. Il ouvre un relais authentifié en TLS sur la boucle locale et capture le message après transmission SMTP. Les paramètres du relais métier ne sont pas requis. Pour répéter avec le rôle applicatif restreint, utiliser les étapes de création du rôle et d’attribution des droits de `.github/workflows/runtime-db-least-privilege.yml`, puis relancer le test avec l’URL de ce rôle.
+Le répertoire `preuve` doit être nouveau. Le test crée ses propres sociétés, clients et identifiants fictifs. Il ouvre un relais authentifié en TLS sur la boucle locale et capture le message après transmission SMTP. Les paramètres du relais métier ne sont pas requis. La recette sous le rôle applicatif restreint n’est PAS supportée : l’émission échoue sous ce rôle tant que la décision documentée dans `docs/RUNTIME_ISSUANCE_PRIVILEGE_DECISION_2026-12-06.md` n’est pas prise.
 
 ## Comparer les deux fichiers indépendamment
 

@@ -8,7 +8,7 @@ When `NODE_ENV=production`, startup now fails closed unless all of the following
 
 - a non-zero `PORT`;
 - the dedicated `FACTURATIONS_DATABASE_URL`;
-- `WAVE_BUSINESS_ID`;
+- `FACTURATIONS_BUSINESS_ID` (Wave is not a startup dependency);
 - exact HTTPS `FACTURATIONS_PUBLIC_ORIGIN`;
 - a 32-byte hex `FACTURATIONS_TOTP_ENCRYPTION_KEY`.
 

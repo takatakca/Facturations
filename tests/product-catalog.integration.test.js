@@ -35,21 +35,23 @@ test('isolated product catalog enforces OWNER, tenant, audit revisions, unique S
       const invites=createStaffInvitationStore({pool,businessId:tenant});
       const owner=await identity(auth,invites,'OWNER');
       const staff=await identity(auth,invites,'STAFF');
+      const ownerAccess={sessionToken:owner.token,ownerId:owner.id};
+      const staffAccess={sessionToken:staff.token,ownerId:staff.id};
       const store=createCatalogStore({pool,businessId:tenant});
       const foreign=createCatalogStore({pool,businessId:otherTenant});
       const command=(who,input,extra={})=>({sessionToken:who.token,ownerId:who.id,input,...extra});
       const data=product();
       const created=await store.saveProduct(command(owner,data));
       assert.equal(created.revision,1);
-      assert.equal((await store.listProducts(owner)).length,1);
-      const first=await store.getProduct({...owner,id:created.id});
+      assert.equal((await store.listProducts(ownerAccess)).length,1);
+      const first=await store.getProduct({...ownerAccess,id:created.id});
       assert.deepEqual(first.taxCodes,['TPS','TVQ']);
       assert.equal(first.unitPriceCents,12500);
-      await assert.rejects(foreign.getProduct({...owner,id:created.id}),
+      await assert.rejects(foreign.getProduct({...ownerAccess,id:created.id}),
         err=>err instanceof CatalogError&&err.code==='OWNER_REQUIRED');
       await assert.rejects(store.saveProduct(command(staff,product())),
         err=>err.code==='OWNER_REQUIRED'&&err.statusCode===403);
-      await assert.rejects(store.listProducts(staff),
+      await assert.rejects(store.listProducts(staffAccess),
         err=>err.code==='OWNER_REQUIRED'&&err.statusCode===403);
       await assert.rejects(store.saveProduct(command(owner,product({sku:data.sku.toLowerCase()}))),
         err=>err.code==='SKU_ALREADY_EXISTS'&&err.statusCode===409);
@@ -57,7 +59,7 @@ test('isolated product catalog enforces OWNER, tenant, audit revisions, unique S
         product({sku:data.sku,name:'Service modifié',active:false,taxCodes:[]}),
         {id:created.id,expectedRevision:1}));
       assert.equal(edited.revision,2);
-      assert.equal((await store.getProduct({...owner,id:created.id})).active,false);
+      assert.equal((await store.getProduct({...ownerAccess,id:created.id})).active,false);
       await assert.rejects(store.saveProduct(command(owner,data,{id:created.id,expectedRevision:1})),
         err=>err.code==='REVISION_CONFLICT'&&err.statusCode===409);
       const history=await pool.query(
@@ -68,7 +70,7 @@ test('isolated product catalog enforces OWNER, tenant, audit revisions, unique S
         'DELETE FROM facturations_catalog_product_events WHERE business_id=$1',[tenant]),
         err=>err.code==='55000');
       assert.equal(await auth.revokeSession(owner.token),true);
-      await assert.rejects(store.listProducts(owner),
+      await assert.rejects(store.listProducts(ownerAccess),
         err=>err.code==='OWNER_REQUIRED'&&err.statusCode===403);
     }finally{await pool.end();}
 });

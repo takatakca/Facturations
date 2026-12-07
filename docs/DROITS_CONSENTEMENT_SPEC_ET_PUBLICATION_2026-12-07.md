@@ -31,4 +31,22 @@ But : enregistrer une demande d'accès, de rectification, de retrait du consente
 | 5 | Relais de courriel choisi (voir `DECISION_RELAIS_SMTP_G2_2026-12-07.md`, PR #201) | Matt | à décider |
 | 6 | Test d'accessibilité et mobile de la page de préférences | agent, après stabilisation du code | à faire |
 | 7 | Déploiement du SHA contenant la page ; sonde publique ; relever le SHA servi | opérateur (G3) | à faire |
-Aucun agent ne publie, ne fusionne #201/#199/#188, ni n'active le portail ou les courriels.
+#201 est fusionnée sur main cff5ac30 (CI 4/4). #199/#188 restent hors de ce lot. Aucune publication ni activation du portail ou des courriels.
+
+
+## D. Contrat d'implémentation des droits (proposition, non codée)
+- Accès, rectification, suppression lorsque permise, retrait, portabilité et cessation de diffusion : types distincts. Une demande de suppression ne déclenche jamais une destruction automatique des factures légalement conservées.
+- Le serveur déduit entreprise et sujet de la session authentifiée; aucun identifiant de client fourni par le navigateur ne fait autorité. Pour les personnes sans compte, canal indépendant validé par le responsable; aucune création de compte imposée.
+- Réception horodatée en UTC, échéance calculée depuis réception (pas depuis vérification), accusé interne et référence opaque. Vérification proportionnée de l'identité; ne pas conserver de copie de pièce d'identité par défaut. Escalade manuelle si doute.
+- États append-only: reçue, vérification requise, vérifiée, en traitement, réponse prête, répondue ou refus motivé. OWNER autorisé et mandat du responsable vérifiés avant consultation ou décision; journal sans contenu sensible. Pas d'envoi automatique.
+- Tests: isolation interentreprises et interclients, rejeu idempotent, refus de transition illégale, session expirée, CSRF, échéance et conservation légale, export privé et révocable. Aucune migration de production; coordonner le prochain numéro avec les autres agents.
+
+## E. Consentements distincts
+Le choix de témoins facultatifs n'autorise ni courriel ni portail. Prévoir des choix indépendants par finalité, sans cases précochées, version du texte et langue, horodatage serveur et retrait aussi simple que l'accord. Refus sans pénalité pour les traitements non nécessaires. Le retrait bloque les usages futurs concernés, sans effacer les preuves comptables requises. Aucun outil facultatif chargé avant accord. Aucun envoi sans autorisation explicite de Matt.
+
+## F. Parcours linguistiques — critères d'acceptation
+- Priorité: choix explicite valide, préférence mémorisée, Accept-Language, FR. FR/EN/ES toujours visibles sur connexion, tableau de bord, éditeur, répertoire, catalogue, espaces récents, revue propriétaire et portail lorsque autorisé.
+- Choix explicite sur chaque écran persiste via cookie sécurisé existant; navigation conserve la langue sans propager de paramètres arbitraires. GET de lecture sans choix explicite ne remplace pas la préférence. Retour FR depuis ES et nouvelle session vérifiés.
+- Traduire navigation, formulaires, erreurs, actions financières, confidentialité et parcours essentiels. Ne pas traduire automatiquement les données client ou les factures archivées.
+- Tests navigateur: ES connexion → tableau de bord → éditeur → retour FR → déconnexion/reconnexion; EN et FR inchangés; mobile, clavier, attribut html lang, langue inconnue et paramètres dupliqués. Les liens de repli FR existants restent une dette, non une traduction.
+- Publication des politiques FR/EN/ES seulement après validation du texte, contact réel et revue juridique. G2 SMTP demeure une décision Matt.

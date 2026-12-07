@@ -42,5 +42,10 @@ test('every row lock in src/ targets a table the runtime role may UPDATE', () =>
       }
     }
   }
-  assert.ok(found > 20, 'the scan must actually find the locking queries');
+  // Threshold lowered: the inert row locks were removed (see
+  // docs/PRODUCTION-CHECKLIST.md, fixed defect 1), leaving 4 locking
+  // queries over UPDATE-granted tables. The smoke check only guards
+  // that the scan still finds the remaining locks; the per-table
+  // UPDATE assertion above is the substantive check.
+  assert.ok(found > 0, 'the scan must actually find the locking queries');
 });

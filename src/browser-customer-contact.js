@@ -5,6 +5,7 @@ const { TextDecoder } = require('node:util');
 const { readStaffSessionCookie } = require('./staff-session-cookie');
 const { CustomerContactError } = require('./customer-contact-store');
 const { escapeHtml } = require('./dashboard-view');
+const { languageNav } = require('./browser-language');
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const CSRF = /^[A-Za-z0-9_-]{43}$/;
 const FORM_FIELDS = ['csrf', 'intent', 'revision', 'name', 'email', 'address'];
@@ -20,6 +21,11 @@ const COPY = Object.freeze({
     save: 'Save contact only', back: 'Customer directory', other: 'fr', language: 'Français',
     note: 'This changes only the private directory. Existing immutable drafts are not changed. No invoice, email or payment.',
     required: 'Name and email are required. Verify contact information before any issuance.' }),
+  es: Object.freeze({ title: 'Ficha de cliente', newTitle: 'Añadir un cliente', editTitle: 'Corregir una ficha de cliente',
+    name: 'Nombre del cliente', email: 'Correo', address: 'Dirección', revision: 'Revisión',
+    save: 'Guardar solo la ficha', back: 'Directorio de clientes',
+    note: 'Esta acción modifica únicamente el directorio privado. Los borradores inmutables ya preparados no se modifican. Sin factura, sin correo y sin pago.',
+    required: 'El nombre y el correo son obligatorios. Verifique los datos de contacto antes de cualquier emisión.' }),
 });
 const HEADERS = Object.freeze({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin',
@@ -42,11 +48,10 @@ function renderContactForm(contact, lang, csrf) {
   const t = COPY[lang];
   const id = contact?.id || null;
   const action = `/internal/customer-contact?lang=${lang}${id ? `&amp;id=${id}` : ''}`;
-  const languageLink = `/internal/customer-contact?lang=${t.other}${id ? `&amp;id=${id}` : ''}`;
   const title = id ? t.editTitle : t.newTitle;
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} — GROUPE TAKATAK</title><style>
 :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f3f6fa;color:#17253c}*{box-sizing:border-box}body{margin:0;line-height:1.5}main{max-width:760px;margin:auto;padding:clamp(18px,4vw,48px)}header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}.brand{font-weight:800;letter-spacing:.08em;color:#14536b}nav{display:flex;gap:18px}a{color:#194a91;font-weight:700}a:focus-visible,input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid #3567b7;outline-offset:3px}h1{font-size:clamp(1.9rem,5vw,2.8rem)}.panel{background:white;border:1px solid #dce5ef;border-radius:16px;padding:clamp(18px,4vw,32px);margin:22px 0}.notice{border-left:4px solid #3567b7;background:#eaf1ff;padding:14px;border-radius:8px}label{display:block;font-weight:700;margin-top:18px}input,textarea{display:block;font:inherit;width:100%;margin-top:6px;padding:12px;border:1px solid #b3c2d6;border-radius:8px}textarea{min-height:100px;resize:vertical}button{font:inherit;font-weight:700;margin-top:22px;padding:13px 18px;border:0;border-radius:9px;background:#164b9b;color:white;cursor:pointer}.muted{color:#52647c}</style></head><body><main>
-<header><div class="brand">GROUPE TAKATAK</div><nav><a href="/internal/customers?lang=${lang}">${t.back}</a><a href="${languageLink}" lang="${t.other}">${t.language}</a></nav></header><h1>${title}</h1><p class="notice" role="note">${t.note}</p><p class="muted">${t.required}</p>
+<header><div class="brand">GROUPE TAKATAK</div><nav><a href="/internal/customers?lang=${lang}">${t.back}</a>${languageNav('/internal/customer-contact', lang, id)}</nav></header><h1>${title}</h1><p class="notice" role="note">${t.note}</p><p class="muted">${t.required}</p>
 <section class="panel"><form method="post" action="${action}" autocomplete="off"><input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="intent" value="SAVE_CONTACT_ONLY"><input type="hidden" name="revision" value="${contact?.revision || ''}">
 <label for="name">${t.name}<input id="name" name="name" type="text" maxlength="160" required value="${escapeHtml(contact?.name || '')}"></label><label for="email">${t.email}<input id="email" name="email" type="email" maxlength="254" required value="${escapeHtml(contact?.email || '')}"></label><label for="address">${t.address}<textarea id="address" name="address" maxlength="1000">${escapeHtml(contact?.address || '')}</textarea></label>${id ? `<p class="muted">${t.revision}: ${contact.revision}</p>` : ''}<button type="submit">${t.save}</button></form></section></main></body></html>`;
 }

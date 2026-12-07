@@ -4,6 +4,7 @@ const { readStaffSessionCookie } = require('./staff-session-cookie');
 const { WorkspaceError } = require('./draft-workspace-store');
 const { previewDraft, DraftValidationError } = require('./draft-preview');
 const { escapeHtml, money } = require('./dashboard-view');
+const { languageNav, untranslatedLang } = require('./browser-language');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const PREVIEW_PATH = /^\/internal\/workspaces\/([^/]+)\/preview$/;
@@ -30,6 +31,17 @@ const COPY = Object.freeze({
     disclaimer: 'Calculation preview only: no issuance, sending, payment or Wave write. Taxes are taken from this draft; their applicability and rates must be verified before any real invoice.',
     incomplete: 'This workspace does not yet contain all the data required to calculate a preview (customer, email, dates and items). Complete or correct the fields in the editor, save, then open this preview again. No taxes are added automatically.',
   }),
+  es: Object.freeze({
+    title: 'Vista previa calculada del borrador', badge: 'SOLO VISTA PREVIA · NINGUNA FACTURA EMITIDA',
+    back: 'Mis borradores', edit: 'Modificar el borrador',
+    submit: 'Preparar este borrador para revisión interna',
+    customer: 'Cliente', invoiceDate: 'Fecha de factura', dueDate: 'Vencimiento',
+    description: 'Descripción', quantity: 'Cant.', unit: 'Precio unitario', discount: 'Descuento', total: 'Total',
+    subtotal: 'Subtotal', taxes: 'Impuestos indicados', taxTotal: 'Total de impuestos', grand: 'Total calculado',
+    noTaxes: 'No se indica ningún impuesto en el borrador.', notes: 'Notas', revision: 'Revisión guardada',
+    disclaimer: 'Cálculo de vista previa, sin emisión, envío, pago ni escritura en Wave. Los impuestos indicados son los del borrador: su aplicabilidad y su tasa deben verificarse antes de cualquier factura real.',
+    incomplete: 'Este espacio de trabajo aún no contiene todos los datos necesarios para el cálculo (cliente, correo, fechas y artículos). Complete o corrija los campos en el editor, guarde y abra de nuevo esta vista previa. No se añade ningún impuesto automáticamente.',
+  }),
 });
 const HEADERS = Object.freeze({
   'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
@@ -41,12 +53,12 @@ const HEADERS = Object.freeze({
 
 function page(language, workspaceId, title, inner, ownerSubmission = false) {
   const t = COPY[language];
-  const edit = `/internal/editor?lang=${language}&amp;id=${workspaceId}`;
+  const edit = `/internal/editor?lang=${untranslatedLang(language)}&amp;id=${workspaceId}`;
   // A link is never a submission: only the separate OWNER-only POST may freeze a workspace.
-  const submitLink = ownerSubmission ? `<a href="/internal/submit/${workspaceId}?lang=${language}">${t.submit}</a>` : '';
+  const submitLink = ownerSubmission ? `<a href="/internal/submit/${workspaceId}?lang=${untranslatedLang(language)}">${t.submit}</a>` : '';
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} — GROUPE TAKATAK</title><style>
 :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#17253c;background:#f3f6fa}*{box-sizing:border-box}body{margin:0;line-height:1.5}main{max-width:960px;margin:auto;padding:clamp(16px,4vw,48px)}header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center}.brand{font-size:.85rem;font-weight:800;letter-spacing:.1em;color:#14536b}nav{display:flex;flex-wrap:wrap;gap:15px}a{color:#184b91;font-weight:700;text-underline-offset:3px}a:focus-visible{outline:3px solid #4d7dc8;outline-offset:3px}h1{font-size:clamp(1.7rem,5vw,2.7rem);line-height:1.15}.badge{display:inline-block;background:#e8f0ff;color:#214c91;border-radius:50px;padding:6px 12px;font-size:.8rem;font-weight:800}.panel{background:#fff;border:1px solid #dce5ef;border-radius:16px;padding:clamp(16px,4vw,28px);margin:18px 0}.muted,.meta{color:#53647b}.meta{font-size:.85rem}.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:580px}th,td{text-align:left;border-bottom:1px solid #e7edf4;padding:12px 8px;vertical-align:top}th{font-size:.83rem;color:#53647b}.amount{text-align:right;white-space:nowrap}.totals{margin-left:auto;width:min(100%,380px)}.totals p{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid #e7edf4;padding:8px 0;margin:0}.total{font-size:1.2rem;font-weight:800}.notes{white-space:pre-wrap;overflow-wrap:anywhere}.notice{border-left:4px solid #3567b7;padding:14px;background:#eaf1ff;border-radius:8px}@media print{body{background:#fff}main{max-width:none;padding:0}nav{display:none}.panel{break-inside:avoid;box-shadow:none}.badge{border:1px solid #214c91}}
-</style></head><body><main><header><div class="brand">GROUPE TAKATAK</div><nav aria-label="Navigation"><a href="/internal/recent-workspaces?lang=${language}">${t.back}</a><a href="${edit}">${t.edit}</a>${submitLink}<a href="/internal/workspaces/${workspaceId}/preview?lang=${t.other}" lang="${t.other}">${t.language}</a></nav></header><h1>${title}</h1><span class="badge">${t.badge}</span>${inner}<p class="notice" role="note">${t.disclaimer}</p></main></body></html>`;
+</style></head><body><main><header><div class="brand">GROUPE TAKATAK</div><nav aria-label="Navigation"><a href="/internal/recent-workspaces?lang=${language}">${t.back}</a><a href="${edit}">${t.edit}</a>${submitLink}${languageNav(`/internal/workspaces/${workspaceId}/preview`, language)}</nav></header><h1>${title}</h1><span class="badge">${t.badge}</span>${inner}<p class="notice" role="note">${t.disclaimer}</p></main></body></html>`;
 }
 
 function renderWorkspacePreview({ preview, id, revision, language = 'fr', ownerSubmission = false }) {

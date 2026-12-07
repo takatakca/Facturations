@@ -164,13 +164,13 @@ test('disposable PostgreSQL: owner-only listing and literal search are scoped to
   }
 });
 
-test('ES directory renders in Spanish, escapes data and links untranslated contact page in FR', () => {
+test('ES directory renders in Spanish, escapes data and links the contact page in ES', () => {
   const page = renderCustomerDirectory({ status: 'CUSTOMERS_ONLY', page: 1, pageSize: 20, hasMore: false,
     customers: [{ ...customer, id: UUID }] }, 'es');
   assert.match(page, /<html lang="es"/);
   assert.match(page, /Directorio de clientes/);
   assert.match(page, /aria-current="true">Español/);
-  assert.match(page, /customer-contact\?lang=fr&amp;id=/);
+  assert.match(page, /customer-contact\?lang=es&amp;id=/);
   assert.match(page, /\/internal\/dashboard\?lang=es/);
   assert.ok(!page.includes('<script>'));
 });

@@ -27,6 +27,14 @@ const COPY = Object.freeze({
     directory: 'Customer directory', products: 'Products and services',
     footer: 'Read-only. No issuance, email or payment.',
   }),
+  es: Object.freeze({
+    title: 'Panel de control', subtitle: 'Facturación · GROUPE TAKATAK',
+    draftOnly: 'Solo borradores · ninguna factura emitida', drafts: 'Borradores', customers: 'Clientes', amount: 'Importe de borradores',
+    notice: 'Estos importes no son ingresos ni pagos recibidos.', recent: 'Borradores recientes', customer: 'Cliente', invoiceDate: 'Fecha de factura',
+    dueDate: 'Vencimiento', total: 'Total', status: 'Estado', empty: 'No hay borradores todavía.', draft: 'Borrador', logout: 'Cerrar sesión',
+    editor: 'Nuevo borrador', savedWorkspaces: 'Mis borradores guardados', review: 'Revisar borradores', directory: 'Directorio de clientes', products: 'Productos y servicios',
+    footer: 'Solo lectura. Sin emisión, correo ni pago.',
+  }),
 });
 
 function escapeHtml(value) {
@@ -61,7 +69,7 @@ function renderDashboard({ summary, drafts, language = 'fr', ownerReview = false
       typeof ownerReview !== 'boolean') {
     throw new TypeError('Draft-only dashboard data required');
   }
-  if (!['fr', 'en'].includes(language)) throw new TypeError('Unsupported dashboard language');
+  if (!['fr', 'en', 'es'].includes(language)) throw new TypeError('Unsupported dashboard language');
   const t = COPY[language];
   const rows = drafts.drafts.map(item => {
     if (!item || item.status !== 'DRAFT' || item.currency !== 'CAD') {
@@ -74,9 +82,9 @@ function renderDashboard({ summary, drafts, language = 'fr', ownerReview = false
   const content = rows || `<tr><td colspan="5" class="empty">${t.empty}</td></tr>`;
   // Only live OWNER sessions on configured private installations receive these navigation links.
   // The review and customer-directory routes independently check cookie, OWNER and tenant.
-  const ownerLink = ownerReview ? `<a class="saved-link" href="/internal/review?lang=${language}">${t.review}</a>` : '';
-  const directoryLink = ownerReview ? `<a class="saved-link" href="/internal/customers?lang=${language}">${t.directory}</a>` : '';
-  const catalogLink = ownerReview ? `<a class="saved-link" href="/internal/products?lang=${language}">${t.products}</a>` : '';
+  const ownerLink = ownerReview ? `<a class="saved-link" href="/internal/review?lang=${language === 'es' ? 'fr' : language}">${t.review}</a>` : '';
+  const directoryLink = ownerReview ? `<a class="saved-link" href="/internal/customers?lang=${language === 'es' ? 'fr' : language}">${t.directory}</a>` : '';
+  const catalogLink = ownerReview ? `<a class="saved-link" href="/internal/products?lang=${language === 'es' ? 'fr' : language}">${t.products}</a>` : '';
   // The only form is POST to the existing same-origin, origin-checked logout route.
   // Navigation links contain no tokens or customer data; targets recheck live sessions.
   return `<!doctype html>
@@ -101,7 +109,7 @@ td{overflow-wrap:anywhere}td.numeric{text-align:right;white-space:nowrap;font-va
 footer{color:#52647c;font-size:.83rem;padding:24px 0}@media(max-width:700px){.metrics{grid-template-columns:1fr}.metric{padding:18px}th,td{padding:12px 15px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important}}
 </style></head><body><main>
-<header><div><p class="brand">GROUPE TAKATAK</p><h1>${t.title}</h1><p class="muted">${t.subtitle}</p></div><div class="actions"><span class="tag">${t.draftOnly}</span><a class="editor-link" href="/internal/editor?lang=${language}">${t.editor}</a><a class="saved-link" href="/internal/recent-workspaces?lang=${language}">${t.savedWorkspaces}</a>${ownerLink}${directoryLink}${catalogLink}<form method="post" action="/internal/logout?lang=${language}"><button class="signout" type="submit">${t.logout}</button></form></div></header>
+<header><div><p class="brand">GROUPE TAKATAK</p><h1>${t.title}</h1><p class="muted">${t.subtitle}</p></div><div class="actions"><span class="tag">${t.draftOnly}</span><a class="editor-link" href="/internal/editor?lang=${language === 'es' ? 'fr' : language}">${t.editor}</a><a class="saved-link" href="/internal/recent-workspaces?lang=${language === 'es' ? 'fr' : language}">${t.savedWorkspaces}</a>${ownerLink}${directoryLink}${catalogLink}<form method="post" action="/internal/logout?lang=${language}"><button class="signout" type="submit">${t.logout}</button></form></div></header>
 <section class="metrics" aria-label="${t.title}">
 <div class="metric"><span class="label">${t.drafts}</span><strong>${escapeHtml(count(summary.draftCount))}</strong></div>
 <div class="metric"><span class="label">${t.customers}</span><strong>${escapeHtml(count(summary.customerCount))}</strong></div>

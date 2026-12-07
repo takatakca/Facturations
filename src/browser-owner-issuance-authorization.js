@@ -8,6 +8,7 @@ const { IssuanceAuthorizationError } = require('./issuance-authorization-store')
 const { DraftApprovalError } = require('./draft-approval-store');
 const { StoreError } = require('./draft-store');
 const { escapeHtml, money } = require('./dashboard-view');
+const { languageNav } = require('./browser-language');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const CSRF = /^[A-Za-z0-9_-]{43}$/;
@@ -82,6 +83,30 @@ const COPY = Object.freeze({
     download: 'Download the official PDF',
     nativeNote: 'Issuing and downloading send no email.',
   }),
+  es: Object.freeze({
+    title: 'Autorización de emisión',
+    back: 'Volver a la revisión',
+    recipient: 'Destinatario',
+    total: 'Total verificado',
+    provider: 'Proveedor previsto',
+    status: 'Autorización registrada',
+    statusText: 'El propietario autorizó el paso hacia la emisión. La factura sigue sin emitirse mientras el conector del proveedor no haya ejecutado y conciliado la operación.',
+    warning: 'Esta acción no emite la factura. No crea ningún número oficial, no llama a Wave, no genera ningún PDF oficial y no envía ningún correo. Solo registra una autorización inmutable para continuar hacia el proveedor tras la validación de la integración.',
+    reviewed: 'Confirmo por segunda vez el destinatario y el total, y autorizo únicamente el siguiente paso hacia Wave cuando el conector autorizado esté disponible.',
+    submit: 'Autorizar el siguiente paso de emisión',
+    pending: 'A LA ESPERA DEL PROVEEDOR — NO EMITIDA',
+    nativeTitle: 'Emitir en Facturations',
+    nativeWarning: 'Esta acción emite la factura en Facturations: asigna el siguiente número oficial (nunca reutilizable) y archiva el PDF oficial. No envía ningún correo ni cobra ningún pago.',
+    nativeReviewed: 'Confirmo por segunda vez el destinatario, el total y el perfil emisor verificado, y autorizo la emisión de esta factura.',
+    nativeSubmit: 'Emitir la factura',
+    issuer: 'Perfil emisor verificado',
+    nativeIssued: 'FACTURA EMITIDA',
+    nativeStatus: 'Factura emitida en Facturations',
+    number: 'Número oficial',
+    digest: 'Huella SHA-256 del PDF archivado',
+    download: 'Descargar el PDF oficial',
+    nativeNote: 'La emisión y la descarga no envían ningún correo.',
+  }),
 });
 
 function send(response, status, type, body, extra = {}) {
@@ -120,7 +145,6 @@ function renderPage(row, lang, csrf, authorization = null, native = null, delive
   const t = COPY[lang];
   const id = row.id.toLowerCase();
   const back = `/internal/review/${id}?lang=${lang}`;
-  const switchLink = `/internal/review/${id}/authorize-issuance?lang=${t.other}`;
   const nativeIssued = authorization?.issued === true && authorization.provider === 'FACTURATIONS' && native?.pdf;
   const nativeForm = !authorization && native?.profile && native.csrf
     ? `<section class="panel"><h2>${t.nativeTitle}</h2><p class="warning" role="note">${t.nativeWarning}</p><p>${t.issuer}: ${escapeHtml(native.profile.legalName)}</p>
@@ -148,7 +172,7 @@ function renderPage(row, lang, csrf, authorization = null, native = null, delive
 <button type="submit">${t.submit}</button></form></section>${nativeForm}`;
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t.title} — GROUPE TAKATAK</title><style>
 :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f3f6fa;color:#17253c}*{box-sizing:border-box}body{margin:0;line-height:1.5}main{max-width:820px;margin:auto;padding:clamp(18px,4vw,48px)}header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px}.brand{font-weight:800;letter-spacing:.08em;color:#14536b}nav{display:flex;gap:18px;flex-wrap:wrap}a{color:#194a91;font-weight:700}.panel{background:#fff;border:1px solid #dce5ef;border-radius:16px;padding:clamp(18px,4vw,30px);margin:22px 0}.warning{border-left:4px solid #9b6416;background:#fff4dc;padding:15px;border-radius:8px}.summary{display:grid;grid-template-columns:1fr 1fr;gap:18px}.summary div{background:#fff;padding:16px;border:1px solid #dce5ef;border-radius:12px}.status{border:2px solid #9b6416}.status>strong{letter-spacing:.06em}label{display:flex;align-items:flex-start;gap:12px}input[type=checkbox]{width:22px;height:22px;flex-shrink:0}button{font:inherit;font-weight:750;border:0;border-radius:9px;padding:13px 18px;margin-top:20px;background:#164b9b;color:#fff;cursor:pointer}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #3567b7;outline-offset:3px}@media(max-width:620px){.summary{grid-template-columns:1fr}}</style></head><body><main>
-<header><div class="brand">GROUPE TAKATAK</div><nav><a href="${back}">${t.back}</a><a href="${switchLink}" lang="${t.other}">${t.language}</a></nav></header>
+<header><div class="brand">GROUPE TAKATAK</div><nav><a href="${back}">${t.back}</a>${languageNav(`/internal/review/${id}/authorize-issuance`, lang)}</nav></header>
 <h1>${t.title}</h1>${nativeIssued ? '' : `<p class="warning" role="note">${t.warning}</p>`}
 <section class="summary"><div><strong>${t.recipient}</strong><p>${escapeHtml(p.customer.email)}</p></div><div><strong>${t.total}</strong><p>${escapeHtml(money(p.totalCents, lang))}</p></div></section>
 ${state}</main></body></html>`;

@@ -69,7 +69,7 @@ test('FR/EN print view represents exact saved cents, escapes content and never c
   tampered.preview.totalCents += 1;
   assert.throws(() => renderPrintable(tampered, 'fr'), /totals mismatch/i);
   assert.throws(() => renderPrintable({ ...row(), status: 'ISSUED' }, 'en'));
-  assert.throws(() => renderPrintable(row(), 'es'));
+  assert.throws(() => renderPrintable(row(), 'de'));
 });
 
 test('print HTTP requires an approved immutable draft and active OWNER session only', async () => {
@@ -88,7 +88,7 @@ test('print HTTP requires an approved immutable draft and active OWNER session o
     assert.equal((await request(path, { headers: headers() })).status, 409);
     assert.equal(stores.state.reads, 0, 'Unapproved draft content must not be loaded');
     stores.state.approved = true;
-    for (const route of [`/internal/review/${ID}/print?lang=es`, `${path}&secret=1`, `${path}&lang=en`]) {
+    for (const route of [`/internal/review/${ID}/print?lang=de`, `${path}&secret=1`, `${path}&lang=en`]) {
       assert.equal((await request(route, { headers: headers() })).status, 422);
     }
     assert.equal((await request(path, { method: 'POST', headers: headers() })).status, 405);
@@ -154,3 +154,13 @@ test('disposable PostgreSQL: print only after OWNER internal approval, never cha
       }, businessId);
     } finally { await pool.end(); }
   });
+
+test('ES print view is clearly unissued, escapes content and never claims issuance', () => {
+  const html = renderPrintable(row(), 'es');
+  assert.match(html, /<html lang="es"/);
+  assert.match(html, /BORRADOR NO EMITIDO/);
+  assert.match(html, /Documento de trabajo · no constituye una factura/);
+  assert.match(html, /\/internal\/review\/[^"]+\?lang=es/);
+  assert.doesNotMatch(html, /<script\b|<img\b/i);
+  assert.doesNotMatch(html, /invoiceSend|invoiceCreate|mailto:|waveSynced/);
+});

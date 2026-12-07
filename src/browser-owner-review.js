@@ -1,5 +1,5 @@
 'use strict';
-const { languageNav, untranslatedLang } = require('./browser-language');
+const { languageNav } = require('./browser-language');
 
 // Only existing immutable invoice_drafts can receive an INTERNAL approval here.
 const crypto = require('node:crypto');
@@ -120,7 +120,7 @@ function renderDetail(row, lang, csrf, approved = false) {
   }).join('');
   const names = ['recipientReviewed', 'amountReviewed', 'datesReviewed', 'taxesReviewed'];
   const checks = names.map((name, i) => `<label><input type="checkbox" name="${name}" value="yes" required>${t.checks[i]}</label>`).join('');
-  const decision = approved ? `<section class="panel" role="status"><strong>${t.approved}</strong><p><a href="/internal/review/${id}/print?lang=${untranslatedLang(lang)}">${t.print}</a></p><p><a href="/internal/review/${id}/authorize-issuance?lang=${untranslatedLang(lang)}">${t.authorize}</a></p></section>` :
+  const decision = approved ? `<section class="panel" role="status"><strong>${t.approved}</strong><p><a href="/internal/review/${id}/print?lang=${lang}">${t.print}</a></p><p><a href="/internal/review/${id}/authorize-issuance?lang=${lang}">${t.authorize}</a></p></section>` :
     `<section class="panel"><form method="post" action="/internal/review/${id}?lang=${lang}" autocomplete="off"><input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="confirmation" value="APPROVE_DRAFT_ONLY"><input type="hidden" name="expectedTotalCents" value="${p.totalCents}"><input type="hidden" name="expectedCustomerEmail" value="${escapeHtml(p.customer.email)}"><div class="checks">${checks}</div><button type="submit">${t.approve}</button></form></section>`;
   const notes = p.notes ? `<h2>${t.notes}</h2><p class="line">${escapeHtml(p.notes)}</p>` : '';
   return page(lang, t.details, `<p><a href="/internal/review?lang=${lang}">${t.list}</a></p><section class="panel"><h2>${t.customer}</h2><p>${escapeHtml(p.customer.name)} · ${escapeHtml(p.customer.email)}</p><p>${escapeHtml(p.customer.address || '')}</p><h2>${t.dates}</h2><p>${escapeHtml(p.invoiceDate)} · ${escapeHtml(p.dueDate)}</p><h2>${t.lines}</h2>${lines}<p>${t.subtotal}: ${amount(p.subtotalCents)}</p><h2>${t.taxes}</h2>${taxes || `<p>${t.noTaxes}</p>`}<p>${t.taxTotal}: ${amount(p.taxTotalCents)}</p><p class="money">${t.total}: ${amount(p.totalCents)}</p>${notes}</section>${decision}`);

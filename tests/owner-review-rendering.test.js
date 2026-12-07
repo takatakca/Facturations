@@ -62,7 +62,7 @@ test('rendering rejects a working workspace or unpersisted preview; no approval 
   assert.doesNotMatch(confirmed, /<form\b/);
 });
 
-test('ES owner review renders Spanish copy, escapes data and keeps untranslated print/authorization links in FR', () => {
+test('ES owner review renders Spanish copy, escapes data and links print and authorization pages in ES', () => {
   const html = renderDetail(reviewedDraft(), 'es', CSRF);
   assert.match(html, /<html lang="es"/);
   assert.match(html, /Verificar el borrador inmutable/);
@@ -70,7 +70,8 @@ test('ES owner review renders Spanish copy, escapes data and keeps untranslated 
   assert.match(html, /aria-current="true">Español/);
   const approved = renderDetail(reviewedDraft(), 'es', '', true);
   assert.match(approved, /Aprobación interna registrada/);
-  assert.match(approved, /print\?lang=fr/);
-  assert.doesNotMatch(approved, /print\?lang=es|authorize-issuance\?lang=es/);
+  assert.match(approved, /print\?lang=es/);
+  assert.match(approved, /authorize-issuance\?lang=es/);
+  assert.doesNotMatch(approved, /lang=fr&|print\?lang=fr/);
   assert.ok(!html.includes('<script>'));
 });

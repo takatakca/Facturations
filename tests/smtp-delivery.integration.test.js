@@ -93,7 +93,7 @@ test('owner sends one archived PDF through authenticated loopback SMTP and verif
         lines: [{ description: 'Service', unitPriceCents: 1200, quantity: 1, taxable: false }], taxes: [] }, 'smtp_' + randomUUID());
       const review = { ...identity, draftId: draft.id, expectedCustomerEmail: recipient, expectedTotalCents: 1200 };
       await approvals.approveDraft({ ...review, confirmation: 'APPROVE_DRAFT_ONLY' });
-      await issues.issueNative({ ...review, confirmation: 'ISSUE_NATIVE_INVOICE', provider: 'NATIVE', issuerProfileId: issuer.id });
+      await issues.issueNative({ ...review, confirmation: 'ISSUE_NATIVE_INVOICE', provider: 'FACTURATIONS', issuerProfileId: issuer.id });
       const pdf = await issues.getQualifiedPdf({ ...identity, draftId: draft.id });
       return { ...identity, draftId: draft.id, documentId: pdf.id, digest: pdf.contentSha256, recipient, confirmation: SMTP_CONFIRMATION };
     }

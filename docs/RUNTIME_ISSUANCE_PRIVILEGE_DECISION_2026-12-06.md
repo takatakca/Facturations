@@ -12,3 +12,30 @@ Sous le rôle runtime à moindre privilège, l'insertion dans `facturations_issu
 
 ## Ce qui n'a pas été fait
 Aucune de ces options n'est implémentée. L'émission native reste testée en rôle propriétaire (PR #190). Aucun câblage de route/UI avant décision.
+
+---
+## Addendum du 2026-12-07 — dossier de décision G1 (option C), état : DÉCISION TOUJOURS NON PRISE
+
+Les PR #190 à #192 sont fusionnées dans `main` (9e63d5a) : le formulaire « Émettre la facture native » est donc présent dès qu'une révision est déployée, mais l'émission échoue (503, `42501`) sous le rôle runtime tant que G1 n'est pas tranchée. Aucun privilège n'a été élargi.
+
+### Périmètre minimal proposé pour la migration 050 (à écrire seulement après le oui du propriétaire)
+1. Ne **jamais** modifier 041 ni une migration verrouillée : fichier neuf `db/050_…sql`, puis nouvelle entrée dans `db/migration-integrity-lock.json` et attente `tests/migration-integrity.test.js` portée à 50.
+2. Remplacer par `CREATE OR REPLACE FUNCTION … SECURITY DEFINER SET search_path = pg_catalog, public` **uniquement** la ou les fonctions de garde qui exécutent `FOR KEY SHARE` (041). Corps inchangé hors contexte de sécurité ; objets qualifiés par schéma.
+3. Propriétaire de la fonction = rôle migrateur **non super-utilisateur** disposant seulement de SELECT + UPDATE sur les trois tables verrouillées ; `REVOKE ALL ON FUNCTION … FROM PUBLIC`. Les déclencheurs restent exécutés par le runtime sans droit direct supplémentaire.
+4. Ne pas toucher à `ops/runtime-db-grants.sql` : la matrice du rôle runtime reste identique (c'est le but).
+
+### Critères d'acceptation (à rendre vrais avant fusion)
+- Nouveau test d'intégration qui exécute `issueAndArchive` **sous le rôle runtime** et réussit ; étape CI `runtime-db-least-privilege` rétablie pour ce test.
+- Tests négatifs sous le rôle runtime : `UPDATE`/`DELETE` direct sur `invoice_drafts`, `facturations_issuance_authorizations`, `facturations_issued_invoices` toujours refusés ; insertion d'une facture sans tentative `IN_PROGRESS` NATIVE toujours refusée ; appel de la fonction de garde hors déclencheur refusé.
+- `npm run check:runtime-db` inchangé et vert ; `npm run check:migrations` 50/50.
+- Revue indépendante du SQL (le `SECURITY DEFINER` est le point sensible : injection via `search_path`, propriétaire trop puissant).
+
+### Retour arrière
+Migration 051 qui recrée les fonctions sans `SECURITY DEFINER` (jamais de suppression de 050). Tant que 050 n'est pas appliquée en base, aucun changement de comportement.
+
+### Décision demandée
+- [ ] G1 = option C (recommandée) : autoriser l'écriture de 050 + test runtime.
+- [ ] G1 = option B (rôle d'émission dédié) : second secret et second pool à exploiter.
+- [ ] G1 = différer : laisser l'émission native inopérante en production (formulaire exposé mais 503) ; envisager de masquer le formulaire.
+
+Rien de tout cela n'autorise une émission, un envoi ou un paiement réel (G4).

@@ -173,7 +173,7 @@ function attachBrowserStaffLogin(server, { origin, staffAuthStore, attemptLimit 
       try { await staffAuthStore.revokeSession(session.token); } catch { /* Token was never sent to caller. */ }
       return replyError(response, 503);
     }
-    return reply(response, 303, { Location: `/internal/dashboard?lang=${language === 'es' ? 'fr' : language}`,
+    return reply(response, 303, { Location: `/internal/dashboard?lang=${language}`,
       'Set-Cookie': createStaffSessionCookie(session.token) });
   });
   return server;

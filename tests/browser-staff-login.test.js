@@ -185,3 +185,14 @@ test('incorrect credentials, limiter and database errors never issue a cookie', 
     })).status, 401);
   });
 });
+
+test('Spanish login retains Spanish dashboard', async () => {
+  await withServer(async ({base, origin}) => {
+    const login = await post(base, origin, '/internal/login?lang=es', valid);
+    assert.equal(login.status, 303);
+    assert.equal(login.headers.get('location'), '/internal/dashboard?lang=es');
+    const page = await fetch(base + login.headers.get('location'), {headers:{Cookie: COOKIE_NAME+'='+TOKEN}});
+    assert.equal(page.status,200);
+    assert.match(await page.text(), /Panel de control/);
+  });
+});

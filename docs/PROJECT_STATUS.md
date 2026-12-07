@@ -1,5 +1,15 @@
 # Facturations — État vérifié du projet
 
+## ÉTAT FACTUEL VÉRIFIÉ — 6 décembre 2026 (GPT-6 / Facturations uniquement)
+
+- `main` protégée : **`b571a1a08a94c809778d73355556daff81fbb364`**. [PR #181](https://github.com/takatakca/Facturations/pull/181) catalogue de produits/services, migration 047, **fusionnée** au SHA `950baeb458308c4addd02f190439ba181e59a3b3`; 10/10 contrôles du commit de fusion réussis. [PR #183](https://github.com/takatakca/Facturations/pull/183) durcit `/ready` contre l'absence des tables/permissions, **fusionnée** au SHA `b571a1a08a94c809778d73355556daff81fbb364`; 10/10 contrôles sur le HEAD de la PR réussis, contrôles du commit de fusion à relever séparément.
+- Le dépôt contient **47 migrations verrouillées** (001–047). L'état **réel** du ledger PostgreSQL Coolify est inconnu, `ops:prepare-db` n'a PAS été exécuté dans cette reprise, aucune sauvegarde/restore Coolify attestée. `/ready` exige maintenant `invoice_customers`, `facturations_catalog_products`, `facturations_catalog_product_events` sous le rôle runtime; un 503 avant 047 et attribution des privilèges est volontaire.
+- **Blocage LIVE :** accès opérateur Coolify non disponible; HTTPS `facturations.bolon.ca/health` et `/ready` non vérifiable (échec DNS depuis l'environnement de l'agent), aucun SHA déployé, MFA OWNER ou Stripe LIVE prouvé. Un code compilé et une CI verte ne valent pas un déploiement.
+- [Issue #182 — collision de migrations](https://github.com/takatakca/Facturations/issues/182) : le lot 1 Codex dans Drive demandait également 047; ne pas remplacer la migration 047 fusionnée. Lots d'émission native/SMTP non fusionnés, nécessitent rebase/revue des dépendances.
+- [Issue #184 — preuves opérateur de production](https://github.com/takatakca/Facturations/issues/184) : variables privées, PostgreSQL dédié 47/47, contrôle runtime, TLS, login/MFA, Stripe et parcours, avec preuves sans secrets.
+- **Directive de Matt : LIVE uniquement, aucun achat ni envoi externe sans son oui explicite PAR ITEM.** Aucune facture réelle émise, courriel SMTP envoyé, débit/refund Stripe, achat, relance, ou migration de production effectué dans cette session. Ne pas toucher TAKATAK-V1.
+- La [note Google Drive de relève](https://docs.google.com/document/d/1zp7-QT51to9iJx4zK0TeJh-lO3rVI7uWspXQZdvyUX8/edit) est mise à jour et vérifiée. Les sections précédentes conservées ci-dessous décrivent leur état à la date indiquée, et non l'état du 6 décembre.
+
 ## ÉTAT FACTUEL VÉRIFIÉ — 6 décembre 2026, mise à jour après PR #186
 
 - `main` protégée : `6c60095a493a0ae5ef7bd2cf5cc7a625a84ce148`. PR #181 catalogue + migration 047 fusionnée; PR #183 readiness schéma fusionnée; PR #186 précontrôle de justificatifs fusionnée dans ce SHA.
@@ -12,6 +22,7 @@
 - **Concurrent : FreshBooks Canada**. Revue officielle consignée dans [COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md](COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md). Écarts majeurs : émission native + SMTP, reçus stockés/OCR, dépenses, rapprochement, comptabilité double entrée, factures récurrentes/rappels, propositions et suivi de projets.
 - Directive Matt : LIVE seulement; aucun achat, paiement, remboursement, émission ou envoi externe sans son « oui » explicite pour chaque item. Aucune opération de ce type ni migration de production n'a été effectuée. Ne pas toucher TAKATAK-V1.
 - Le dossier Drive de relève reste : [note de suivi](https://docs.google.com/document/d/1zp7-QT51to9iJx4zK0TeJh-lO3rVI7uWspXQZdvyUX8/edit). Les patchs Drive natifs/SMTP ne sont pas fusionnés ni exécutables tels quels avant résolution #182.
+
 
 ## Catalogue privé des produits et services — branche de développement du 5 décembre 2026
 
@@ -37,7 +48,7 @@ La base historique de Facturations n'avait pas de fiches de produits/services pe
 
 ## État au 2026-12-02
 
-`main` `d74fb98` : code et CI verts. Production **non démarrée** : application et base existent dans Coolify, mais le conteneur s'arrête faute de `WAVE_BUSINESS_ID`; migrations 0/46. Détail item par item : [`FINALISATION.md`](FINALISATION.md).
+`main` `d74fb98` : code et CI verts. Production **non démarrée** : application et base existent dans Coolify, mais le conteneur s'arrêtait faute d'identifiant métier (`FACTURATIONS_BUSINESS_ID` désormais, plus `WAVE_BUSINESS_ID`) ; état historique du 2 décembre (migrations 0/46), **non confirmé** depuis ; `main` verrouille aujourd'hui 51 migrations. Détail item par item : [`FINALISATION.md`](FINALISATION.md).
 
 Dernière vérification de GitHub : **2026-10-28**. Source de vérité : [`AGENTS.md`](../AGENTS.md), [`README.md`](../README.md), [audit #27](https://github.com/takatakca/Facturations/issues/27) et [GO / NO-GO](staging-go-no-go.md). Ce document est un instantané, **pas** une preuve de déploiement.
 

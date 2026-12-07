@@ -30,7 +30,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
    npm run ops:prepare-db -- --confirm=APPLY_FACTURATIONS_MIGRATIONS
    npm run check:runtime-db
    ```
-   Le script refuse les tables étrangères, une migration déjà altérée, une base non reconnue et l'utilisation de la même URL de migration/runtime. Le total attendu sur `main` vérifié est **47 migrations (001–047)**; confirmer le nombre depuis le dernier `migration-integrity-lock.json` au moment de l'exécution.
+   Le script refuse les tables étrangères, une migration déjà altérée, une base non reconnue et l'utilisation de la même URL de migration/runtime. Le total attendu sur `main` (2027c92 et suivants) est **51 migrations** (001–051, verrou `db/migration-integrity-lock.json`); `npm run check:migrations` doit afficher « verified 001-051 » avant d'appliquer. Une base restée à 48 ou 49 n'a pas 049 (SMTP) ni 050/051 (renommage FACTURATIONS, gardes `SECURITY DEFINER` de l'émission sous le rôle runtime) : relancer `ops:prepare-db`, jamais renuméroter ni réécrire une migration verrouillée.
 6. Redémarrer le conteneur, installer/renouveler un certificat public valide pour **facturations.bolon.ca**, vérifier le routage du proxy, bloquer l'exposition directe du port Node, puis exécuter :
    ```bash
    npm run ops:verify-production
@@ -40,7 +40,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
 8. Stripe **live seulement si réellement configuré et autorisé** : attacher le webhook signé au même compte marchand avec son `FACTURATIONS_STRIPE_WEBHOOK_SECRET` réel; laisser `FACTURATIONS_STRIPE_ALLOW_TEST_MODE` absent. Le code existant valide des **preuves de paiement**, mais ne permet pas à lui seul de lancer un Checkout ni de facturer. Ne pas afficher de faux paiement ou de reçu.
 9. Ne déclarer les fonctions « clients, factures, produits, taxes, paiements » finalisées qu'après leur propre test fonctionnel réel et les vérifications d'identité, taxe, données, conformité et rapprochement, et non en se fondant sur `/ready` uniquement.
 
-## État des preuves au 6 décembre 2026
+## État des preuves au 5 décembre 2026
 
 - **GitHub** : #178, #181, #183 et #186 fusionnées; `main` `6c60095a493a0ae5ef7bd2cf5cc7a625a84ce148`; CI de ce commit 5/5 réussie.
 - **Coolify** : aucun accès opérateur connecté dans la session GPT-6; environnement, variables, migrations et statut du conteneur **non lus et non modifiés**.

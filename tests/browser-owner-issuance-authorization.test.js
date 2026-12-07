@@ -6,7 +6,7 @@ const http = require('node:http');
 const { once } = require('node:events');
 const { createServer } = require('../src/server');
 const {
-  attachBrowserIssuanceAuthorization,
+  attachBrowserIssuanceAuthorization, renderIssuanceAuthorization,
 } = require('../src/browser-owner-issuance-authorization');
 const { previewDraft } = require('../src/draft-preview');
 
@@ -218,4 +218,16 @@ test('GET clearly remains unissued and POST requires exact CSRF, origin and conf
 
 test('route construction fails closed without dedicated issuance dependencies', () => {
   assert.throws(() => attachBrowserIssuanceAuthorization({ listeners: () => [] }, {}), /Dedicated/);
+});
+
+test('ES issuance authorization page is Spanish, keeps the double-confirmation wording and the 3-way selector', () => {
+  const html = renderIssuanceAuthorization(draft(), 'es', 'C'.repeat(43));
+  assert.match(html, /<html lang="es"/);
+  assert.match(html, /Autorización de emisión/);
+  assert.match(html, /Esta acción no emite la factura/);
+  assert.match(html, /Confirmo por segunda vez el destinatario y el total/);
+  assert.match(html, /aria-current="true">Español/);
+  assert.match(html, new RegExp(`authorize-issuance\\?lang=fr`));
+  assert.match(html, /name="reviewed"/);
+  assert.throws(() => renderIssuanceAuthorization(draft(), 'de', 'C'.repeat(43)), TypeError);
 });

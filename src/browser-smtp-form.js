@@ -14,6 +14,11 @@ const COPY = {
     CONFIRMED: 'Message accepted by the SMTP relay.', FAILED: 'Sending failed. Review the attempt.',
     AMBIGUOUS: 'Acceptance unknown. Check the relay records before another attempt.',
     IN_PROGRESS: 'Sending in progress or awaiting relay verification.' },
+  es: { title: 'Envío de la factura', recipient: 'Destinatario', digest: 'Huella SHA-256 del PDF', reference: 'Referencia del intento',
+    confirm: 'Autorizo el envío de este PDF a esta dirección.', send: 'Enviar la factura por correo',
+    CONFIRMED: 'Mensaje aceptado por el relé SMTP.', FAILED: 'Envío rechazado o interrumpido antes de la aceptación. Consulte el intento.',
+    AMBIGUOUS: 'Aceptación desconocida. Verifique el seguimiento del relé antes de cualquier otro intento.',
+    IN_PROGRESS: 'Intento en curso o pendiente de verificar con el relé.' },
 };
 
 function smtpForm(row, lang, action, csrf) {

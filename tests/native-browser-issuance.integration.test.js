@@ -14,7 +14,7 @@ const { createIssuerProfileStore } = require('../src/issuer-profile-store');
 const { createIssuanceAuthorizationStore } = require('../src/issuance-authorization-store');
 const { attachBrowserIssuanceAuthorization } = require('../src/browser-owner-issuance-authorization');
 
-test('owner issues a NATIVE invoice from the browser route and downloads the archived PDF',
+test('owner issues a FACTURATIONS invoice from the browser route and downloads the archived PDF',
   { skip: !process.env.FACTURATIONS_TEST_DATABASE_URL }, async t => {
     const db = new URL(process.env.FACTURATIONS_TEST_DATABASE_URL);
     assert.ok(['localhost', '127.0.0.1'].includes(db.hostname));
@@ -89,7 +89,7 @@ test('owner issues a NATIVE invoice from the browser route and downloads the arc
     assert.match(page, /\/authorize-issuance\/native\?lang=fr/);
     const form = hidden(page.split('/authorize-issuance/native')[1]);
     form.set('reviewed', 'yes');
-    assert.equal(form.get('provider'), 'NATIVE');
+    assert.equal(form.get('provider'), 'FACTURATIONS');
 
     // Method, auth, origin, CSRF and confirmation checks.
     assert.equal((await get(draft.id, '/native')).status, 405);
@@ -129,7 +129,7 @@ test('owner issues a NATIVE invoice from the browser route and downloads the arc
       expectedTotalCents: 1200, expectedCustomerEmail: 'client@example.test', provider: 'WAVE' });
     const profile = await A.issues.getIssuerForReview();
     await assert.rejects(A.issues.issueNative({ ...A.identity, draftId: waveDraft.id, confirmation: 'ISSUE_NATIVE_INVOICE',
-      provider: 'NATIVE', expectedTotalCents: 1200, expectedCustomerEmail: 'client@example.test',
+      provider: 'FACTURATIONS', expectedTotalCents: 1200, expectedCustomerEmail: 'client@example.test',
       issuerProfileId: profile.id }), e => e.code === 'ALREADY_AUTHORIZED' && e.statusCode === 409);
 
     // Another tenant's owner session is refused.

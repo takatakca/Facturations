@@ -8,7 +8,7 @@ const COPY = {
 };
 function handlePrivacy(request,response,url,origin) {
   if (url.pathname !== '/privacy/preferences') return false;
-  const headers = {'Cache-Control':'private, no-store','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
+  const headers = {'Cache-Control':'private, no-store','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'};
   function reply(status,extra={},body='') { response.writeHead(status,{...headers,...extra}); response.end(body); return true; }
   if (!origin || !origin.startsWith('https://')) return reply(404);
   const language = resolveLanguage(url.searchParams.get('lang'),request.headers.cookie,request.headers['accept-language']);
@@ -25,4 +25,5 @@ function handlePrivacy(request,response,url,origin) {
   const forms=['allow','deny','withdraw'].map((choice,i)=>'<form method="post" action="/privacy/preferences?lang='+language+'&amp;choice='+choice+'"><button type="submit">'+t[i+2]+'</button></form>').join('');
   return reply(200,{'Content-Type':'text/html; charset=utf-8'},'<!doctype html><html lang="'+language+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+t[0]+'</title></head><body><main><nav aria-label="Language"><a href="?lang=fr">FR</a> · <a href="?lang=en">EN</a> · <a href="?lang=es">ES</a></nav><h1>'+t[0]+'</h1><p>'+t[1]+'</p><p>'+t[optionalConsent(request.headers.cookie)?5:6]+'</p>'+forms+'<p>'+t[7]+'</p><a href="/internal/login?lang='+language+'">GROUPE TAKATAK</a></main></body></html>');
 }
+
 module.exports={handlePrivacy};

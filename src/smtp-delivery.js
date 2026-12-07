@@ -55,7 +55,7 @@ function createSmtpDelivery({ pool, businessId, from, transport }) {
          JOIN facturations_qualified_invoice_documents q ON q.business_id=a.business_id AND q.id=a.qualified_document_id
          JOIN facturations_issued_invoices i ON i.business_id=a.business_id AND i.id=q.issued_invoice_id
         WHERE t.business_id=$1 AND t.id=$2 AND t.operation_key=$3 AND t.state='IN_PROGRESS'
-          AND a.provider='SMTP' AND t.provider='SMTP' AND i.provider='NATIVE'
+          AND a.provider='SMTP' AND t.provider='SMTP' AND i.provider='FACTURATIONS'
           AND a.issued_invoice_id=i.id AND t.issued_invoice_id=i.id AND t.qualified_document_id=q.id
           AND a.expected_recipient_email=lower(i.issued_snapshot#>>'{customer,email}')`,
       [businessId, attempt.attemptId, attempt.operationKey]);
@@ -100,7 +100,7 @@ function createSmtpDelivery({ pool, businessId, from, transport }) {
            ON a.business_id=q.business_id AND a.qualified_document_id=q.id AND a.provider='SMTP'
          LEFT JOIN facturations_delivery_attempts t
            ON t.business_id=a.business_id AND t.authorization_id=a.id AND t.provider='SMTP'
-        WHERE i.business_id=$1 AND i.draft_id=$2 AND i.provider='NATIVE'`, [businessId, draftId]);
+        WHERE i.business_id=$1 AND i.draft_id=$2 AND i.provider='FACTURATIONS'`, [businessId, draftId]);
     return found.rows[0] || null;
   }
 

@@ -731,7 +731,7 @@ function createServer({ config, fetchImpl = globalThis.fetch, draftStore = null,
         return sendJson(response, 422, { error: 'INVALID_QUERY' });
       }
       const language = url.searchParams.get('lang') ?? 'fr';
-      if (!['fr', 'en'].includes(language)) return sendJson(response, 422, { error: 'INVALID_LANGUAGE' });
+      if (!['fr', 'en', 'es'].includes(language)) return sendJson(response, 422, { error: 'INVALID_LANGUAGE' });
       try {
         const [summary, drafts] = await Promise.all([
           dashboardStore.getSummary(), dashboardStore.listDrafts(pageOptions('1', '20')),

@@ -4,6 +4,8 @@ const { TextDecoder } = require('node:util');
 const { createStaffSessionCookie, clearStaffSessionCookie, readStaffSessionCookie } = require('./staff-session-cookie');
 const { StaffAuthError } = require('./staff-auth-store');
 
+const { resolveLanguage, languageCookie } = require('./browser-language');
+
 const MAX_FORM_BYTES = 4096;
 const HEADERS = Object.freeze({
   'Cache-Control': 'private, no-store',
@@ -30,6 +32,12 @@ const STRINGS = Object.freeze({
     error: 'Sign-in failed. Check your details and try again.',
     limited: 'Too many attempts. Try again later.',
     note: 'Access is limited to invited, verified staff. No invoice is sent from this page.' }),
+  es: Object.freeze({ pageTitle: 'Inicio de sesión seguro', title: 'Bienvenido a GROUPE TAKATAK',
+    subtitle: 'Accede a tu espacio Facturations.', email: 'Correo electrónico',
+    password: 'Contraseña', code: 'Código de tu aplicación de autenticación',
+    submit: 'Iniciar sesión', error: 'No se pudo iniciar sesión. Verifica tus datos e inténtalo de nuevo.',
+    limited: 'Demasiados intentos. Inténtalo más tarde.',
+    note: 'Acceso reservado al personal invitado y verificado. No se envía ninguna factura desde esta página.' }),
 });
 
 function html(language, message = '') {
@@ -37,7 +45,7 @@ function html(language, message = '') {
   const notice = message ? `<p class="notice" role="alert">${t[message]}</p>` : '';
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t.pageTitle} — GROUPE TAKATAK</title><style>
 :root{color-scheme:light;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f3f5fa;color:#14203a}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(100%,450px);background:white;border:1px solid #dce2ec;border-radius:20px;padding:clamp(24px,5vw,42px);box-shadow:0 16px 48px #14203a12}.brand{font-size:13px;font-weight:800;letter-spacing:.14em;color:#18428e}.lang{float:right;font-size:13px;color:#164db4;text-decoration:none;font-weight:700}h1{font-size:clamp(24px,5vw,30px);letter-spacing:-.04em;line-height:1.15;margin:24px 0 8px}p{line-height:1.5;color:#50617a;margin:0 0 22px}label{display:block;font-size:14px;font-weight:700;margin:16px 0 6px}input{width:100%;padding:13px 14px;border:1px solid #bfc9d8;border-radius:10px;font:inherit;background:white;color:#14203a}input:focus{outline:3px solid #9dbaf9;outline-offset:1px}button{width:100%;padding:15px;background:#1546a2;border:0;color:white;font:inherit;font-weight:800;border-radius:10px;margin:24px 0 12px;cursor:pointer}button:hover{background:#103a88}.notice{background:#fff1f1;color:#902a2a;padding:12px;border-radius:9px;font-size:14px}.foot{font-size:12px;margin:8px 0 0;color:#5b6880}
-</style></head><body><main><div class="brand">GROUPE TAKATAK <a class="lang" href="/internal/login?lang=${t.other}" lang="${t.other}">${t.language}</a></div><h1>${t.title}</h1><p>${t.subtitle}</p>${notice}<form method="post" action="/internal/login?lang=${language}" accept-charset="utf-8"><label for="email">${t.email}</label><input id="email" name="email" type="email" autocomplete="username" maxlength="254" required><label for="password">${t.password}</label><input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required><label for="code">${t.code}</label><input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required><button type="submit">${t.submit}</button></form><p class="foot">${t.note}</p></main></body></html>`;
+</style></head><body><main><div class="brand">GROUPE TAKATAK <nav aria-label="Language / Langue / Idioma"><a href="/internal/login?lang=fr" lang="fr">Français</a> · <a href="/internal/login?lang=en" lang="en">English</a> · <a href="/internal/login?lang=es" lang="es">Español</a></nav></div><h1>${t.title}</h1><p>${t.subtitle}</p>${notice}<form method="post" action="/internal/login?lang=${language}" accept-charset="utf-8"><label for="email">${t.email}</label><input id="email" name="email" type="email" autocomplete="username" maxlength="254" required><label for="password">${t.password}</label><input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required><label for="code">${t.code}</label><input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required><button type="submit">${t.submit}</button></form><p class="foot">${t.note}</p></main></body></html>`;
 }
 
 function reply(response, status, extra = {}, body = '') {
@@ -46,8 +54,8 @@ function reply(response, status, extra = {}, body = '') {
   response.end(body);
 }
 
-function replyHtml(response, status, language, message = '') {
-  reply(response, status, { 'Content-Type': 'text/html; charset=utf-8' }, html(language, message));
+function replyHtml(response, status, language, message = '', remember = false) {
+  reply(response, status, { 'Content-Type': 'text/html; charset=utf-8', ...(remember ? { 'Set-Cookie': languageCookie(language) } : {}) }, html(language, message));
 }
 
 function replyError(response, status) {
@@ -126,9 +134,9 @@ function attachBrowserStaffLogin(server, { origin, staffAuthStore, attemptLimit 
     if ([...url.searchParams.keys()].some(key => key !== 'lang') || url.searchParams.getAll('lang').length > 1) {
       return replyError(response, 422);
     }
-    const language = url.searchParams.get('lang') ?? 'fr';
-    if (!['fr', 'en'].includes(language)) return replyError(response, 422);
-    if (isLogin && request.method === 'GET') return replyHtml(response, 200, language);
+    const language = resolveLanguage(url.searchParams.get('lang'), request.headers.cookie, request.headers['accept-language']);
+    if (!language) return replyError(response, 422);
+    if (isLogin && request.method === 'GET') return replyHtml(response, 200, language, '', url.searchParams.has('lang'));
     if (request.method !== 'POST') return replyError(response, 405);
     if (!sameOrigin(request, origin)) return replyError(response, 403);
     if (isLogout) {

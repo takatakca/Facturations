@@ -2,7 +2,7 @@
 
 ## Appliquer le correctif
 
-Ce lot est intégré sur la branche `claude/smtp-049`, empilée sur le câblage navigateur de l’émission native (PR #191) et la migration 048 reconstruite (PR #190). Le lot 3 ajoute la migration 049 ; le fournisseur de facture est `NATIVE`. Le patch Drive d’origine n’est plus à appliquer.
+Ce lot est intégré sur la branche `claude/smtp-049`, empilée sur le câblage navigateur de l’émission native (PR #191) et la migration 048 reconstruite (PR #190). Le lot 3 ajoute la migration 049 ; le fournisseur de facture est `FACTURATIONS` (renommé par la migration 050 ; `NATIVE` avant). Le patch Drive d’origine n’est plus à appliquer.
 
 ```sh
 git apply --check /chemin/FACTURATIONS-lot-3-smtp.patch
@@ -24,7 +24,7 @@ FACTURATIONS_SMTP_TEST_RECEIPT_DIR="$receipt_parent/preuve" \
   node --test tests/smtp-delivery.integration.test.js
 ```
 
-Le répertoire `preuve` doit être nouveau. Le test crée ses propres sociétés, clients et identifiants fictifs. Il ouvre un relais authentifié en TLS sur la boucle locale et capture le message après transmission SMTP. Les paramètres du relais métier ne sont pas requis. La recette sous le rôle applicatif restreint n’est PAS supportée : l’émission échoue sous ce rôle tant que la décision documentée dans `docs/RUNTIME_ISSUANCE_PRIVILEGE_DECISION_2026-12-06.md` n’est pas prise.
+Le répertoire `preuve` doit être nouveau. Le test crée ses propres sociétés, clients et identifiants fictifs. Il ouvre un relais authentifié en TLS sur la boucle locale et capture le message après transmission SMTP. Les paramètres du relais métier ne sont pas requis. La recette sous le rôle applicatif restreint est supportée pour l’émission depuis la décision propriétaire 2026-12-06 (option C, migration 051 ; test `tests/runtime-native-issuance.integration.test.js`). Elle reste NON supportée pour l’envoi SMTP lui-même : les gardes de livraison (034, 035, 044) verrouillent encore des tables sans UPDATE sous ce rôle et n’ont pas été revues — elles demandent leur propre décision avant toute recette d’envoi sous ce rôle.
 
 ## Comparer les deux fichiers indépendamment
 
@@ -42,7 +42,7 @@ Le vérificateur exige le bon Message-ID, un seul destinataire dans le champ To 
 
 ## Parcours propriétaire et interprétation
 
-1. Sur la facture native déjà émise, ouvrir la révision propriétaire et télécharger le PDF officiel. Contrôler l’adresse et l’empreinte affichées. L’émission et le téléchargement ne déclenchent aucun envoi.
+1. Sur la facture FACTURATIONS déjà émise, ouvrir la révision propriétaire et télécharger le PDF officiel. Contrôler l’adresse et l’empreinte affichées. L’émission et le téléchargement ne déclenchent aucun envoi.
 2. La case « J’autorise l’envoi de ce PDF à cette adresse » et le bouton « Envoyer la facture par courriel » enregistrent une autorisation SMTP distincte. Une autorisation simulée antérieure reste historique. Le serveur vérifie l’empreinte des octets archivés juste avant de joindre le PDF au message.
 3. Après l’envoi, la page affiche le résultat. Une répétition de la requête consulte la même tentative. Le résultat `CONFIRMED` correspond à l’acceptation SMTP du destinataire et du message par le relais. La réception par une boîte se démontre avec son fichier EML et l’archive.
 4. Un refus définitif ou temporaire du relais donne `FAILED`, avec un code distinct pour les réponses 4xx et 5xx. Une acceptation incertaine donne `AMBIGUOUS`. Une interruption de processus peut laisser `IN_PROGRESS`. Relever la référence de tentative, le destinataire et l’heure, puis rechercher la référence dans les journaux du relais : elle figure avant le @ du Message-ID envoyé. Le formulaire ne réexpédie pas automatiquement une tentative démarrée.

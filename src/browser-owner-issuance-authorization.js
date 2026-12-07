@@ -121,13 +121,13 @@ function renderPage(row, lang, csrf, authorization = null, native = null, delive
   const id = row.id.toLowerCase();
   const back = `/internal/review/${id}?lang=${lang}`;
   const switchLink = `/internal/review/${id}/authorize-issuance?lang=${t.other}`;
-  const nativeIssued = authorization?.issued === true && authorization.provider === 'NATIVE' && native?.pdf;
+  const nativeIssued = authorization?.issued === true && authorization.provider === 'FACTURATIONS' && native?.pdf;
   const nativeForm = !authorization && native?.profile && native.csrf
     ? `<section class="panel"><h2>${t.nativeTitle}</h2><p class="warning" role="note">${t.nativeWarning}</p><p>${t.issuer}: ${escapeHtml(native.profile.legalName)}</p>
 <form method="post" action="/internal/review/${id}/authorize-issuance/native?lang=${lang}" autocomplete="off">
 <input type="hidden" name="csrf" value="${native.csrf}">
 <input type="hidden" name="confirmation" value="ISSUE_NATIVE_INVOICE">
-<input type="hidden" name="provider" value="NATIVE">
+<input type="hidden" name="provider" value="FACTURATIONS">
 <input type="hidden" name="expectedTotalCents" value="${p.totalCents}">
 <input type="hidden" name="expectedCustomerEmail" value="${escapeHtml(p.customer.email)}">
 <input type="hidden" name="issuerProfileId" value="${escapeHtml(native.profile.id)}">
@@ -292,10 +292,10 @@ function attachBrowserIssuanceAuthorization(server, {
         }
         const nativeTotal = nativeForm.get('expectedTotalCents');
         if (nativeForm.get('confirmation') !== 'ISSUE_NATIVE_INVOICE' ||
-            nativeForm.get('provider') !== 'NATIVE' || nativeForm.get('reviewed') !== 'yes' ||
+            nativeForm.get('provider') !== 'FACTURATIONS' || nativeForm.get('reviewed') !== 'yes' ||
             !/^(0|[1-9][0-9]{0,12})$/.test(nativeTotal || '')) return deny(response, 422);
         await authorizationStore.issueNative({
-          confirmation: 'ISSUE_NATIVE_INVOICE', provider: 'NATIVE', draftId: row.id,
+          confirmation: 'ISSUE_NATIVE_INVOICE', provider: 'FACTURATIONS', draftId: row.id,
           ownerId: staff.id, sessionToken: token, expectedTotalCents: Number(nativeTotal),
           expectedCustomerEmail: nativeForm.get('expectedCustomerEmail'),
           issuerProfileId: nativeForm.get('issuerProfileId'),
@@ -309,7 +309,7 @@ function attachBrowserIssuanceAuthorization(server, {
         let native = null;
         let deliveryHtml = '';
         if (nativeEnabled) {
-          if (authorization?.issued && authorization.provider === 'NATIVE') {
+          if (authorization?.issued && authorization.provider === 'FACTURATIONS') {
             native = { pdf: await authorizationStore.getQualifiedPdf(ownerInput) };
             if (smtpDelivery) {
               deliveryHtml = smtpForm(await smtpDelivery.review(row.id), lang,

@@ -5,7 +5,7 @@ const { createNativeInvoiceIssuance } = require('./native-invoice-issuance');
 const { createIssuerProfileStore } = require('./issuer-profile-store');
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
-const PROVIDERS = Object.freeze(['WAVE', 'NATIVE']);
+const PROVIDERS = Object.freeze(['WAVE', 'FACTURATIONS']);
 const CONFIRMATION = 'AUTHORIZE_ISSUANCE_PENDING_PROVIDER';
 const NATIVE_CONFIRMATION = 'ISSUE_NATIVE_INVOICE';
 const BINDING_CONFIRMATION = 'BIND_VERIFIED_ISSUER_TO_INVOICE';
@@ -90,7 +90,7 @@ function validateNative(input) {
   if (input.confirmation !== NATIVE_CONFIRMATION) {
     throw new IssuanceAuthorizationError('NATIVE_CONFIRMATION_REQUIRED');
   }
-  if (input.provider !== 'NATIVE') throw new IssuanceAuthorizationError('INVALID_PROVIDER');
+  if (input.provider !== 'FACTURATIONS') throw new IssuanceAuthorizationError('INVALID_PROVIDER');
   if (typeof input.issuerProfileId !== 'string' || !UUID.test(input.issuerProfileId)) {
     throw new IssuanceAuthorizationError('INVALID_ISSUER_PROFILE_ID');
   }
@@ -224,14 +224,14 @@ function createIssuanceAuthorizationStore({ pool, businessId, renderer }) {
   const profiles = createIssuerProfileStore({ pool, businessId: tenant });
   const nativeIssuance = createNativeInvoiceIssuance({ pool, businessId: tenant, renderer });
 
-  // Owner-confirmed first-party issuance: records (or replays) the NATIVE authorization, then
+  // Owner-confirmed first-party issuance: records (or replays) the FACTURATIONS authorization, then
   // issues, binds the verified issuer profile and archives the qualified PDF. Idempotent.
   async function issueNative(input) {
     const fields = validateNative(input);
     const authorization = await authorize({
       confirmation: CONFIRMATION, draftId: fields.draftId, ownerId: fields.ownerId,
       sessionToken: fields.sessionToken, expectedTotalCents: fields.expectedTotalCents,
-      expectedCustomerEmail: fields.expectedCustomerEmail, provider: 'NATIVE',
+      expectedCustomerEmail: fields.expectedCustomerEmail, provider: 'FACTURATIONS',
     });
     try {
       const done = await nativeIssuance.issueAndArchive({
@@ -252,7 +252,7 @@ function createIssuanceAuthorizationStore({ pool, businessId, renderer }) {
     }
   }
 
-  // Owner-only read of the archived issuer-qualified PDF for a NATIVE invoice of this draft.
+  // Owner-only read of the archived issuer-qualified PDF for a FACTURATIONS invoice of this draft.
   async function getQualifiedPdf(input) {
     const fields = validateQualifiedLookup(input);
     const digest = crypto.createHash('sha256').update(fields.sessionToken, 'utf8').digest();
@@ -265,7 +265,7 @@ function createIssuanceAuthorizationStore({ pool, businessId, renderer }) {
            JOIN facturations_staff_users AS u
              ON u.business_id=s.business_id AND u.id=s.user_id
            JOIN facturations_issued_invoices AS i
-             ON i.business_id=s.business_id AND i.draft_id=$4 AND i.provider='NATIVE'
+             ON i.business_id=s.business_id AND i.draft_id=$4 AND i.provider='FACTURATIONS'
            JOIN facturations_qualified_invoice_documents AS q
              ON q.business_id=i.business_id AND q.issued_invoice_id=i.id
           WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3

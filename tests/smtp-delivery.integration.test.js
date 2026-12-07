@@ -31,6 +31,16 @@ test('SMTP is optional and requires an authenticated TLS relay and single sender
   assert.throws(() => smtpSettings({ ...env, FACTURATIONS_SMTP_FROM: 'a@example.test,b@example.test' }));
 });
 
+test('SMTP port 587 uses STARTTLS and other ports keep implicit TLS', () => {
+  const base = { host: 'smtp.gmail.com', user: 'test', pass: 'x' };
+  const starttls = createSmtpTransport({ ...base, port: 587 });
+  assert.equal(starttls.options.secure, false);
+  assert.equal(starttls.options.requireTLS, true);
+  const implicit = createSmtpTransport({ ...base, port: 465 });
+  assert.equal(implicit.options.secure, true);
+  assert.equal(implicit.options.requireTLS, undefined);
+});
+
 test('owner sends one archived PDF through authenticated loopback SMTP and verifies the received MIME attachment',
   { skip: !process.env.FACTURATIONS_TEST_DATABASE_URL }, async t => {
     const db = new URL(process.env.FACTURATIONS_TEST_DATABASE_URL);

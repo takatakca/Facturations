@@ -116,7 +116,7 @@ footer{color:#52647c;font-size:.83rem;padding:24px 0}@media(max-width:700px){.me
 <div class="metric"><span class="label">${t.amount}</span><strong>${escapeHtml(money(summary.draftTotalCents, language))}</strong></div>
 </section><p class="notice" role="note">${t.notice}</p>
 <section class="panel" aria-labelledby="drafts-title"><h2 id="drafts-title">${t.recent}</h2><div class="scroll" role="region" aria-label="${t.recent}" tabindex="0"><table><thead><tr><th scope="col">${t.customer}</th><th scope="col">${t.invoiceDate}</th><th scope="col">${t.dueDate}</th><th scope="col" class="numeric">${t.total}</th><th scope="col">${t.status}</th></tr></thead><tbody>${content}</tbody></table></div></section>
-<footer>${t.footer}</footer></main></body></html>`;
+<footer>${t.footer} · <a href="/privacy/preferences?lang=${language}">Confidentialité / Privacy / Privacidad</a> · <nav aria-label="Language"><a href="/internal/dashboard?lang=fr">FR</a> · <a href="/internal/dashboard?lang=en">EN</a> · <a href="/internal/dashboard?lang=es">ES</a></nav></footer></main></body></html>`;
 }
 
 module.exports = { renderDashboard, escapeHtml, money };

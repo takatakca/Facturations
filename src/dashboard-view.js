@@ -1,4 +1,5 @@
 'use strict';
+const { helpBubbleHtml, helpBubbleCss } = require('./help-bubble');
 
 // Server-side presentation only. No client-side credentials, scripts or external assets.
 // The HTTP caller MUST authorize the tenant before fetching data or calling this renderer.
@@ -108,6 +109,7 @@ th,td{padding:14px 22px;border-top:1px solid #e9eef5}th{font-size:.81rem;text-tr
 td{overflow-wrap:anywhere}td.numeric{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}th.numeric{text-align:right}.empty{text-align:center;color:#52647c;padding:36px}
 footer{color:#52647c;font-size:.83rem;padding:24px 0}@media(max-width:700px){.metrics{grid-template-columns:1fr}.metric{padding:18px}th,td{padding:12px 15px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important}}
+${helpBubbleCss()}
 </style></head><body><main>
 <header><div><p class="brand">GROUPE TAKATAK</p><h1>${t.title}</h1><p class="muted">${t.subtitle}</p></div><div class="actions"><span class="tag">${t.draftOnly}</span><a class="editor-link" href="/internal/editor?lang=${language === 'es' ? 'fr' : language}">${t.editor}</a><a class="saved-link" href="/internal/recent-workspaces?lang=${language === 'es' ? 'fr' : language}">${t.savedWorkspaces}</a>${ownerLink}${directoryLink}${catalogLink}<form method="post" action="/internal/logout?lang=${language}"><button class="signout" type="submit">${t.logout}</button></form></div></header>
 <section class="metrics" aria-label="${t.title}">
@@ -116,7 +118,7 @@ footer{color:#52647c;font-size:.83rem;padding:24px 0}@media(max-width:700px){.me
 <div class="metric"><span class="label">${t.amount}</span><strong>${escapeHtml(money(summary.draftTotalCents, language))}</strong></div>
 </section><p class="notice" role="note">${t.notice}</p>
 <section class="panel" aria-labelledby="drafts-title"><h2 id="drafts-title">${t.recent}</h2><div class="scroll" role="region" aria-label="${t.recent}" tabindex="0"><table><thead><tr><th scope="col">${t.customer}</th><th scope="col">${t.invoiceDate}</th><th scope="col">${t.dueDate}</th><th scope="col" class="numeric">${t.total}</th><th scope="col">${t.status}</th></tr></thead><tbody>${content}</tbody></table></div></section>
-<footer>${t.footer} · <a href="/privacy/preferences?lang=${language}">Confidentialité / Privacy / Privacidad</a> · <nav aria-label="Language"><a href="/internal/dashboard?lang=fr">FR</a> · <a href="/internal/dashboard?lang=en">EN</a> · <a href="/internal/dashboard?lang=es">ES</a></nav></footer></main></body></html>`;
+<footer>${t.footer} · <a href="/privacy/preferences?lang=${language}">Confidentialité / Privacy / Privacidad</a> · <nav aria-label="Language"><a href="/internal/dashboard?lang=fr">FR</a> · <a href="/internal/dashboard?lang=en">EN</a> · <a href="/internal/dashboard?lang=es">ES</a></nav></footer></main>${helpBubbleHtml(language)}</body></html>`;
 }
 
 module.exports = { renderDashboard, escapeHtml, money };

@@ -109,7 +109,7 @@ test('native issuance: gapless per-business numbers, atomic, idempotent, PDF arc
       (e) => e.code === 'INVALID_NATIVE_ISSUANCE_REQUEST');
 
     // First native invoice: FAC-1, TPS 5 % and TVQ 9,975 % on 2 000,00 $.
-    const first = await mk(A, a, 'NATIVE', 'one');
+    const first = await mk(A, a, 'FACTURATIONS', 'one');
     const one = await A.issuance.issue({ authorizationId: first.id });
     assert.equal(one.officialInvoiceNumber, 'FAC-1');
     assert.equal(one.replayed, false);
@@ -139,7 +139,7 @@ test('native issuance: gapless per-business numbers, atomic, idempotent, PDF arc
     assert.equal(stored.pdfBytes.subarray(0, 5).toString('ascii'), '%PDF-');
 
     // Concurrent issuance of the same authorization yields exactly one invoice.
-    const second = await mk(A, a, 'NATIVE', 'two');
+    const second = await mk(A, a, 'FACTURATIONS', 'two');
     const results = await Promise.allSettled([
       A.issuance.issue({ authorizationId: second.id }),
       A.issuance.issue({ authorizationId: second.id }),
@@ -152,13 +152,13 @@ test('native issuance: gapless per-business numbers, atomic, idempotent, PDF arc
 
     // Concurrent distinct authorizations: unique, consecutive numbers, no gap.
     const [t3, t4, t5] = await Promise.all([
-      mk(A, a, 'NATIVE', 'three'), mk(A, a, 'NATIVE', 'four'), mk(A, a, 'NATIVE', 'five'),
+      mk(A, a, 'FACTURATIONS', 'three'), mk(A, a, 'FACTURATIONS', 'four'), mk(A, a, 'FACTURATIONS', 'five'),
     ]);
     const batch = await Promise.all([t3, t4, t5].map((x) => A.issuance.issue({ authorizationId: x.id })));
     assert.deepEqual(batch.map((r) => r.officialInvoiceNumber).sort(), ['FAC-3', 'FAC-4', 'FAC-5']);
 
     // Per-business numbering: another business starts again at FAC-1.
-    const otherAuth = await mk(B, b, 'NATIVE', 'other');
+    const otherAuth = await mk(B, b, 'FACTURATIONS', 'other');
     const other = await B.issuance.issue({ authorizationId: otherAuth.id });
     assert.equal(other.officialInvoiceNumber, 'FAC-1');
     // Cross-business: A cannot issue B's authorization.
@@ -170,7 +170,7 @@ test('native issuance: gapless per-business numbers, atomic, idempotent, PDF arc
       pool, businessId: businessA,
       renderer: async () => { throw Object.assign(new Error('x'), { code: 'PDF_RENDER_FAILED' }); },
     });
-    const sixth = await mk(A, a, 'NATIVE', 'six');
+    const sixth = await mk(A, a, 'FACTURATIONS', 'six');
     await assert.rejects(failing.issue({ authorizationId: sixth.id }),
       (e) => e.code === 'PDF_RENDER_FAILED');
     const leftovers = await pool.query(
@@ -198,7 +198,7 @@ test('native issuance: gapless per-business numbers, atomic, idempotent, PDF arc
       [businessA]);
     assert.deepEqual(seq.rows.map((r) => Number(r.sequence_number)), [1, 2, 3, 4, 5, 6]);
 
-    // The database refuses a NATIVE invoice whose number was not allocated to its attempt.
+    // The database refuses a FACTURATIONS invoice whose number was not allocated to its attempt.
     await assert.rejects(pool.query(
       `INSERT INTO facturations_native_invoice_numbers (business_id,attempt_id)
        SELECT business_id,id FROM facturations_provider_issuance_attempts
@@ -220,7 +220,7 @@ test('native issuance: gapless per-business numbers, atomic, idempotent, PDF arc
       verificationReference: 'synthetic-native-review',
       ownerId: a.owner.id, sessionToken: a.session.token,
     });
-    const seventh = await mk(A, a, 'NATIVE', 'seven');
+    const seventh = await mk(A, a, 'FACTURATIONS', 'seven');
     const archiveInput = {
       authorizationId: seventh.id,
       confirmation: 'BIND_VERIFIED_ISSUER_TO_INVOICE',

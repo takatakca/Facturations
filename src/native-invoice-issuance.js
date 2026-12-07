@@ -1,8 +1,8 @@
 'use strict';
 
-// First-party (NATIVE) invoice issuance. Reuses the authorization, attempt ledger, issued
+// First-party (FACTURATIONS) invoice issuance. Reuses the authorization, attempt ledger, issued
 // invoice registry and official PDF chain. No network request, no email, no payment.
-// Issuance happens only for an existing owner authorization whose provider is NATIVE; this
+// Issuance happens only for an existing owner authorization whose provider is FACTURATIONS; this
 // module never creates an authorization and is not wired to any route.
 
 const crypto = require('node:crypto');
@@ -158,7 +158,7 @@ function createNativeInvoiceIssuance({ pool, businessId, renderer = renderIssued
     );
     if (!chain.rows.length) throw new NativeInvoiceIssuanceError('AUTHORIZATION_NOT_FOUND', 404);
     const auth = chain.rows[0];
-    if (auth.provider !== 'NATIVE') throw new NativeInvoiceIssuanceError('PROVIDER_MISMATCH', 409);
+    if (auth.provider !== 'FACTURATIONS') throw new NativeInvoiceIssuanceError('PROVIDER_MISMATCH', 409);
     if (auth.state !== 'AUTHORIZED_PENDING_PROVIDER' || auth.status !== 'DRAFT' ||
         auth.request_hash !== auth.draft_request_hash) {
       throw new NativeInvoiceIssuanceError('ISSUANCE_CHAIN_MISMATCH', 409);
@@ -183,7 +183,7 @@ function createNativeInvoiceIssuance({ pool, businessId, renderer = renderIssued
     if (!prior.rows.length) return null;
     const row = prior.rows[0];
     if (prior.rows.length !== 1 || row.authorization_id !== auth.id ||
-        row.provider !== 'NATIVE' || row.request_hash !== auth.draft_request_hash ||
+        row.provider !== 'FACTURATIONS' || row.request_hash !== auth.draft_request_hash ||
         row.status !== 'ISSUED_CONFIRMED' || row.delivery_state !== 'NOT_AUTHORIZED') {
       throw new NativeInvoiceIssuanceError('ISSUED_INVOICE_CONFLICT', 409);
     }
@@ -210,7 +210,7 @@ function createNativeInvoiceIssuance({ pool, businessId, renderer = renderIssued
             `SELECT a.id,a.draft_id,d.request_hash AS draft_request_hash
                FROM facturations_issuance_authorizations AS a
                JOIN invoice_drafts AS d ON d.business_id=a.business_id AND d.id=a.draft_id
-              WHERE a.business_id=$1 AND a.id=$2 AND a.provider='NATIVE'`,
+              WHERE a.business_id=$1 AND a.id=$2 AND a.provider='FACTURATIONS'`,
             [tenant, authorizationId]
           );
           return found.rows.length ? replayOf(client, found.rows[0]) : null;
@@ -229,7 +229,7 @@ function createNativeInvoiceIssuance({ pool, businessId, renderer = renderIssued
       const inserted = await client.query(
         `INSERT INTO facturations_provider_issuance_attempts
            (business_id,authorization_id,draft_id,provider,operation_key,state)
-         VALUES ($1,$2,$3,'NATIVE',$4,'PREPARED')
+         VALUES ($1,$2,$3,'FACTURATIONS',$4,'PREPARED')
          ON CONFLICT (business_id,authorization_id) DO NOTHING
          RETURNING id`,
         [tenant, auth.id, auth.draft_id, key]
@@ -249,7 +249,7 @@ function createNativeInvoiceIssuance({ pool, businessId, renderer = renderIssued
       [tenant, auth.id]
     );
     const attempt = existing.rows[0];
-    if (!attempt || attempt.provider !== 'NATIVE' || attempt.operation_key !== key) {
+    if (!attempt || attempt.provider !== 'FACTURATIONS' || attempt.operation_key !== key) {
       throw new NativeInvoiceIssuanceError('ATTEMPT_CONFLICT', 409);
     }
     const attemptId = attempt.id;
@@ -298,7 +298,7 @@ function createNativeInvoiceIssuance({ pool, businessId, renderer = renderIssued
                 finished_at=now()
           WHERE business_id=$1 AND id=$2
           RETURNING finished_at`,
-        [tenant, attemptId, 'native-' + attemptId, number]
+        [tenant, attemptId, 'facturations-' + attemptId, number]
       );
       await client.query(
         `INSERT INTO facturations_provider_issuance_events
@@ -310,9 +310,9 @@ function createNativeInvoiceIssuance({ pool, businessId, renderer = renderIssued
         `INSERT INTO facturations_issued_invoices
            (business_id,authorization_id,draft_id,attempt_id,provider,provider_invoice_id,
             official_invoice_number,request_hash,issued_snapshot,provider_confirmed_at)
-         VALUES ($1,$2,$3,$4,'NATIVE',$5,$6,$7,$8::jsonb,$9)
+         VALUES ($1,$2,$3,$4,'FACTURATIONS',$5,$6,$7,$8::jsonb,$9)
          RETURNING *`,
-        [tenant, auth.id, auth.draft_id, attemptId, 'native-' + attemptId, number,
+        [tenant, auth.id, auth.draft_id, attemptId, 'facturations-' + attemptId, number,
           auth.draft_request_hash, JSON.stringify(auth.snapshot), confirmed.rows[0].finished_at]
       );
       const issued = inserted.rows[0];

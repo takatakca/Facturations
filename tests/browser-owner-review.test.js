@@ -103,7 +103,7 @@ test('review rejects unauthenticated, STAFF, bearer/admin and malformed routes',
     stores.state.role = 'STAFF';
     assert.equal((await fetch(base + PATH, { headers: getHeaders() })).status, 403);
     stores.state.role = 'OWNER';
-    for (const path of ['/internal/review?lang=es', '/internal/review?lang=fr&lang=en',
+    for (const path of ['/internal/review?lang=de', '/internal/review?lang=fr&lang=en',
       `/internal/review/${ID}?lang=fr&token=private`, '/internal/review/not-uuid?lang=fr']) {
       assert.equal((await fetch(base + path, { headers: getHeaders() })).status, 422);
     }

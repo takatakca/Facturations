@@ -80,7 +80,7 @@ test('FR/EN private HTML contains five accessible line rows, three optional tax 
     assert.match(script.headers.get('content-type'), /^text\/javascript/);
     assert.equal(script.headers.get('cache-control'), 'private, no-store');
     assert.doesNotMatch(await script.text(), /fictional-internal/);
-    for (const path of ['/internal/editor?lang=es', '/internal/editor?lang=fr&lang=en',
+    for (const path of ['/internal/editor?lang=de', '/internal/editor?lang=fr&lang=en',
       '/internal/editor?id=not-a-uuid', '/internal/editor?token=fake',
       '/internal/editor-client.js?x=1']) {
       assert.equal((await fetch(base + path, { headers: { Cookie: cookie(TOKEN) } })).status, 422);
@@ -240,4 +240,17 @@ test('more than five existing lines fails closed instead of silently erasing the
   assert.match(h.elements.status.textContent, /ne peut pas être édité/);
   h.edit('customer', 'Changed'); await h.submit();
   assert.equal(h.calls.filter(call => call.options.method === 'PUT').length, 0);
+});
+
+test('ES editor renders Spanish copy, keeps the workspace id in the selector and its client has ES messages', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const html = renderEditor('es', id);
+  assert.match(html, /<html lang="es"/);
+  assert.match(html, /Espacio de preparación/);
+  assert.match(html, new RegExp(`editor\\?lang=fr&amp;id=${id}`));
+  assert.match(html, /aria-current="true">Español/);
+  assert.match(html, /Solo borrador de trabajo/);
+  const client = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/workspace-editor-client.js'), 'utf8');
+  assert.match(client, /es: \{/);
+  assert.match(client, /Cargando su espacio privado/);
 });

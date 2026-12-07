@@ -3,6 +3,7 @@
 const { TextDecoder } = require('node:util');
 const { readStaffSessionCookie } = require('./staff-session-cookie');
 const { WorkspaceError } = require('./draft-workspace-store');
+const { languageNav } = require('./browser-language');
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const MAX_BODY_BYTES = 512;
 const COPY = Object.freeze({
@@ -22,6 +23,14 @@ const COPY = Object.freeze({
     unnamed: 'Unnamed customer', revision: 'Revision', updated: 'Updated',
     preview: 'Calculated preview (if complete)',
     note: 'Your 20 most recent workspaces, or the first 20 search results. These are not issued invoices.' }),
+  es: Object.freeze({ title: 'Mis borradores de trabajo', new: 'Nuevo borrador',
+    back: 'Panel de control',
+    empty: 'Aún no hay borradores guardados. Comience un nuevo borrador.',
+    noMatches: 'Ningún borrador guardado coincide con esta búsqueda.',
+    searchLabel: 'Buscar por nombre de cliente', search: 'Buscar', reset: 'Borrar la búsqueda',
+    unnamed: 'Cliente sin nombre', revision: 'Revisión', updated: 'Actualizado',
+    preview: 'Vista previa calculada (si está completo)',
+    note: 'Sus 20 espacios de trabajo más recientes, o los 20 primeros resultados de la búsqueda. No son facturas emitidas.' }),
 });
 const HEADERS = Object.freeze({
   'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
@@ -58,7 +67,7 @@ function renderRecentWorkspaces(result, language = 'fr', query = '') {
   }).join('');
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t.title} — GROUPE TAKATAK</title>
 <style>:root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#16253c;background:#f3f6fa}*{box-sizing:border-box}body{margin:0;line-height:1.5}main{max-width:850px;margin:auto;padding:clamp(18px,4vw,48px)}header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px}.brand{font-size:.85rem;font-weight:800;letter-spacing:.1em;color:#14536b}nav{display:flex;flex-wrap:wrap;gap:16px}a{color:#194a91;font-weight:700;text-underline-offset:3px}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #4d7dc8;outline-offset:3px}h1{font-size:clamp(1.8rem,5vw,2.8rem);margin:30px 0 8px}p{color:#52647c}.panel{background:#fff;border:1px solid #dce5ef;border-radius:18px;padding:clamp(18px,4vw,32px);margin:26px 0}ul{list-style:none;padding:0;margin:0}li{padding:18px 0;border-top:1px solid #e9eef5}li:first-child{border-top:0}.meta{display:block;color:#52647c;font-size:.86rem;margin-top:5px}.preview{display:inline-block;margin-top:9px;font-size:.9rem}.new{display:inline-block;background:#164b9b;color:#fff;border-radius:9px;padding:11px 16px;text-decoration:none}.search{margin:22px 0;display:flex;flex-wrap:wrap;align-items:end;gap:12px}.search label{display:block;font-weight:700;flex:1 1 230px}.search input{display:block;width:100%;padding:11px;font:inherit;border:1px solid #aebdd1;border-radius:9px;margin-top:6px}.search button{font:inherit;padding:11px 16px;border:0;border-radius:9px;background:#164b9b;color:#fff;cursor:pointer}.reset{padding:11px 0;overflow-wrap:anywhere}@media(max-width:450px){.search button{width:100%}}</style></head>
-<body><main><header><div class="brand">GROUPE TAKATAK</div><nav aria-label="Navigation"><a href="/internal/dashboard?lang=${language}">${t.back}</a><a href="/internal/recent-workspaces?lang=${t.other}" lang="${t.other}">${t.language}</a></nav></header>
+<body><main><header><div class="brand">GROUPE TAKATAK</div><nav aria-label="Navigation"><a href="/internal/dashboard?lang=${language}">${t.back}</a>${languageNav('/internal/recent-workspaces', language)}</nav></header>
 <h1>${t.title}</h1><p>${t.note}</p><a class="new" href="/internal/editor?lang=${language}">${t.new}</a>
 <form class="search" method="post" action="/internal/recent-workspaces?lang=${language}" autocomplete="off"><label for="q">${t.searchLabel}<input id="q" name="q" type="search" maxlength="80" value="${escapeHtml(query)}" autocomplete="off"></label><button type="submit">${t.search}</button><a class="reset" href="/internal/recent-workspaces?lang=${language}">${t.reset}</a></form>
 <section class="panel" aria-label="${t.title}">${items ? `<ul>${items}</ul>` : `<p>${query ? t.noMatches : t.empty}</p>`}</section></main></body></html>`;

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { once } = require('node:events');
 const { createServer } = require('../src/server');
-const { attachBrowserWorkspaceSubmission } = require('../src/browser-workspace-submission');
+const { attachBrowserWorkspaceSubmission, renderSubmission } = require('../src/browser-workspace-submission');
 const { renderWorkspacePreview } = require('../src/browser-workspace-preview');
 const { previewDraft } = require('../src/draft-preview');
 
@@ -146,4 +146,13 @@ test('POST denies missing credentials, staff, wrong origin/Host, missing CSRF, d
     stores.state.revoked = true;
     assert.equal((await rawPost(base, PATH, body(csrf))).status, 401);
   });
+});
+
+test('ES submission page renders Spanish copy and links the translated editor', () => {
+  const html = renderSubmission({ id: WORKSPACE_ID, revision: 1, status: 'WORK_IN_PROGRESS', invoiceIssued: false,
+    emailed: false, content: data() }, 'es', 'C'.repeat(43));
+  assert.match(html, /<html lang="es"/);
+  assert.match(html, /Congelar este borrador para revisión/);
+  assert.match(html, /aria-current="true">Español/);
+  assert.match(html, /\/internal\/editor\?lang=es&amp;id=/);
 });

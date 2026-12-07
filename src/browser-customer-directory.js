@@ -1,4 +1,5 @@
 'use strict';
+const { languageNav } = require('./browser-language');
 
 const { TextDecoder } = require('node:util');
 const { readStaffSessionCookie } = require('./staff-session-cookie');
@@ -20,6 +21,12 @@ const LANG = Object.freeze({
     previous: 'Previous page', next: 'Next page', page: 'Page', add: 'Add customer', edit: 'Correct contact details',
     note: 'Private directory. Only the owner can add or correct a record. Existing frozen drafts do not change. Verify recipients before issuance. No email or invoice is sent.',
     results: 'Only the first 20 results of this search are shown.' }),
+  es: Object.freeze({ title: 'Directorio de clientes', dashboard: 'Panel de control',
+    searchLabel: 'Nombre o correo del cliente', search: 'Buscar', clear: 'Borrar',
+    name: 'Cliente', email: 'Correo', address: 'Dirección guardada', none: 'No se encontró ningún cliente.',
+    previous: 'Página anterior', next: 'Página siguiente', page: 'Página', add: 'Añadir un cliente', edit: 'Corregir los datos de contacto',
+    note: 'Directorio privado. Solo el propietario puede añadir o corregir una ficha. Los borradores ya congelados no cambian. Verifique el destinatario antes de cualquier emisión. No se envía ningún correo ni factura.',
+    results: 'Solo se muestran los 20 primeros resultados de esta búsqueda.' }),
 });
 const HEADERS = Object.freeze({
   'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
@@ -62,7 +69,7 @@ function renderCustomerDirectory(data, language = 'fr', query = '') {
   const results = query ? `<p class="muted">${t.results}</p>` : `<p class="muted">${t.page} · ${t.title}</p>`;
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t.title} — GROUPE TAKATAK</title><style>
 :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f3f6fa;color:#17253c}*{box-sizing:border-box}body{margin:0;line-height:1.5}main{max-width:1020px;margin:auto;padding:clamp(18px,4vw,48px)}header,nav,.controls,.paging{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}header{margin-bottom:30px}.brand{font-weight:800;color:#14536b;letter-spacing:.08em}a{color:#194a91;font-weight:700}a:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid #3567b7;outline-offset:3px}h1{font-size:clamp(1.8rem,5vw,2.7rem)}.panel{background:#fff;border:1px solid #dce5ef;border-radius:16px;padding:clamp(16px,3vw,28px);margin:22px 0}.muted{color:#52647c}.controls{justify-content:flex-start;align-items:end}.controls label{flex:1 1 240px;font-weight:700}.controls input{width:100%;display:block;padding:12px;font:inherit;margin-top:6px;border:1px solid #b3c2d6;border-radius:8px}.controls button{font:inherit;padding:12px 16px;border:0;border-radius:8px;background:#164b9b;color:#fff;font-weight:700;cursor:pointer}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left;min-width:520px}th,td{padding:14px 10px;border-bottom:1px solid #e7edf4;overflow-wrap:anywhere;vertical-align:top}.paging{justify-content:flex-start;margin:20px 0}.notice{background:#eaf1ff;padding:14px;border-left:4px solid #3567b7;border-radius:8px}.add{display:inline-block;background:#164b9b;color:#fff;border-radius:8px;padding:11px 15px;text-decoration:none}</style></head><body><main>
-<header><div class="brand">GROUPE TAKATAK</div><nav aria-label="Navigation"><a href="/internal/dashboard?lang=${language}">${t.dashboard}</a><a href="/internal/customers?lang=${t.other}" lang="${t.other}">${t.language}</a></nav></header>
+<header><div class="brand">GROUPE TAKATAK</div><nav aria-label="Navigation"><a href="/internal/dashboard?lang=${language}">${t.dashboard}</a>${languageNav('/internal/customers', language)}</nav></header>
 <h1>${t.title}</h1><p class="notice" role="note">${t.note}</p><p><a class="add" href="/internal/customer-contact?lang=${language}">${t.add}</a></p><section class="panel"><form class="controls" method="post" action="/internal/customers?lang=${language}" autocomplete="off"><label for="q">${t.searchLabel}<input id="q" name="q" type="search" minlength="2" maxlength="80" value="${escapeHtml(query)}" autocomplete="off"></label><button type="submit">${t.search}</button><a href="/internal/customers?lang=${language}">${t.clear}</a></form></section>
 <section class="panel" aria-label="${t.title}">${rows ? `<div class="scroll" role="region" aria-label="${t.title}" tabindex="0"><table><thead><tr><th scope="col">${t.name}</th><th scope="col">${t.email}</th><th scope="col">${t.address}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p>${t.none}</p>`}</section>${results}<nav class="paging" aria-label="${t.page}">${previous}${next}</nav></main></body></html>`;
 }

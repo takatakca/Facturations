@@ -48,7 +48,7 @@ function attachBrowserSubmittedWorkspaceGuard(server, { origin, pool, businessId
       return previous(request, response);
     }
     const lang = url.searchParams.get('lang') ?? 'fr';
-    if (!['fr', 'en'].includes(lang) || url.hash ||
+    if (!['fr', 'en', 'es'].includes(lang) || url.hash ||
         request.headers.authorization !== undefined || request.headers['x-admin-key'] !== undefined) {
       return previous(request, response);
     }

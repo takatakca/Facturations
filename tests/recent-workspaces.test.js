@@ -45,7 +45,7 @@ test('FR/EN index renders only escaped summaries and links to the staff-only edi
     { ...summary.workspaces[0], id: 'javascript:alert(1)' },
   ] }), TypeError);
   assert.throws(() => renderRecentWorkspaces({ status: 'WORKSPACES_ONLY', workspaces: Array(21).fill(summary.workspaces[0]) }), TypeError);
-  assert.throws(() => renderRecentWorkspaces(summary, 'es'), TypeError);
+  assert.throws(() => renderRecentWorkspaces(summary, 'de'), TypeError);
   const dashboard = renderDashboard({
     language: 'fr',
     summary: { status: 'DRAFTS_ONLY', draftCount: '0', customerCount: '0', draftTotalCents: '0' },
@@ -75,7 +75,7 @@ test('HTML listing fails closed for missing, revoked, wrong or admin/bearer cred
     // POST is now a valid read-only search method, but never without same-origin proof.
     assert.equal((await fetch(base + '/internal/recent-workspaces', { headers: cookie, method: 'POST' })).status, 403);
     for (const path of ['/internal/recent-workspaces?lang=fr&lang=en',
-      '/internal/recent-workspaces?token=anything', '/internal/recent-workspaces?lang=es']) {
+      '/internal/recent-workspaces?token=anything', '/internal/recent-workspaces?lang=de']) {
       assert.equal((await fetch(base + path, { headers: cookie })).status, 422);
     }
     assert.equal(calls, 0);
@@ -162,3 +162,17 @@ test('disposable PostgreSQL lists only the owning staff, denies foreign tenant a
       assert.equal(count.rows[0].n, 0);
     } finally { await pool.end(); }
   });
+
+test('ES listing renders in Spanish with a three-way selector and links to the translated editor', () => {
+  const page = renderRecentWorkspaces({ status: 'WORKSPACES_ONLY', workspaces: [
+    { id: '11111111-1111-4111-8111-111111111111', customerName: 'Cliente <b>', revision: 2,
+      updatedAt: '2026-12-07T10:00:00.000Z' }] }, 'es');
+  assert.match(page, /<html lang="es"/);
+  assert.match(page, /Mis borradores de trabajo/);
+  assert.match(page, /\?lang=fr" lang="fr"/);
+  assert.match(page, /\?lang=en" lang="en"/);
+  assert.match(page, /aria-current="true">Español/);
+  assert.match(page, /\/internal\/editor\?lang=es&amp;id=/);
+  assert.match(page, /\/internal\/dashboard\?lang=es/);
+  assert.ok(!page.includes('<b>'));
+});

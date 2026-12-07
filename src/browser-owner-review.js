@@ -1,4 +1,5 @@
 'use strict';
+const { languageNav } = require('./browser-language');
 
 // Only existing immutable invoice_drafts can receive an INTERNAL approval here.
 const crypto = require('node:crypto');
@@ -53,6 +54,22 @@ const COPY = Object.freeze({
       'I checked the invoice and due dates.',
       'I checked the supplied tax rates and applicability.'],
     other: 'fr', language: 'Français', back: 'Dashboard' }),
+  es: Object.freeze({ title: 'Revisión del propietario', list: 'Borradores por examinar',
+    details: 'Verificar el borrador inmutable', customer: 'Destinatario', dates: 'Fechas',
+    lines: 'Artículos', taxes: 'Impuestos indicados', total: 'Total calculado',
+    discount: 'Descuento', lineTotal: 'Total del artículo', subtotal: 'Subtotal',
+    taxTotal: 'Total de impuestos', notes: 'Notas del borrador', noTaxes: 'Ningún impuesto indicado.',
+    approve: 'Aprobar este borrador solo internamente',
+    approved: 'Aprobación interna registrada. Ninguna factura emitida ni enviada.',
+    print: 'Abrir la versión imprimible del borrador no emitido',
+    authorize: 'Preparar la autorización de emisión',
+    empty: 'No hay borradores inmutables por examinar.',
+    notice: 'Solo revisión interna. Esto no crea una factura Wave, un número de factura, un PDF oficial, un correo ni un pago. Las tasas y la aplicabilidad fiscal exigen una verificación distinta.',
+    checks: ['He verificado el nombre y el correo del destinatario.',
+      'He verificado los artículos, los descuentos y el importe total.',
+      'He verificado la fecha de factura y la fecha de vencimiento.',
+      'He verificado las tasas de impuestos indicadas y su aplicabilidad.'],
+    back: 'Panel de control' }),
 });
 function send(response, status, type, body) {
   if (response.headersSent || response.destroyed) return;
@@ -64,7 +81,7 @@ function page(lang, heading, content) {
   const t = COPY[lang];
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${heading} — GROUPE TAKATAK</title><style>
 :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#17253c;background:#f3f6fa}*{box-sizing:border-box}body{margin:0;line-height:1.5}main{max-width:850px;margin:auto;padding:clamp(16px,4vw,45px)}header{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between}.brand{font-weight:800;letter-spacing:.08em;color:#14536b}a{color:#174b95}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #3567b7;outline-offset:3px}.panel{background:white;border:1px solid #dce5ef;border-radius:15px;padding:clamp(16px,4vw,28px);margin:20px 0;overflow-wrap:anywhere}.notice{padding:14px;border-left:4px solid #3567b7;background:#eaf1ff;border-radius:6px}li{margin:12px 0}.checks label{display:flex;align-items:flex-start;gap:12px;margin:14px 0}.checks input{width:21px;height:21px;flex-shrink:0}button{font:inherit;font-weight:700;padding:13px 18px;border:0;border-radius:9px;background:#164b9b;color:white;cursor:pointer}.line{border-top:1px solid #e7edf4;padding:9px 0;white-space:pre-wrap}.money{font-weight:800}.muted{color:#566781}
-</style></head><body><main><header><div class="brand">GROUPE TAKATAK</div><nav><a href="/internal/dashboard?lang=${lang}">${t.back}</a> · <a href="/internal/review?lang=${t.other}" lang="${t.other}">${t.language}</a></nav></header><h1>${heading}</h1><p class="notice" role="note">${t.notice}</p>${content}</main></body></html>`;
+</style></head><body><main><header><div class="brand">GROUPE TAKATAK</div><nav><a href="/internal/dashboard?lang=${lang}">${t.back}</a> · ${languageNav('/internal/review', lang)}</nav></header><h1>${heading}</h1><p class="notice" role="note">${t.notice}</p>${content}</main></body></html>`;
 }
 function snapshotOf(row) {
   const p = row?.preview;

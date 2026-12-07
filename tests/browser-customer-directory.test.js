@@ -108,7 +108,7 @@ test('unauthenticated, STAFF, foreign tenant, revoked and bearer/admin requests 
 
 test('invalid methods, duplicate query, cross-origin, malformed body and unsupported content type fail closed', async () => {
   await withServer({}, async (base, calls) => {
-    for (const path of ['?lang=es', '?lang=en&lang=fr', '?q=private', '?page=0', '?page=10000',
+    for (const path of ['?lang=de', '?lang=en&lang=fr', '?q=private', '?page=0', '?page=10000',
       '?page=1&page=2']) {
       assert.equal((await fetch(base + '/internal/customers' + path, { headers: cookie(TOKEN) })).status, 422);
     }
@@ -162,4 +162,15 @@ test('disposable PostgreSQL: owner-only listing and literal search are scoped to
     await pool.query('DELETE FROM invoice_customers WHERE business_id=ANY($1::text[])', [[tenant, other]]);
     await pool.end();
   }
+});
+
+test('ES directory renders in Spanish, escapes data and links the contact page in ES', () => {
+  const page = renderCustomerDirectory({ status: 'CUSTOMERS_ONLY', page: 1, pageSize: 20, hasMore: false,
+    customers: [{ ...customer, id: UUID }] }, 'es');
+  assert.match(page, /<html lang="es"/);
+  assert.match(page, /Directorio de clientes/);
+  assert.match(page, /aria-current="true">Español/);
+  assert.match(page, /customer-contact\?lang=es&amp;id=/);
+  assert.match(page, /\/internal\/dashboard\?lang=es/);
+  assert.ok(!page.includes('<script>'));
 });

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { once } = require('node:events');
 const { createServer } = require('../src/server');
-const { attachBrowserCustomerContact } = require('../src/browser-customer-contact');
+const { attachBrowserCustomerContact, renderContactForm } = require('../src/browser-customer-contact');
 
 const ORIGIN = 'https://fictional.example.test';
 const TOKEN = 'A'.repeat(43);
@@ -93,4 +93,15 @@ test('customer POST demands exact intent, origin, unique CSRF and redirects only
     assert.equal((await post(base, PATH, fields(csrf))).status, 401);
     assert.equal(state.saves.length, 1);
   });
+});
+
+test('ES contact form renders Spanish copy and keeps the record id in the language selector', () => {
+  const html = renderContactForm({ id: ID, revision: 2, name: 'Cliente <i>', email: 'c@example.test', address: '' }, 'es', 'C'.repeat(43));
+  assert.match(html, /<html lang="es"/);
+  assert.match(html, /Corregir una ficha de cliente/);
+  assert.match(html, new RegExp(`customer-contact\\?lang=fr&amp;id=${ID}`));
+  assert.match(html, /aria-current="true">Español/);
+  assert.match(html, /customers\?lang=es/);
+  assert.ok(!html.includes('<i>'));
+  assert.throws(() => renderContactForm(null, 'de', 'C'.repeat(43)), TypeError);
 });

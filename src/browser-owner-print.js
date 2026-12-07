@@ -32,6 +32,15 @@ const COPY = Object.freeze({
     disclaimer: 'Internal approval only. No official invoice number, issuance, email or payment. Verify taxes before any future issuance.',
     instruction: 'To keep a copy, use Print then Save as PDF in your browser. This is not an archived official invoice PDF.',
     back: 'Back to review' }),
+  es: Object.freeze({ title: 'Borrador aprobado internamente', banner: 'BORRADOR NO EMITIDO',
+    secondary: 'Documento de trabajo · no constituye una factura', reference: 'Referencia interna del borrador',
+    recipient: 'Destinatario', dates: 'Fechas previstas', date: 'Fecha', due: 'Vencimiento',
+    description: 'Descripción', qty: 'Cant.', unit: 'Precio unitario', discount: 'Descuento', lineTotal: 'Total',
+    subtotal: 'Subtotal', taxes: 'Impuestos introducidos', taxTotal: 'Total de impuestos', total: 'Total calculado',
+    notes: 'Notas', emptyTax: 'Ningún impuesto introducido',
+    disclaimer: 'Solo aprobación interna. Sin número de factura oficial, sin emisión, sin envío, sin pago. Verifique los impuestos antes de cualquier emisión futura.',
+    instruction: 'Para conservar este borrador: use Imprimir y luego Guardar como PDF en su navegador. Esta copia no es un PDF de factura oficial archivado.',
+    back: 'Volver a la revisión' }),
 });
 function reply(response, status, type, body) {
   if (response.headersSent || response.destroyed) return;

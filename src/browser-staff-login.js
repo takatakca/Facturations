@@ -34,10 +34,10 @@ const STRINGS = Object.freeze({
     limited: 'Too many attempts. Try again later.',
     note: 'Access is limited to invited, verified staff. No invoice is sent from this page.' }),
   es: Object.freeze({ pageTitle: 'Inicio de sesión seguro', title: 'Bienvenido a GROUPE TAKATAK',
-    subtitle: 'Accede a tu espacio Facturations.', email: 'Correo electrónico',
-    password: 'Contraseña', code: 'Código de tu aplicación de autenticación',
-    submit: 'Iniciar sesión', error: 'No se pudo iniciar sesión. Verifica tus datos e inténtalo de nuevo.',
-    limited: 'Demasiados intentos. Inténtalo más tarde.',
+    subtitle: 'Acceda a su espacio Facturations.', email: 'Correo electrónico',
+    password: 'Contraseña', code: 'Código de su aplicación de autenticación',
+    submit: 'Iniciar sesión', error: 'No se pudo iniciar sesión. Verifique sus datos e inténtelo de nuevo.',
+    limited: 'Demasiados intentos. Inténtelo más tarde.',
     note: 'Acceso reservado al personal invitado y verificado. No se envía ninguna factura desde esta página.' }),
 });
 

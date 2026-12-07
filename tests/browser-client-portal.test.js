@@ -250,3 +250,17 @@ test('client portal denies oversized cookies before any invoice or PDF store rea
     await new Promise(resolve=>server.close(resolve));
   }
 });
+
+test('ES portal renders Spanish copy, three-way selector keeps the one-time token and escapes it',()=>{
+  const { renderAccess, renderSignedOut } = require('../src/browser-client-portal');
+  const token='T'.repeat(43);
+  const html=renderAccess('es',token);
+  assert.match(html,/<html lang="es"/);
+  assert.match(html,/Abrir su portal/);
+  assert.match(html,/Continuar a mis facturas/);
+  assert.match(html,new RegExp('/portal/access\\?lang=fr&amp;token='+token));
+  assert.match(html,new RegExp('/portal/access\\?lang=en&amp;token='+token));
+  assert.match(html,/aria-current="true">Español/);
+  assert.match(renderSignedOut('es'),/Se requiere acceso seguro/);
+  assert.throws(()=>renderAccess('de',token));
+});

@@ -6,6 +6,8 @@
 
 **Limites :** extraction automatique des chaînes simples ; les listes (quatre cases de la revue) et les textes bâtis à l'exécution ne sont pas tous repris ; `—` = clé sans équivalent français simple. Corriger dans le dictionnaire `es` du fichier, puis cocher.
 
+**Relecture côté modèle (2026-12-07) — PAS une validation par un hispanophone natif :** une passe linguistique a corrigé une incohérence de registre (page de connexion en « tú » alors que le reste et le français sont en « usted »/vouvoiement). Points laissés à l'appréciation humaine : accord de genre des libellés financiers du portail (« Pagado », « Reembolsado » = montants vs « Pagada » = états), mentions de « Wave » dans quelques avertissements (reflet du français/anglais).
+
 **Terminologie à trancher :** « Panel de control » (tableau de bord), « Borrador » (brouillon), « libro mayor » (ledger), « relé SMTP », « Huella SHA-256 » (empreinte) ; TPS / TVQ et noms propres conservés.
 
 ## `src/browser-client-portal.js`
@@ -354,11 +356,11 @@
 |---|---|---|---|
 | `pageTitle` | Connexion sécurisée | Inicio de sesión seguro | ☐ |
 | `title` | Bienvenue chez GROUPE TAKATAK | Bienvenido a GROUPE TAKATAK | ☐ |
-| `subtitle` | Accédez à votre espace Facturations. | Accede a tu espacio Facturations. | ☐ |
+| `subtitle` | Accédez à votre espace Facturations. | Acceda a su espacio Facturations. | ☐ |
 | `email` | Adresse courriel | Correo electrónico | ☐ |
 | `password` | Mot de passe | Contraseña | ☐ |
-| `code` | Code de votre application d’authentification | Código de tu aplicación de autenticación | ☐ |
+| `code` | Code de votre application d’authentification | Código de su aplicación de autenticación | ☐ |
 | `submit` | Se connecter | Iniciar sesión | ☐ |
-| `error` | Connexion impossible. Vérifiez vos renseignements et réessayez. | No se pudo iniciar sesión. Verifica tus datos e inténtalo de nuevo. | ☐ |
-| `limited` | Trop de tentatives. Réessayez plus tard. | Demasiados intentos. Inténtalo más tarde. | ☐ |
+| `error` | Connexion impossible. Vérifiez vos renseignements et réessayez. | No se pudo iniciar sesión. Verifique sus datos e inténtelo de nuevo. | ☐ |
+| `limited` | Trop de tentatives. Réessayez plus tard. | Demasiados intentos. Inténtelo más tarde. | ☐ |
 | `note` | Accès réservé aux membres invités et vérifiés. Aucune facture ne sera envoyée depuis cette page. | Acceso reservado al personal invitado y verificado. No se envía ninguna factura desde esta página. | ☐ |

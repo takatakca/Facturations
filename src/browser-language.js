@@ -18,4 +18,14 @@ function languageCookie(language) {
   if (!LANGUAGES.includes(language)) throw new TypeError('Unsupported language');
   return '__Host-facturations-lang='+language+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000';
 }
-module.exports = { LANGUAGES, resolveLanguage, languageCookie };
+const LABELS = Object.freeze({ fr: 'Français', en: 'English', es: 'Español' });
+// Three-way selector for staff sub-pages; the current language is marked, never a dead link.
+function languageNav(path, current) {
+  if (!/^\/internal\/[a-z-]+$/.test(path)) throw new TypeError('Invalid path');
+  return '<span class="langs" role="group" aria-label="Language / Langue / Idioma">' + LANGUAGES.map(code =>
+    code === current ? `<span lang="${code}" aria-current="true">${LABELS[code]}</span>`
+      : `<a href="${path}?lang=${code}" lang="${code}">${LABELS[code]}</a>`).join(' · ') + '</span>';
+}
+// Destinations not translated yet receive FR instead of an unsupported-language 422.
+function untranslatedLang(language) { return language === 'es' ? 'fr' : language; }
+module.exports = { LANGUAGES, resolveLanguage, languageCookie, languageNav, untranslatedLang };

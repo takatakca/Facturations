@@ -61,7 +61,8 @@ test('renderer escapes attacker-controlled names and prints draft-only amounts i
 test('renderer fails closed on unsupported data and handles empty drafts', () => {
   assert.throws(() => renderDashboard({ summary: {}, drafts }), TypeError);
   assert.throws(() => renderDashboard({ summary, drafts: {} }), TypeError);
-  assert.throws(() => renderDashboard({ summary, drafts, language: 'es' }), TypeError);
+  assert.throws(() => renderDashboard({ summary, drafts, language: 'de' }), TypeError);
+  assert.throws(() => renderDashboard({ summary, drafts, language: 'ES' }), TypeError);
   assert.throws(() => renderDashboard({ summary, drafts: { status: 'DRAFTS_ONLY', drafts: [
     { ...drafts.drafts[0], status: 'ISSUED' },
   ] } }), TypeError);
@@ -84,12 +85,15 @@ test('HTML endpoint denies unauthenticated and admin-key requests before accessi
 test('HTML endpoint requires a live staff session, bounds query and locks down browser headers', async () => {
   await withServer(async (base, calls) => {
     const headers = { Authorization: `Bearer ${TOKEN}` };
-    for (const path of ['/internal/dashboard?lang=es', '/internal/dashboard?lang=en&lang=fr',
+    for (const path of ['/internal/dashboard?lang=de', '/internal/dashboard?lang=en&lang=fr',
       '/internal/dashboard?lang=fr&token=abc']) {
       const response = await fetch(base + path, { headers });
       assert.equal(response.status, 422);
     }
     assert.deepEqual(calls, { summary: 0, drafts: 0 });
+    const spanish = await fetch(base + '/internal/dashboard?lang=es', { headers });
+    assert.equal(spanish.status, 200);
+    assert.match(await spanish.text(), /Panel de control/);
     const response = await fetch(base + '/internal/dashboard?lang=en', { headers });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('content-type'), 'text/html; charset=utf-8');
@@ -99,7 +103,7 @@ test('HTML endpoint requires a live staff session, bounds query and locks down b
     assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
     assert.match(response.headers.get('content-security-policy'), /form-action 'self'/);
     assert.match(await response.text(), /<form method="post" action="\/internal\/logout\?lang=en"/);
-    assert.deepEqual(calls, { summary: 1, drafts: 1 });
+    assert.deepEqual(calls, { summary: 2, drafts: 2 });
     assert.equal((await fetch(base + '/internal/dashboard', { method: 'POST', headers })).status, 405);
   });
 });

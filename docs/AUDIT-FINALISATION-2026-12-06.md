@@ -81,3 +81,11 @@ Preuve : `git merge-base --is-ancestor e30a848 origin/main` réussit ; l'histori
 - **Lecture** : à 20:47 UTC le public présente encore le certificat auto-signé du proxy, donc aucun `200` sur `/health` et `/ready` n'est prouvé. La variable posée est **nécessaire mais pas suffisante** : le certificat n'est émis qu'après un conteneur sain (`/ready` 200), qui exige les migrations (47/47 attendues) puis un redémarrage. La cause exacte n'est pas observable de l'extérieur ; ne pas l'affirmer.
 - **Révision servie vs `main`** : non vérifiable (aucune réponse applicative reçue). `main` = `6c60095a`.
 - **Prochaine preuve** : relancer la sonde (`workflow_dispatch`) après P3 ; elle doit passer au vert (TLS valide + `/health` + `/ready` 200) avant d'écrire « LIVE ».
+
+## 6. Mise à jour du 2026-12-07 (tête `main` 2027c92, vérifiée sur l'API GitHub)
+
+- `main` verrouille **001–051** (`npm run check:migrations` : PASS). N5 est résolu côté code : 048/049 reconstruites, 050 (renommage `NATIVE`→`FACTURATIONS`) et 051 (gardes `SECURITY DEFINER`, option C) fusionnées via #190–#192 et #197. L'attente de `ops:prepare-db` est donc **51/51** (et non 47/47).
+- N2/G1 : le code de l'émission sous le rôle runtime est livré ; **non prouvé en production** (051 doit être appliquée, puis un essai réel autorisé).
+- Sonde publique en lecture seule, run 47727374970 (2026-12-07 01:11 UTC, commit 2027c92) : `/health` 200 et `/ready` 200, TLS de confiance jusqu'au 2027-03-06. **Prouvé** : HTTPS public valide, service répondant, PostgreSQL joignable par le rôle runtime avec les tables lues par `/ready`.
+- **Toujours non prouvé** : révision réellement déployée (`releaseShaVerified=false`), nombre de migrations appliquées dans la base (48, 49 ou 51 ?), login OWNER avec MFA, Stripe, émission réelle, envoi SMTP.
+- `WAVE_BUSINESS_ID` n'est plus une exigence (`src/config.js` : repli hérité seulement) ; les trois documents qui la demandaient encore (README, DEPLOYMENT, PROJECT_STATUS) sont corrigés dans la même PR.

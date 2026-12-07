@@ -33,7 +33,7 @@ Le futur job de vérification de relève ajoute `npm run check:project-docs`. **
 
 1. Revoir et fusionner le kit de déploiement #159 ou un équivalent vérifié.
 2. Vérifier infrastructure réellement isolée : nouvelle base PostgreSQL dédiée à Facturations, cert TLS public, proxy et port Node privé. Ne jamais réutiliser les bases TAKATAK existantes.
-3. Stocker les secrets hors GitHub public et hors journaux. Confirmer `NODE_ENV=production`, `FACTURATIONS_DATABASE_URL`, `WAVE_BUSINESS_ID`, `FACTURATIONS_PUBLIC_ORIGIN`, `FACTURATIONS_TOTP_ENCRYPTION_KEY` et `FACTURATIONS_TRUST_PROXY=1`, uniquement sur la machine autorisée.
+3. Stocker les secrets hors GitHub public et hors journaux. Confirmer `NODE_ENV=production`, `FACTURATIONS_DATABASE_URL`, `FACTURATIONS_BUSINESS_ID` (jamais `WAVE_BUSINESS_ID`, abandonné), `FACTURATIONS_PUBLIC_ORIGIN`, `FACTURATIONS_TOTP_ENCRYPTION_KEY` et `FACTURATIONS_TRUST_PROXY=1`, uniquement sur la machine autorisée.
 4. Contrôler le lock de migrations avec `npm run check:migrations`; appliquer les migrations uniquement avec un compte opérateur autorisé sur la base dédiée et sauvegardée. Voir les commandes de #159 seulement après revue.
 5. Vérifier le rôle runtime avec `npm run check:runtime-db`, les réponses `/health` et `/ready` en HTTPS, le preflight `scripts/staging-readonly-preflight.js` et la connectivité sans port Node public.
 6. Effectuer MFA et droits OWNER/STAFF/client, restauration de sauvegarde, redaction des logs, tests mobile/accessibilité et tests interentreprises.

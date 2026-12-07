@@ -98,7 +98,7 @@ function validateIssuedInvoice(invoice) {
   if (!invoice || typeof invoice !== 'object' || Array.isArray(invoice) ||
       invoice.status !== 'ISSUED_CONFIRMED' ||
       invoice.deliveryState !== 'NOT_AUTHORIZED' ||
-      !['WAVE', 'NATIVE'].includes(invoice.provider) ||
+      !['WAVE', 'FACTURATIONS'].includes(invoice.provider) ||
       typeof invoice.officialInvoiceNumber !== 'string' ||
       typeof invoice.providerInvoiceId !== 'string' ||
       typeof invoice.providerConfirmedAt !== 'string' ||

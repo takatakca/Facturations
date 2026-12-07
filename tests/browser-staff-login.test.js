@@ -196,3 +196,12 @@ test('Spanish login retains Spanish dashboard', async () => {
     assert.match(await page.text(), /Panel de control/);
   });
 });
+
+test('Spanish login page keeps the formal usted register used by the other pages', async () => {
+  await withServer(async ({ base }) => {
+    const text = await (await fetch(base + '/internal/login?lang=es')).text();
+    assert.ok(text.includes('Acceda a su espacio Facturations.'));
+    assert.ok(text.includes('Código de su aplicación de autenticación'));
+    assert.doesNotMatch(text, /\b(?:Accede|tu espacio|tus datos|Inténtalo)\b/);
+  });
+});

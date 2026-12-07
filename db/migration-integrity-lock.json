@@ -1,7 +1,7 @@
 {
   "version": 1,
   "algorithm": "git-blob-sha1",
-  "lockedThrough": 49,
+  "lockedThrough": 51,
   "migrations": [
     {
       "file": "001_draft_storage.sql",
@@ -247,6 +247,16 @@
       "file": "049_authorized_smtp.sql",
       "gitBlobSha1": "489cdf66494564aa7aec45f0ee1b46e4b14315ed",
       "bytes": 1516
+    },
+    {
+      "file": "050_rename_provider_native_to_facturations.sql",
+      "gitBlobSha1": "a85939c94b1c2988489f7006f4f0b857c2eb1626",
+      "bytes": 3962
+    },
+    {
+      "file": "051_runtime_issuance_security_definer_guards.sql",
+      "gitBlobSha1": "29ff8e2fd36375576e1765bb03e972e30aec4829",
+      "bytes": 10182
     }
   ]
 }

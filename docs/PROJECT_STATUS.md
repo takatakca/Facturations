@@ -6,7 +6,7 @@
 - Le dépôt contient **47 migrations verrouillées** (001–047). L'état **réel** du ledger PostgreSQL Coolify est inconnu, `ops:prepare-db` n'a PAS été exécuté dans cette reprise, aucune sauvegarde/restore Coolify attestée. `/ready` exige maintenant `invoice_customers`, `facturations_catalog_products`, `facturations_catalog_product_events` sous le rôle runtime; un 503 avant 047 et attribution des privilèges est volontaire.
 - **Blocage LIVE :** accès opérateur Coolify non disponible; HTTPS `facturations.bolon.ca/health` et `/ready` non vérifiable (échec DNS depuis l'environnement de l'agent), aucun SHA déployé, MFA OWNER ou Stripe LIVE prouvé. Un code compilé et une CI verte ne valent pas un déploiement.
 - [Issue #182 — collision de migrations](https://github.com/takatakca/Facturations/issues/182) : le lot 1 Codex dans Drive demandait également 047; ne pas remplacer la migration 047 fusionnée. Lots d'émission native/SMTP non fusionnés, nécessitent rebase/revue des dépendances.
-- [Issue #184 — preuves opérateur de production](https://github.com/takatakca/Facturations/issues/184) : variables privées, PostgreSQL dédié 47/47, contrôle runtime, TLS, login/MFA, Stripe et parcours, avec preuves sans secrets.
+- [Issue #184 — preuves opérateur de production](https://github.com/takatakca/Facturations/issues/184) : variables privées, PostgreSQL dédié 51/51 (001–051, verrou `db/migration-integrity-lock.json`), contrôle runtime, TLS, login/MFA, Stripe et parcours, avec preuves sans secrets.
 - **Directive de Matt : LIVE uniquement, aucun achat ni envoi externe sans son oui explicite PAR ITEM.** Aucune facture réelle émise, courriel SMTP envoyé, débit/refund Stripe, achat, relance, ou migration de production effectué dans cette session. Ne pas toucher TAKATAK-V1.
 - La [note Google Drive de relève](https://docs.google.com/document/d/1zp7-QT51to9iJx4zK0TeJh-lO3rVI7uWspXQZdvyUX8/edit) est mise à jour et vérifiée. Les sections précédentes conservées ci-dessous décrivent leur état à la date indiquée, et non l'état du 6 décembre.
 
@@ -35,7 +35,7 @@ La base historique de Facturations n'avait pas de fiches de produits/services pe
 
 ## État au 2026-12-02
 
-`main` `d74fb98` : code et CI verts. Production **non démarrée** : application et base existent dans Coolify, mais le conteneur s'arrête faute de `WAVE_BUSINESS_ID`; migrations 0/46. Détail item par item : [`FINALISATION.md`](FINALISATION.md).
+`main` `d74fb98` : code et CI verts. Production **non démarrée** : application et base existent dans Coolify, mais le conteneur s'arrêtait faute d'identifiant métier (`FACTURATIONS_BUSINESS_ID` désormais, plus `WAVE_BUSINESS_ID`) ; état historique du 2 décembre (migrations 0/46), **non confirmé** depuis ; `main` verrouille aujourd'hui 51 migrations. Détail item par item : [`FINALISATION.md`](FINALISATION.md).
 
 Dernière vérification de GitHub : **2026-10-28**. Source de vérité : [`AGENTS.md`](../AGENTS.md), [`README.md`](../README.md), [audit #27](https://github.com/takatakca/Facturations/issues/27) et [GO / NO-GO](staging-go-no-go.md). Ce document est un instantané, **pas** une preuve de déploiement.
 

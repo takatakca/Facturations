@@ -13,7 +13,7 @@
 | Facturas y borradores | líneas, importes, impuestos (TPS 5 % / TVQ 9,975 %), destinatario, instantáneas inmutables, PDF archivados | facturación y registros contables |
 | Pagos | comprobantes firmados del proveedor de pagos (la aplicación no guarda números de tarjeta) | conciliación |
 | Registros de auditoría y seguridad | acciones, marcas de tiempo, identificador de sesión | trazabilidad y detección de abusos |
-| Cookies necesarias | sesión del personal (12 h) ; idioma (1 año, solo tras una elección explícita) ; elección de privacidad (hasta 180 días, según el código de la PR #201) | funcionamiento y seguridad ; sin publicidad ni seguimiento |
+| Cookies necesarias | sesión del personal (12 h) ; idioma (`__Host-facturations-lang`, 1 año, solo tras una elección explícita) ; elección de privacidad (`__Host-facturations-privacy`, hasta 180 días, rechazo por defecto ; no equivale a consentimiento para correos ni para el portal) | funcionamiento y seguridad ; sin publicidad ni seguimiento |
 
 No hay herramientas de seguimiento publicitario en el código. **[POR CONFIRMAR]** antes de publicar.
 

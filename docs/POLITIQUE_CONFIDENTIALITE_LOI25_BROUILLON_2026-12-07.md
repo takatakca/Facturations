@@ -16,7 +16,7 @@ Cadre : Loi 25 du Québec (Loi sur la protection des renseignements personnels d
 | Factures et brouillons | lignes, montants, taxes (TPS 5 % / TVQ 9,975 %), destinataire, instantanés immuables, PDF archivés | facturation, preuves comptables | brouillons, émission, PDF archivés |
 | Paiements | preuves signées du fournisseur de paiement (pas de numéro de carte stocké par l'application) | rapprochement | webhook Stripe de preuve |
 | Journaux d'audit et de sécurité | actions, horodatage, identifiant de session | traçabilité, détection d'abus | journaux d'audit |
-| Témoins (cookies) | session du personnel (`Secure; HttpOnly; SameSite=Strict`, 12 h) ; préférence de langue (`__Host-facturations-lang`, 1 an, si la PR #200 est fusionnée) | fonctionnement du service ; ni publicité ni pistage | `src/staff-session-cookie.js` ; PR #200 |
+| Témoins (cookies) | session du personnel (`Secure; HttpOnly; SameSite=Strict`, 12 h) ; préférence de langue (`__Host-facturations-lang`, 1 an, posée seulement après un choix explicite de langue) ; choix de confidentialité (`__Host-facturations-privacy`, jusqu'à 180 jours, refus par défaut ; ne vaut pas consentement aux courriels ni au portail) | fonctionnement du service ; ni publicité ni pistage | `src/staff-session-cookie.js` ; `src/browser-language.js` ; `src/privacy-consent.js` |
 
 Aucun outil de pistage publicitaire n'est présent dans le code. **[À CONFIRMER]** : vérifier avant publication qu'aucun service tiers (analyse, polices externes) n'est ajouté.
 

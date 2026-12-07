@@ -1,4 +1,5 @@
 'use strict';
+const { languageNav } = require('./browser-language');
 
 const crypto = require('node:crypto');
 const { TextDecoder } = require('node:util');
@@ -36,6 +37,14 @@ const COPY = Object.freeze({
     reviewed: 'I checked the recipient, amounts, dates and applicable taxes of this saved revision.',
     submit: 'Freeze and submit for internal review', incomplete: 'Complete and save the details in the editor before submitting this draft.',
     edit: 'Back to editor', back: 'Dashboard', other: 'fr', language: 'Français' }),
+  es: Object.freeze({ title: 'Congelar este borrador para revisión',
+    notice: 'Está creando una copia inmutable para la revisión interna. No se emite ni se envía ninguna factura. Después de esta acción, este espacio de trabajo ya no podrá modificarse.',
+    customer: 'Destinatario', dates: 'Fechas', lines: 'Artículos', taxes: 'Impuestos indicados',
+    subtotal: 'Subtotal', taxTotal: 'Total de impuestos', total: 'Total calculado',
+    discount: 'Descuento', notes: 'Notas', noTaxes: 'Ningún impuesto indicado.',
+    reviewed: 'He verificado el cliente, los importes, las fechas y los impuestos aplicables de esta versión guardada.',
+    submit: 'Congelar y enviar a la revisión interna', incomplete: 'Complete los datos en el editor y guárdelos antes de enviar este borrador.',
+    edit: 'Volver al editor', back: 'Panel de control' }),
 });
 function send(response, status, type, body, extra = {}) {
   if (response.headersSent || response.destroyed) return;
@@ -47,7 +56,7 @@ function page(lang, id, body) {
   const t = COPY[lang];
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t.title} — GROUPE TAKATAK</title><style>
 :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#17253c;background:#f3f6fa}*{box-sizing:border-box}body{margin:0;line-height:1.5}main{max-width:850px;margin:auto;padding:clamp(16px,4vw,46px)}nav{display:flex;gap:18px;flex-wrap:wrap}a{color:#164b9b;font-weight:700}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #3567b7;outline-offset:3px}.brand{color:#14536b;font-weight:800;letter-spacing:.07em}.panel{background:white;border:1px solid #dce5ef;border-radius:15px;padding:clamp(16px,4vw,27px);margin:20px 0;overflow-wrap:anywhere}.line{padding:9px 0;border-bottom:1px solid #e7edf4;white-space:pre-wrap}.notice{border-left:4px solid #3567b7;background:#eaf1ff;padding:14px;border-radius:6px}label{display:flex;gap:10px;align-items:flex-start;margin:15px 0}input[type=checkbox]{width:21px;height:21px;flex-shrink:0}button{border:0;background:#164b9b;color:#fff;font:inherit;font-weight:750;border-radius:9px;padding:13px 18px;cursor:pointer}
-</style></head><body><main><p class="brand">GROUPE TAKATAK</p><nav><a href="/internal/dashboard?lang=${lang}">${t.back}</a><a href="/internal/editor?lang=${lang}&amp;id=${id}">${t.edit}</a><a lang="${t.other}" href="/internal/submit/${id}?lang=${t.other}">${t.language}</a></nav><h1>${t.title}</h1><p class="notice" role="note">${t.notice}</p>${body}</main></body></html>`;
+</style></head><body><main><p class="brand">GROUPE TAKATAK</p><nav><a href="/internal/dashboard?lang=${lang}">${t.back}</a><a href="/internal/editor?lang=${lang}&amp;id=${id}">${t.edit}</a>${languageNav(`/internal/submit/${id}`, lang)}</nav><h1>${t.title}</h1><p class="notice" role="note">${t.notice}</p>${body}</main></body></html>`;
 }
 function csrfFor(key, token, id, revision) {
   return crypto.createHmac('sha256', key).update('workspace-submit-v1:').update(token)

@@ -21,7 +21,7 @@ function languageCookie(language) {
 const LABELS = Object.freeze({ fr: 'Français', en: 'English', es: 'Español' });
 // Three-way selector for staff sub-pages; the current language is marked, never a dead link.
 function languageNav(path, current, id = null) {
-  if (!/^\/internal\/[a-z-]+(?:\/[a-f0-9-]{36}\/[a-z]+)?$/.test(path) || (id !== null && !/^[a-f0-9-]{36}$/i.test(id))) throw new TypeError('Invalid path');
+  if (!/^\/internal\/[a-z-]+(?:\/[a-f0-9-]{36}(?:\/[a-z]+)?)?$/.test(path) || (id !== null && !/^[a-f0-9-]{36}$/i.test(id))) throw new TypeError('Invalid path');
   const tail = id ? `&amp;id=${id}` : '';
   return '<span class="langs" role="group" aria-label="Language / Langue / Idioma">' + LANGUAGES.map(code =>
     code === current ? `<span lang="${code}" aria-current="true">${LABELS[code]}</span>`

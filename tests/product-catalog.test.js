@@ -51,5 +51,19 @@ test('bilingual catalog display escapes stored product data and never exposes se
   assert.match(fr,/SAVE_PRODUCT_ONLY/);
   assert.doesNotMatch(fr,/'A'\.repeat\(43\)/);
   assert.match(renderCatalog({products:[],lang:'en',csrf}),/Products and services/);
-  assert.throws(()=>renderCatalog({products:[],lang:'es',csrf}),TypeError);
+  assert.throws(()=>renderCatalog({products:[],lang:'de',csrf}),TypeError);
+});
+
+test('ES catalog renders Spanish copy, keeps the product id in the language selector and fixed tax labels', () => {
+  const csrf = 'A'.repeat(43);
+  const id = '11111111-1111-4111-8111-111111111111';
+  const html = renderCatalog({ products: [], product: { id, name: 'Servicio <b>', sku: null, unitPriceCents: 1000,
+    taxCodes: ['GST'], active: true }, lang: 'es', csrf });
+  assert.match(html, /<html lang="es"/);
+  assert.match(html, /Productos y servicios/);
+  assert.match(html, /TPS 5 %/);
+  assert.match(html, /TVQ 9,975 %/);
+  assert.match(html, /aria-current="true">Español/);
+  assert.match(html, new RegExp(`products\\?lang=fr&amp;id=${id}`));
+  assert.ok(!html.includes('<b>'));
 });

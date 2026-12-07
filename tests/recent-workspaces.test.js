@@ -163,7 +163,7 @@ test('disposable PostgreSQL lists only the owning staff, denies foreign tenant a
     } finally { await pool.end(); }
   });
 
-test('ES listing renders in Spanish with a three-way selector and FR-only links to untranslated pages', () => {
+test('ES listing renders in Spanish with a three-way selector and links to the translated editor', () => {
   const page = renderRecentWorkspaces({ status: 'WORKSPACES_ONLY', workspaces: [
     { id: '11111111-1111-4111-8111-111111111111', customerName: 'Cliente <b>', revision: 2,
       updatedAt: '2026-12-07T10:00:00.000Z' }] }, 'es');
@@ -172,7 +172,7 @@ test('ES listing renders in Spanish with a three-way selector and FR-only links 
   assert.match(page, /\?lang=fr" lang="fr"/);
   assert.match(page, /\?lang=en" lang="en"/);
   assert.match(page, /aria-current="true">Español/);
-  assert.match(page, /\/internal\/editor\?lang=fr&amp;id=/);
+  assert.match(page, /\/internal\/editor\?lang=es&amp;id=/);
   assert.match(page, /\/internal\/dashboard\?lang=es/);
   assert.ok(!page.includes('<b>'));
 });

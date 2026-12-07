@@ -2,7 +2,7 @@
 
 // Private same-origin browser client. No session, CSRF or customer data in browser storage.
 (() => {
-  const language = document.documentElement.lang === 'en' ? 'en' : 'fr';
+  const language = ['en', 'es'].includes(document.documentElement.lang) ? document.documentElement.lang : 'fr';
   const COPY = {
     fr: {
       loading: 'Chargement de votre espace privé…', ready: 'Prêt. Aucune modification enregistrée pour le moment.',
@@ -25,6 +25,17 @@
       incompatible: 'This content cannot be edited safely on this five-line screen. Editing is disabled.',
       confirm: 'Reload the server version and discard all unsaved changes?',
       error: 'Unexpected error. No save has been confirmed.',
+    },
+    es: {
+      loading: 'Cargando su espacio privado…', ready: 'Listo. Aún no se ha guardado ningún cambio.',
+      unsaved: 'Cambios sin guardar.', saved: 'Guardado en el servidor. Revisión ',
+      pending: 'Guardando…', unavailable: 'Servicio no disponible. Sus cambios permanecen en este formulario.',
+      unauthorized: 'Sesión caducada. Mantenga esta página abierta e inicie sesión de nuevo en otra pestaña.',
+      conflict: 'Conflicto de revisión: no se ha reemplazado nada. Copie sus cambios antes de recargar la versión guardada.',
+      invalid: 'Verifique los campos: fechas, artículos completos, precios con dos decimales, descuentos, impuestos y tasas con tres decimales. No se ha guardado nada.',
+      incompatible: 'Este contenido no puede editarse sin riesgo en esta pantalla limitada a cinco artículos. Edición desactivada.',
+      confirm: '¿Recargar la versión del servidor y perder todos los cambios sin guardar?',
+      error: 'Error inesperado. No se ha confirmado ningún guardado.',
     },
   };
   const t = COPY[language];

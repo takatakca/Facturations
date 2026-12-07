@@ -1,4 +1,5 @@
 'use strict';
+const { languageNav } = require('./browser-language');
 
 const crypto = require('node:crypto');
 const { TextDecoder } = require('node:util');
@@ -28,6 +29,15 @@ const COPY = Object.freeze({
     edit:'Edit', save:'Save in catalog', list:'Private catalog',
     none:'No products have been saved.', currency:'CAD',
     notice:'Rates are fixed by law, but applicability must be verified for each transaction. Saving a product does not create invoices or payments.',
+  }),
+  es: Object.freeze({
+    title:'Productos y servicios', dashboard:'Panel de control',
+    name:'Nombre del producto/servicio', sku:'Código interno (opcional)', price:'Precio unitario en CAD',
+    tps:'TPS 5 % (si aplica)', tvq:'TVQ 9,975 % (si aplica)',
+    active:'Estado', yes:'Activo', no:'Inactivo', new:'Añadir un producto',
+    edit:'Modificar', save:'Guardar en el catálogo', list:'Catálogo privado',
+    none:'No hay ningún producto guardado.', currency:'CAD',
+    notice:'Las tasas están fijadas por ley, pero su aplicabilidad debe verificarse en cada transacción. Guardar un producto no crea facturas ni pagos.',
   }),
 });
 const HEADERS = Object.freeze({
@@ -67,7 +77,6 @@ function renderCatalog({products,product=null,lang='fr',csrf}) {
   const id=product?.id || null;
   const params=id ? `&amp;id=${id}` : '';
   const formUrl=`/internal/products?lang=${lang}${params}`;
-  const otherUrl=`/internal/products?lang=${t.other}${params}`;
   const rows=products.map(item=>{
     if (!UUID.test(item.id) || !Array.isArray(item.taxCodes)) throw new TypeError('Invalid catalog row');
     const taxes=item.taxCodes.map(x=>escapeHtml(x)).join(' + ') || '—';
@@ -78,7 +87,7 @@ function renderCatalog({products,product=null,lang='fr',csrf}) {
   const taxChoice=(code,label)=>`<label>${label}<select name="${code.toLowerCase()}">${opt('no',t.no,!selected.taxCodes?.includes(code))}${opt('yes',t.yes,selected.taxCodes?.includes(code))}</select></label>`;
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t.title} — GROUPE TAKATAK</title><style>
 :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#192a44;background:#f3f6fa}*{box-sizing:border-box}body{margin:0}main{max-width:1040px;margin:auto;padding:clamp(18px,4vw,50px)}header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px}.brand{font-weight:800;color:#164b9b;letter-spacing:.1em}nav{display:flex;gap:18px}a{color:#164b9b;font-weight:700}h1{font-size:clamp(1.8rem,4vw,2.7rem)}.panel{background:#fff;border:1px solid #dce5ef;border-radius:16px;padding:clamp(18px,3vw,30px);margin:20px 0}.notice{border-left:4px solid #164b9b;background:#eaf1ff;padding:16px;border-radius:8px;line-height:1.5}label{font-weight:650;display:block;margin-top:16px}input,select{display:block;width:100%;padding:11px;margin-top:5px;border:1px solid #b3c2d6;border-radius:8px;font:inherit}button{background:#164b9b;color:#fff;border:0;border-radius:9px;padding:12px 18px;margin-top:20px;font:inherit;font-weight:700;cursor:pointer}a:focus-visible,input:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid #3567b7;outline-offset:3px}table{border-collapse:collapse;width:100%;min-width:670px}th,td{text-align:left;border-bottom:1px solid #e2e9f2;padding:12px}.scroll{overflow-x:auto}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}@media(max-width:650px){.grid{grid-template-columns:1fr}}
-</style></head><body><main><header><div class="brand">GROUPE TAKATAK</div><nav><a href="/internal/dashboard?lang=${lang}">${t.dashboard}</a><a href="${otherUrl}" lang="${t.other}">${t.language}</a></nav></header><h1>${t.title}</h1><p class="notice">${t.notice}</p>
+</style></head><body><main><header><div class="brand">GROUPE TAKATAK</div><nav><a href="/internal/dashboard?lang=${lang}">${t.dashboard}</a>${languageNav('/internal/products', lang, id)}</nav></header><h1>${t.title}</h1><p class="notice">${t.notice}</p>
 <section class="panel"><h2>${id?t.edit:t.new}</h2><form method="post" action="${formUrl}" autocomplete="off">
 <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="intent" value="SAVE_PRODUCT_ONLY"><input type="hidden" name="revision" value="${selected.revision||''}">
 <div class="grid"><label>${t.name}<input name="name" maxlength="160" required value="${escapeHtml(selected.name||'')}"></label><label>${t.sku}<input name="sku" maxlength="64" value="${escapeHtml(selected.sku||'')}"></label></div>

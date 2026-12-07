@@ -167,13 +167,13 @@ test('disposable PostgreSQL: preview is owner-only, tenant-limited, and denied a
     } finally { await pool.end(); }
   });
 
-test('ES preview renders Spanish copy, 3-way selector, FR-only links to untranslated editor and submission', () => {
+test('ES preview renders Spanish copy, 3-way selector, links to the translated editor', () => {
   const html = renderWorkspacePreview({ preview: previewDraft(content), id: ID, revision: 3, language: 'es', ownerSubmission: true });
   assert.match(html, /<html lang="es"/);
   assert.match(html, /SOLO VISTA PREVIA/);
   assert.match(html, /aria-current="true">Español/);
-  assert.match(html, /\/internal\/editor\?lang=fr&amp;id=/);
-  assert.match(html, /\/internal\/submit\/[^"]+\?lang=fr/);
+  assert.match(html, /\/internal\/editor\?lang=es&amp;id=/);
+  assert.match(html, /\/internal\/submit\/[^"]+\?lang=es/);
   assert.match(html, /\/internal\/recent-workspaces\?lang=es/);
   assert.doesNotMatch(html, /APERÇU SEULEMENT/);
 });

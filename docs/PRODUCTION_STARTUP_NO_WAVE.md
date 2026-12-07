@@ -21,6 +21,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
    - `FACTURATIONS_TOTP_ENCRYPTION_KEY` : clé privée hexadécimale de 32 octets, persistante.
    - `FACTURATIONS_TRUST_PROXY=1`
    - `PORT` si l'hébergement le requiert (par défaut 3000).
+   Optionnel, **laisser absent tant que le oui de Matt n'est pas donné** (la route d'envoi SMTP répond alors 404) : `FACTURATIONS_SMTP_HOST`, `FACTURATIONS_SMTP_USER`, `FACTURATIONS_SMTP_PASSWORD`, `FACTURATIONS_SMTP_FROM`, `FACTURATIONS_SMTP_PORT` (465 par défaut, TLS implicite). Les cinq se posent ensemble ou pas du tout.
    Aucun de ces secrets ou valeurs de locataire ne doit être committé ou transmis dans les journaux publics.
 3. Déployer le conteneur à partir du SHA autorisé. Si le terminal reste inaccessible lorsque le conteneur est `unhealthy` faute de schéma, utiliser **l'exécution de commande administrative sur le conteneur prévu à cet effet**, plutôt que désactiver les gardes de sécurité. L'application sans base migrée n'est pas `ready`.
 4. Pour préparer **uniquement la base Facturations**, donner au processus opérateur `FACTURATIONS_MIGRATION_DATABASE_URL` (compte migrateur distinct), `FACTURATIONS_RUNTIME_DB_ROLE`, `FACTURATIONS_RUNTIME_DB_PASSWORD`. Sauvegarde et contrôle du nom de base avant tout changement.
@@ -30,7 +31,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
    npm run ops:prepare-db -- --confirm=APPLY_FACTURATIONS_MIGRATIONS
    npm run check:runtime-db
    ```
-   Le script refuse les tables étrangères, une migration déjà altérée, une base non reconnue et l'utilisation de la même URL de migration/runtime. Le total attendu sur `main` vérifié est 46 migrations; confirmer le nombre depuis le dernier `migration-integrity-lock.json` au moment de l'exécution.
+   Le script refuse les tables étrangères, une migration déjà altérée, une base non reconnue et l'utilisation de la même URL de migration/runtime. Le total attendu sur `main` (9e63d5a et suivants) est **49 migrations** (001–049, verrou `db/migration-integrity-lock.json`); `npm run check:migrations` doit afficher « verified 001-049 » avant d'appliquer. Une base restée à 48 n'a pas la migration 049 (SMTP) : relancer `ops:prepare-db`, jamais renuméroter ni réécrire une migration verrouillée.
 6. Redémarrer le conteneur, installer/renouveler un certificat public valide pour **facturations.bolon.ca**, vérifier le routage du proxy, bloquer l'exposition directe du port Node, puis exécuter :
    ```bash
    npm run ops:verify-production
@@ -39,6 +40,21 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
 7. Initialiser le premier propriétaire avec MFA par la cérémonie privée `npm run ops:bootstrap-owner` (code personnel nécessaire), puis vérifier en vrai le login FR/EN, la gestion du répertoire client, la saisie des brouillons et l'isolation des droits. Les secrets de compte et TOTP ne doivent pas figurer dans GitHub.
 8. Stripe **live seulement si réellement configuré et autorisé** : attacher le webhook signé au même compte marchand avec son `FACTURATIONS_STRIPE_WEBHOOK_SECRET` réel; laisser `FACTURATIONS_STRIPE_ALLOW_TEST_MODE` absent. Le code existant valide des **preuves de paiement**, mais ne permet pas à lui seul de lancer un Checkout ni de facturer. Ne pas afficher de faux paiement ou de reçu.
 9. Ne déclarer les fonctions « clients, factures, produits, taxes, paiements » finalisées qu'après leur propre test fonctionnel réel et les vérifications d'identité, taxe, données, conformité et rapprochement, et non en se fondant sur `/ready` uniquement.
+
+## Preuves à relever, dans l'ordre (rien de ceci n'est encore prouvé au 7 décembre)
+
+| # | Étape | Preuve attendue | Statut au 2026-12-07 |
+|---|---|---|---|
+| 1 | Révision déployée | l'image Coolify porte le SHA de `main` voulu (≥ 9e63d5a), relevé dans l'interface Coolify ; `/health` n'expose pas le SHA, donc `releaseShaVerified` reste `false` | non relevé |
+| 2 | `check:migrations` | « verified 001-049 » | vérifié en CI seulement |
+| 3 | `ops:prepare-db` | 49/49 appliquées sur la base dédiée, nom de base contrôlé avant | non fait |
+| 4 | `check:runtime-db` | matrice de privilèges du rôle runtime conforme | non fait |
+| 5 | `ops:verify-production` / workflow `production-readonly-proof` | `/health` et `/ready` 200, TLS de confiance | **200 / 200 observés** (runs 47718444415 et 47720071826), SHA non prouvé |
+| 6 | `ops:bootstrap-owner` + login OWNER FR/EN avec MFA | session valide, refus inter-locataires | non fait |
+| 7 | Émission native sous le rôle runtime | succès (HTTP 303, PDF archivé) | **échoue en 503 tant que G1 (migration 050, option C) n'est pas décidée** — voir `RUNTIME_ISSUANCE_PRIVILEGE_DECISION_2026-12-06.md` |
+| 8 | Envoi SMTP / paiement Stripe | réception réelle / événement signé réel | interdit sans le oui de Matt par item (G4) |
+
+Ne déclarer « LIVE » qu'après les lignes 1 à 7 prouvées ; la ligne 5 seule ne suffit pas.
 
 ## État des preuves au 5 décembre 2026
 

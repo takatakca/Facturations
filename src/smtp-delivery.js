@@ -30,8 +30,12 @@ function smtpSettings(env) {
 }
 
 function createSmtpTransport({ host, port, user, pass }, ca) {
+  // Port 587 (Gmail de l'agence, décision G2 du propriétaire 2026-12-07) : STARTTLS —
+  // connexion en clair puis montée TLS, refusée si le relais n'offre pas STARTTLS.
+  // Tous les autres ports (dont 465 par défaut) gardent le TLS implicite.
   return nodemailer.createTransport({
-    host, port, secure: true, auth: { user, pass },
+    host, port, secure: port !== 587, ...(port === 587 ? { requireTLS: true } : {}),
+    auth: { user, pass },
     tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true, ...(ca ? { ca } : {}) },
     connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 30000,
     disableFileAccess: true, disableUrlAccess: true,

@@ -1,10 +1,14 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { createNativeInvoiceIssuance } = require('./native-invoice-issuance');
+const { createIssuerProfileStore } = require('./issuer-profile-store');
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
-const PROVIDER = 'WAVE';
+const PROVIDERS = Object.freeze(['WAVE', 'FACTURATIONS']);
 const CONFIRMATION = 'AUTHORIZE_ISSUANCE_PENDING_PROVIDER';
+const NATIVE_CONFIRMATION = 'ISSUE_NATIVE_INVOICE';
+const BINDING_CONFIRMATION = 'BIND_VERIFIED_ISSUER_TO_INVOICE';
 
 class IssuanceAuthorizationError extends Error {
   constructor(code, statusCode = 422) {
@@ -26,7 +30,7 @@ function validateWrite(input) {
   if (confirmation !== CONFIRMATION) {
     throw new IssuanceAuthorizationError('CONFIRMATION_REQUIRED');
   }
-  if (provider !== PROVIDER) throw new IssuanceAuthorizationError('INVALID_PROVIDER');
+  if (!PROVIDERS.includes(provider)) throw new IssuanceAuthorizationError('INVALID_PROVIDER');
   if (typeof draftId !== 'string' || !UUID.test(draftId)) {
     throw new IssuanceAuthorizationError('INVALID_DRAFT_ID');
   }
@@ -70,13 +74,34 @@ function resultOf(row) {
     provider: row.provider,
     authorizedBy: row.authorized_by,
     authorizedAt: row.authorized_at instanceof Date ? row.authorized_at.toISOString() : row.authorized_at,
-    issued: false,
+    issued: row.issued_invoice_id ? true : false,
+    officialInvoiceNumber: row.official_invoice_number || null,
     waveSynced: false,
     emailed: false,
   });
 }
 
-function createIssuanceAuthorizationStore({ pool, businessId }) {
+function validateNative(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) ||
+      Object.keys(input).sort().join(',') !==
+        'confirmation,draftId,expectedCustomerEmail,expectedTotalCents,issuerProfileId,ownerId,provider,sessionToken') {
+    throw new IssuanceAuthorizationError('INVALID_NATIVE_ISSUANCE');
+  }
+  if (input.confirmation !== NATIVE_CONFIRMATION) {
+    throw new IssuanceAuthorizationError('NATIVE_CONFIRMATION_REQUIRED');
+  }
+  if (input.provider !== 'FACTURATIONS') throw new IssuanceAuthorizationError('INVALID_PROVIDER');
+  if (typeof input.issuerProfileId !== 'string' || !UUID.test(input.issuerProfileId)) {
+    throw new IssuanceAuthorizationError('INVALID_ISSUER_PROFILE_ID');
+  }
+  return input;
+}
+
+function validateQualifiedLookup(input) {
+  return validateRead(input);
+}
+
+function createIssuanceAuthorizationStore({ pool, businessId, renderer }) {
   if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
@@ -91,7 +116,8 @@ function createIssuanceAuthorizationStore({ pool, businessId }) {
     let found;
     try {
       found = await pool.query(
-        `SELECT a.id,a.draft_id,a.authorized_by,a.provider,a.authorized_at
+        `SELECT a.id,a.draft_id,a.authorized_by,a.provider,a.authorized_at,
+                ii.id AS issued_invoice_id,ii.official_invoice_number
            FROM facturations_staff_sessions AS s
            JOIN facturations_staff_users AS u
              ON u.business_id=s.business_id AND u.id=s.user_id
@@ -99,6 +125,8 @@ function createIssuanceAuthorizationStore({ pool, businessId }) {
              ON d.business_id=s.business_id AND d.id=$4 AND d.status='DRAFT'
            LEFT JOIN facturations_issuance_authorizations AS a
              ON a.business_id=d.business_id AND a.draft_id=d.id
+           LEFT JOIN facturations_issued_invoices AS ii
+             ON ii.business_id=a.business_id AND ii.authorization_id=a.id
           WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3
             AND s.revoked_at IS NULL AND s.expires_at > now()
             AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'`,
@@ -193,7 +221,85 @@ function createIssuanceAuthorizationStore({ pool, businessId }) {
     }
   }
 
-  return Object.freeze({ authorize, getAuthorization });
+  const profiles = createIssuerProfileStore({ pool, businessId: tenant });
+  const nativeIssuance = createNativeInvoiceIssuance({ pool, businessId: tenant, renderer });
+
+  // Owner-confirmed first-party issuance: records (or replays) the FACTURATIONS authorization, then
+  // issues, binds the verified issuer profile and archives the qualified PDF. Idempotent.
+  async function issueNative(input) {
+    const fields = validateNative(input);
+    const authorization = await authorize({
+      confirmation: CONFIRMATION, draftId: fields.draftId, ownerId: fields.ownerId,
+      sessionToken: fields.sessionToken, expectedTotalCents: fields.expectedTotalCents,
+      expectedCustomerEmail: fields.expectedCustomerEmail, provider: 'FACTURATIONS',
+    });
+    try {
+      const done = await nativeIssuance.issueAndArchive({
+        authorizationId: authorization.id, confirmation: BINDING_CONFIRMATION,
+        issuerProfileId: fields.issuerProfileId, ownerId: fields.ownerId,
+        sessionToken: fields.sessionToken,
+      });
+      return Object.freeze({ ...authorization, issued: true,
+        officialInvoiceNumber: done.officialInvoiceNumber,
+        qualifiedDocumentId: done.qualifiedDocumentId,
+        qualifiedDocumentSha256: done.qualifiedDocumentSha256 });
+    } catch (error) {
+      if (error instanceof IssuanceAuthorizationError) throw error;
+      if (error && typeof error.code === 'string' && Number.isInteger(error.statusCode)) {
+        throw new IssuanceAuthorizationError(error.code, error.statusCode);
+      }
+      throw new IssuanceAuthorizationError('STORAGE_UNAVAILABLE', 503);
+    }
+  }
+
+  // Owner-only read of the archived issuer-qualified PDF for a FACTURATIONS invoice of this draft.
+  async function getQualifiedPdf(input) {
+    const fields = validateQualifiedLookup(input);
+    const digest = crypto.createHash('sha256').update(fields.sessionToken, 'utf8').digest();
+    let found;
+    try {
+      found = await pool.query(
+        `SELECT q.id,q.content_sha256,q.byte_length,q.pdf_bytes,
+                i.id AS issued_invoice_id,i.official_invoice_number
+           FROM facturations_staff_sessions AS s
+           JOIN facturations_staff_users AS u
+             ON u.business_id=s.business_id AND u.id=s.user_id
+           JOIN facturations_issued_invoices AS i
+             ON i.business_id=s.business_id AND i.draft_id=$4 AND i.provider='FACTURATIONS'
+           JOIN facturations_qualified_invoice_documents AS q
+             ON q.business_id=i.business_id AND q.issued_invoice_id=i.id
+          WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3
+            AND s.revoked_at IS NULL AND s.expires_at > now()
+            AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'`,
+        [tenant, fields.ownerId, digest, fields.draftId]
+      );
+    } catch {
+      throw new IssuanceAuthorizationError('STORAGE_UNAVAILABLE', 503);
+    }
+    if (found.rows.length !== 1) throw new IssuanceAuthorizationError('QUALIFIED_DOCUMENT_NOT_FOUND', 404);
+    const row = found.rows[0];
+    return Object.freeze({
+      id: row.id,
+      issuedInvoiceId: row.issued_invoice_id,
+      officialInvoiceNumber: row.official_invoice_number,
+      contentSha256: row.content_sha256,
+      byteLength: Number(row.byte_length),
+      pdfBytes: Buffer.from(row.pdf_bytes),
+    });
+  }
+
+  // Latest verified issuer profile for the review screen, or null when none exists yet.
+  async function getIssuerForReview() {
+    try {
+      const profile = await profiles.getLatest();
+      return Object.freeze({ id: profile.id, legalName: profile.legalName, version: profile.version });
+    } catch (error) {
+      if (error && error.statusCode === 404) return null;
+      throw new IssuanceAuthorizationError('STORAGE_UNAVAILABLE', 503);
+    }
+  }
+
+  return Object.freeze({ authorize, getAuthorization, issueNative, getQualifiedPdf, getIssuerForReview });
 }
 
 module.exports = {

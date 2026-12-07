@@ -105,6 +105,7 @@ function createServer({ config, fetchImpl = globalThis.fetch, draftStore = null,
     try { url = new URL(request.url, 'http://localhost'); }
     catch { return sendJson(response, 400, { error: 'INVALID_URL' }); }
     const path = url.pathname;
+    if (require('./browser-privacy').handlePrivacy(request, response, url, config.browserOrigin)) return;
     if (path === '/health') {
       if (request.method !== 'GET') return sendJson(response, 405, { error: 'METHOD_NOT_ALLOWED' });
       return sendJson(response, 200, { ok: true, service: 'takatak-wave', phase: 3 });
@@ -731,7 +732,7 @@ function createServer({ config, fetchImpl = globalThis.fetch, draftStore = null,
         return sendJson(response, 422, { error: 'INVALID_QUERY' });
       }
       const language = url.searchParams.get('lang') ?? 'fr';
-      if (!['fr', 'en'].includes(language)) return sendJson(response, 422, { error: 'INVALID_LANGUAGE' });
+      if (!['fr', 'en', 'es'].includes(language)) return sendJson(response, 422, { error: 'INVALID_LANGUAGE' });
       try {
         const [summary, drafts] = await Promise.all([
           dashboardStore.getSummary(), dashboardStore.listDrafts(pageOptions('1', '20')),

@@ -31,8 +31,8 @@ function fixture(){
 
 test('repository migrations match the immutable integrity lock',()=>{
   const result=verifyMigrationIntegrity();
-  assert.equal(result.lockedThrough,47);
-  assert.equal(result.migrationCount,47);
+  assert.equal(result.lockedThrough,51);
+  assert.equal(result.migrationCount,51);
   assert.match(result.proofSha256,/^[a-f0-9]{64}$/);
 });
 

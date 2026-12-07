@@ -58,13 +58,14 @@ function asResult(row) {
   });
 }
 
-function createDeliveryAttemptStore({ pool, businessId }) {
+function createDeliveryAttemptStore({ pool, businessId, provider = 'SIMULATED_EMAIL' }) {
   if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
     throw new TypeError('Dedicated business ID required');
   }
+  if (!['SIMULATED_EMAIL','SMTP'].includes(provider)) throw new TypeError('Unknown delivery provider');
   const tenant = businessId.trim();
 
   async function prepare(input) {
@@ -89,8 +90,8 @@ function createDeliveryAttemptStore({ pool, businessId }) {
              ON q.business_id=a.business_id AND q.id=a.qualified_document_id
            JOIN facturations_issued_invoices AS i
              ON i.business_id=a.business_id AND i.id=a.issued_invoice_id
-          WHERE a.business_id=$1 AND a.id=$2`,
-        [tenant, authorizationId]
+          WHERE a.business_id=$1 AND a.id=$2 AND a.provider=$3`,
+        [tenant, authorizationId, provider]
       );
       if (!found.rows.length) throw new DeliveryAttemptError('AUTHORIZATION_NOT_FOUND', 404);
       const auth = found.rows[0];
@@ -114,10 +115,10 @@ function createDeliveryAttemptStore({ pool, businessId }) {
         `INSERT INTO facturations_delivery_attempts
            (business_id,authorization_id,issued_invoice_id,qualified_document_id,
             provider,operation_key,state)
-         VALUES ($1,$2,$3,$4,'SIMULATED_EMAIL',$5,'PREPARED')
+         VALUES ($1,$2,$3,$4,$6,$5,'PREPARED')
          ON CONFLICT (business_id,authorization_id) DO NOTHING
          RETURNING *`,
-        [tenant,auth.id,auth.issued_invoice_id,auth.qualified_document_id,key]
+        [tenant,auth.id,auth.issued_invoice_id,auth.qualified_document_id,key,provider]
       );
       let row = inserted.rows[0];
       if (row) {
@@ -135,7 +136,7 @@ function createDeliveryAttemptStore({ pool, businessId }) {
         row = existing.rows[0];
         if (!row || row.issued_invoice_id !== auth.issued_invoice_id ||
             row.qualified_document_id !== auth.qualified_document_id ||
-            row.provider !== 'SIMULATED_EMAIL' || row.operation_key !== key) {
+            row.provider !== provider || row.operation_key !== key) {
           throw new DeliveryAttemptError('PREPARE_CONFLICT',409);
         }
       }
@@ -159,8 +160,8 @@ function createDeliveryAttemptStore({ pool, businessId }) {
     }
     const attemptId = uuid(input.attemptId, 'INVALID_ATTEMPT_ID');
     const found = await pool.query(
-      'SELECT * FROM facturations_delivery_attempts WHERE business_id=$1 AND id=$2',
-      [tenant,attemptId]
+      'SELECT * FROM facturations_delivery_attempts WHERE business_id=$1 AND id=$2 AND provider=$3',
+      [tenant,attemptId,provider]
     );
     if (!found.rows.length) throw new DeliveryAttemptError('ATTEMPT_NOT_FOUND',404);
     return asResult(found.rows[0]);
@@ -174,8 +175,8 @@ function createDeliveryAttemptStore({ pool, businessId }) {
       await client.query('BEGIN');
       transaction = true;
       const found = await client.query(
-        'SELECT * FROM facturations_delivery_attempts WHERE business_id=$1 AND id=$2 FOR UPDATE',
-        [tenant,id]
+        'SELECT * FROM facturations_delivery_attempts WHERE business_id=$1 AND id=$2 AND provider=$3 FOR UPDATE',
+        [tenant,id,provider]
       );
       const row = found.rows[0];
       if (!row) throw new DeliveryAttemptError('ATTEMPT_NOT_FOUND',404);

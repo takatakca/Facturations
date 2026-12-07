@@ -85,7 +85,7 @@ const valid = Object.freeze({ email: EMAIL, password: PASSWORD, code: GOOD_CODE 
 
 test('bilingual accessible HTML and cookie-only dashboard after fully verified login', async () => {
   await withServer(async ({ base, origin, calls }) => {
-    for (const [lang, expected] of [['fr', 'Adresse courriel'], ['en', 'Email address']]) {
+    for (const [lang, expected] of [['fr', 'Adresse courriel'], ['en', 'Email address'], ['es', 'Correo electrónico']]) {
       const page = await fetch(base + `/internal/login?lang=${lang}`);
       assert.equal(page.status, 200);
       assert.equal(page.headers.get('cache-control'), 'private, no-store');
@@ -141,7 +141,7 @@ test('cross-site, unknown parameters, malformed forms and admin-key login bypass
       post(base, origin, '/internal/login', valid, { 'X-Admin-Key': 'synthetic-private-admin-key' }),
     ];
     for (const result of await Promise.all(forbidden)) assert.equal(result.status, 403);
-    assert.equal((await fetch(base + '/internal/login?lang=es')).status, 422);
+    assert.equal((await fetch(base + '/internal/login?lang=de')).status, 422);
     assert.equal((await fetch(base + '/internal/login?lang=fr&lang=en')).status, 422);
     assert.equal((await fetch(base + '/internal/login?next=https://other.example.test')).status, 422);
     assert.equal((await fetch(base + '/internal/logout')).status, 405);
@@ -183,5 +183,16 @@ test('incorrect credentials, limiter and database errors never issue a cookie', 
     assert.equal((await fetch(base + '/internal/dashboard', {
       headers: { Cookie: `${COOKIE_NAME}=${TOKEN}` },
     })).status, 401);
+  });
+});
+
+test('Spanish login retains Spanish dashboard', async () => {
+  await withServer(async ({base, origin}) => {
+    const login = await post(base, origin, '/internal/login?lang=es', valid);
+    assert.equal(login.status, 303);
+    assert.equal(login.headers.get('location'), '/internal/dashboard?lang=es');
+    const page = await fetch(base + login.headers.get('location'), {headers:{Cookie: COOKIE_NAME+'='+TOKEN}});
+    assert.equal(page.status,200);
+    assert.match(await page.text(), /Panel de control/);
   });
 });

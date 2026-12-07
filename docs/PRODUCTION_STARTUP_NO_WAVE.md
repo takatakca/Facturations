@@ -1,4 +1,4 @@
-# Facturations — mise en service autonome sans Wave (état du 5 décembre 2026)
+# Facturations — mise en service autonome sans Wave (état du 6 décembre 2026, actualisé après PR #186)
 
 Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturations/pull/178), `main` au SHA `608b9c0ddf8ae48405c7021601d0555aed6bc077` lors du contrôle. La décision propriétaire du 4 décembre abandonne Wave. Les anciennes instructions demandant `WAVE_BUSINESS_ID` ou un compte Wave ne s'appliquent plus au démarrage de la nouvelle application. Elles restent historiques dans `docs/FINALISATION.md`.
 
@@ -7,7 +7,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
 - Serveur Node en `NODE_ENV=production` sans variable Wave, grâce à `FACTURATIONS_BUSINESS_ID` (le repli hérité Wave est conservé seulement pour les bases déjà existantes).
 - Répertoire privé des clients, brouillons de factures en CAD, articles et taux de taxes saisis par facture, revue / autorisations internes, PDF et portail client derrière les gates d'identité. Les fonctions réelles exigent la base dédiée migrée et les sessions autorisées.
 - Un webhook Stripe **de réception et de preuve** signé, avec refus des événements en mode test en production. **Cela n'est pas un moteur de création de paiement / Checkout.**
-- **Pas encore de catalogue autonome de produits/services et taxes réutilisables, ni de comptabilité double entrée complète.** La parité Wave est une exigence, pas un fait accompli.
+- Le catalogue autonome de produits/services et taxes réutilisables existe dans le code depuis PR #181 (migration 047); il doit être appliqué à la base dédiée avant usage. La comptabilité double entrée complète n'est pas encore livrée. La parité Wave est une exigence, pas un fait accompli.
 - `/health` renvoie la vie du processus, `/ready` requiert que PostgreSQL dédié réponde. Environnements absents et preuves réelles non obtenues ne doivent pas être présentés comme actifs.
 
 ## Interventions sur le bon resource Coolify (personne ayant réellement accès)
@@ -58,10 +58,10 @@ Ne déclarer « LIVE » qu'après les lignes 1 à 7 prouvées ; la ligne 5 seule
 
 ## État des preuves au 5 décembre 2026
 
-- **GitHub** : #178 fusionnée, `main` `608b9c0d...`; workflows applicatifs verts.
+- **GitHub** : #178, #181, #183 et #186 fusionnées; `main` `6c60095a493a0ae5ef7bd2cf5cc7a625a84ce148`; CI de ce commit 5/5 réussie.
 - **Coolify** : aucun accès opérateur connecté dans la session GPT-6; environnement, variables, migrations et statut du conteneur **non lus et non modifiés**.
 - **HTTPS externe** : ni certificat public valide ni réponses applicatives 200 confirmés pendant cette session; la résolution DNS depuis l'environnement d'exécution a échoué. Le contrôleur ajouté doit fournir un résultat indépendant depuis GitHub Actions.
-- **Base dédiée** : état `0/46` signalé le 2 décembre, mais **non confirmé aujourd'hui**; ne pas le traiter comme fait actuel sans accès SQL.
-- **Paiement Stripe live et fonctionnalités de parité** : non homologués; aucune transaction de test ou réelle effectuée.
+- **Base dédiée** : ledger réel et nombre de migrations appliquées **inconnus**; 47/47 n'est pas démontré.
+- **Stripe Checkout LIVE, émission native et SMTP métier** : non homologués; aucun paiement, aucune facture ni aucun courriel réel envoyé. PR #186 ne fournit qu'un précontrôle local des justificatifs.
 
 Cette procédure n'active ni émission, ni livraison, ni paiement, ni migration par un simple `git push`. Les interventions réelles doivent utiliser le compte d'hébergement et la base exclusivement dédiés à Facturations.

@@ -2,6 +2,12 @@
 Date de consultation : 6 décembre 2026
 Projet comparé : Facturations, application indépendante de facturation et de comptabilité pour le Québec.
 
+## Mise à jour du dépôt — 6 décembre 2026
+
+État corrigé après la fusion de PR #186 : `main` = `6c60095a493a0ae5ef7bd2cf5cc7a625a84ce148`. Les contrôles du commit principal sont 5/5 réussis. PR #181 (catalogue/047), #183 (readiness) et #186 (précontrôle de justificatifs) sont fusionnées.
+
+L'ajout #186 est limité à un précontrôle local (signature/MIME, taille, SHA-256 et détection de doublon par entreprise). Il n'ajoute pas la réception HTTP, le stockage privé, l'OCR, la création de dépenses ni le rapprochement. Le suivi de ces fonctions est désormais [issue #187](https://github.com/takatakca/Facturations/issues/187); le blocage d'activation LIVE reste [issue #184](https://github.com/takatakca/Facturations/issues/184).
+
 ## Sources directes consultées
 - https://www.freshbooks.com/en-ca/
 - https://www.freshbooks.com/pricing

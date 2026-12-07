@@ -51,7 +51,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
 | 4 | `check:runtime-db` | matrice de privilèges du rôle runtime conforme | non fait |
 | 5 | `ops:verify-production` / workflow `production-readonly-proof` | `/health` et `/ready` 200, TLS de confiance | **200 / 200 observés** (runs 47718444415 et 47720071826), SHA non prouvé |
 | 6 | `ops:bootstrap-owner` + login OWNER FR/EN avec MFA | session valide, refus inter-locataires | non fait |
-| 7 | Émission native sous le rôle runtime | succès (HTTP 303, PDF archivé) | **échoue en 503 tant que G1 (migration 050, option C) n'est pas décidée** — voir `RUNTIME_ISSUANCE_PRIVILEGE_DECISION_2026-12-06.md` |
+| 7 | Émission native sous le rôle runtime | succès (facture émise et PDF archivé) | **échoue en 503 tant que G1 (migration 050, option C) n'est pas décidée** — voir `RUNTIME_ISSUANCE_PRIVILEGE_DECISION_2026-12-06.md` |
 | 8 | Envoi SMTP / paiement Stripe | réception réelle / événement signé réel | interdit sans le oui de Matt par item (G4) |
 
 Ne déclarer « LIVE » qu'après les lignes 1 à 7 prouvées ; la ligne 5 seule ne suffit pas.

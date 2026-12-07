@@ -14,7 +14,7 @@
 | Invoices and drafts | lines, amounts, taxes (GST 5% / QST 9.975%), recipient, immutable snapshots, archived PDFs | billing and accounting records |
 | Payments | signed proofs from the payment provider (no card number is stored by the application) | reconciliation |
 | Audit and security logs | actions, timestamps, session identifier | traceability and abuse detection |
-| Cookies | staff session (`Secure; HttpOnly; SameSite=Strict`, 12 h); language preference (`__Host-facturations-lang`, 1 year, set only after an explicit language choice) | operating the service; no advertising or tracking |
+| Cookies | staff session (`Secure; HttpOnly; SameSite=Strict`, 12 h); language preference (`__Host-facturations-lang`, 1 year, set only after an explicit language choice); privacy choice (`__Host-facturations-privacy`, up to 180 days, deny by default; it is not consent to emails or to the portal) | operating the service; no advertising or tracking |
 
 No advertising tracker exists in the code. **[TO CONFIRM]** that no third-party analytics or external fonts are added before publication.
 

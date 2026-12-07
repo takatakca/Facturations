@@ -1,0 +1,45 @@
+# Parité comptable — devis, factures récurrentes, rappels : spécification (2026-12-07)
+
+**Statut : spécification, docs seulement.** Rien n'est codé, aucune migration, aucun envoi. Base : main `5219f03`. Sources : `SPEC-PARITE-WAVE.md` (point 1, phase 2), `COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md` (P1/P2), `FINALISATION_AUDIT_2026-12-07.md`. Ce document ne prétend pas que ces fonctions existent ; l'audit les classe « non prouvé ou non livré ».
+
+## 0. Règles qui s'appliquent à tout le lot
+- Argent en cents CAD (entiers), taxes TPS 5 % / TVQ 9,975 % seulement, applicabilité choisie explicitement par ligne ; aucun autre taux ni règle fiscale n'est ajouté sans revue fiscale.
+- Un devis, une récurrence ou un rappel **ne crée jamais** de facture émise, de courriel, de paiement ni de relance par eux-mêmes. Chaque émission réelle et chaque envoi exigent l'autorisation distincte déjà en place (émission : page d'autorisation du propriétaire ; envoi : autorisation SMTP) et le « oui » de Matt par item.
+- Isolation par entreprise sur chaque opération ; instantané immuable à l'approbation ; tables append-only ; migration à numéroter **après la dernière verrouillée** (051 ; le 052 est réservé au registre d'incidents, revue propriétaire) — numéro à coordonner, jamais de renumérotation.
+- Aucune donnée client réelle dans le dépôt ; valeurs de test en `example.test`.
+
+## 1. Devis / propositions
+- **États (append-only)** : brouillon → approuvé en interne → (émis comme devis, décision séparée) → accepté | refusé | expiré → converti. Aucune transition inverse ; une correction crée une nouvelle révision.
+- **Conversion** : crée un **brouillon de facture** à partir de l'instantané du devis ; jamais une facture émise. Une conversion est idempotente (une clé unique par devis et par révision) ; deux conversions du même devis sont refusées.
+- **Acceptation par le client** : seulement via le portail authentifié (lien à usage unique, expirant) ; l'acceptation enregistre l'identité vérifiée, l'horodatage serveur et l'empreinte de l'instantané accepté. Pas d'acceptation par simple lien public.
+- **Cas négatifs à tester** : accepter le devis d'un autre client ; accepter après expiration ; accepter une révision remplacée ; convertir deux fois ; modifier un devis approuvé ; transition illégale ; session expirée ; origine étrangère.
+
+## 2. Factures récurrentes
+- **Modèle** : un « gabarit » approuvé (instantané immuable) + une périodicité bornée (mensuelle, trimestrielle, annuelle) + date de début/fin. Le gabarit ne produit que des **brouillons planifiés** dans une file d'approbation ; il n'émet ni n'envoie jamais seul.
+- **Idempotence** : une clé unique (gabarit, période) empêche tout doublon, y compris après reprise sur panne ; le calcul de la période est en UTC avec règle explicite pour la fin de mois (29–31).
+- **Taxes** : l'applicabilité est figée dans le gabarit ; un changement de taux ou d'applicabilité exige une nouvelle révision approuvée, pas une mise à jour silencieuse.
+- **Pause/arrêt** : par OWNER, journalisé ; un arrêt n'efface rien d'émis.
+- **Cas négatifs** : exécution deux fois pour la même période ; gabarit d'une autre entreprise ; gabarit modifié après approbation ; période hors bornes ; brouillon planifié émis sans autorisation (doit être impossible).
+
+## 3. Rappels de paiement
+- **Préparés, pas envoyés** : le système prépare un rappel (brouillon de courriel, FR/EN/ES selon la langue du client) dans une file ; l'envoi passe par l'autorisation SMTP existante et le « oui » de Matt **pour chaque item**.
+- **Déclencheurs** (proposition) : échéance dépassée de N jours, N configuré par le propriétaire, plafond du nombre de rappels par facture ; pas de rappel pour une facture payée, annulée ou en litige (état financier tiré des preuves de paiement vérifiées, pas d'un clic manuel).
+- **Frais de retard** : **non spécifiés** — aucun taux ni règle n'est inventé ; décision du propriétaire et revue juridique avant toute implémentation.
+- **Contenu** : modèles de texte versionnés et validés par le propriétaire ; aucune donnée sensible dans les journaux ; pas de pièce jointe sans autorisation d'envoi.
+- **Cas négatifs** : rappel pour une facture déjà payée par une preuve arrivée entre-temps ; deuxième rappel dans la fenêtre interdite ; destinataire modifié après approbation ; envoi sans autorisation (impossible) ; rappel d'une autre entreprise.
+
+## 4. Ordre de réalisation proposé (petits incréments, chacun avec tests et PR)
+1. Revue du schéma (propriétaire/agent) : tables append-only et numéro de migration.
+2. Devis : états + conversion en brouillon (sans portail, sans courriel).
+3. Gabarits récurrents → brouillons planifiés (sans exécution automatique en production tant que non autorisé).
+4. File de rappels préparés (sans envoi).
+5. Portail : acceptation de devis, après validation des textes ES/FR/EN.
+Chaque étape reste en brouillon/lecture seule jusqu'à l'autorisation de Matt pour tout usage réel.
+
+## 5. Décisions du propriétaire requises
+- Priorité par rapport à #187 (reçus/dépenses) et à l'interface des droits Loi 25 (canal à choisir, voir `DROITS_CONSENTEMENT_SPEC_ET_PUBLICATION_2026-12-07.md`).
+- Périodicités permises, délai et plafond des rappels, existence ou non de frais de retard.
+- Numéro de migration après revue du schéma.
+
+## 6. Non fait / non prouvé
+Aucun code, aucun test, aucune migration pour ces fonctions ; rien n'est vérifié contre le comportement réel d'un concurrent au-delà de la revue existante.

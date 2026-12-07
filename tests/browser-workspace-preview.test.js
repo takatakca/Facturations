@@ -57,7 +57,7 @@ test('preview uses server-calculated cents, escapes every client-supplied field,
     assert.doesNotMatch(html, /synthetic-admin/);
   }
   assert.throws(() => renderWorkspacePreview({ preview, id: 'javascript:alert(1)', revision: 3 }), TypeError);
-  assert.throws(() => renderWorkspacePreview({ preview, id: ID, revision: 3, language: 'es' }), TypeError);
+  assert.throws(() => renderWorkspacePreview({ preview, id: ID, revision: 3, language: 'de' }), TypeError);
   const index = renderRecentWorkspaces({ status: 'WORKSPACES_ONLY', workspaces: [{
     id: ID, revision: 3, updatedAt: '2026-09-21T03:00:00.000Z', customerName: '<img src=x>',
   }] }, 'fr');
@@ -80,7 +80,7 @@ test('HTTP preview accepts only a staff session and GET, returns private HTML wi
     assert.equal((await fetch(base + PATH, { headers: { ...cookie(TOKEN), 'X-Admin-Key': 'synthetic-admin' } })).status, 401);
     assert.equal((await fetch(base + PATH, { headers: { ...cookie(TOKEN), Authorization: `Bearer ${TOKEN}` } })).status, 401);
     assert.equal((await fetch(base + PATH, { headers: cookie(TOKEN), method: 'POST' })).status, 405);
-    for (const path of [`${PATH}?lang=fr&lang=en`, `${PATH}?key=fake`, `${PATH}?lang=es`,
+    for (const path of [`${PATH}?lang=fr&lang=en`, `${PATH}?key=fake`, `${PATH}?lang=de`,
       '/internal/workspaces/bad/preview']) {
       assert.equal((await fetch(base + path, { headers: cookie(TOKEN) })).status, 422);
     }
@@ -166,3 +166,14 @@ test('disposable PostgreSQL: preview is owner-only, tenant-limited, and denied a
       assert.equal(snapshots.rows[0].n, 0);
     } finally { await pool.end(); }
   });
+
+test('ES preview renders Spanish copy, 3-way selector, FR-only links to untranslated editor and submission', () => {
+  const html = renderWorkspacePreview({ preview: previewDraft(content), id: ID, revision: 3, language: 'es', ownerSubmission: true });
+  assert.match(html, /<html lang="es"/);
+  assert.match(html, /SOLO VISTA PREVIA/);
+  assert.match(html, /aria-current="true">Español/);
+  assert.match(html, /\/internal\/editor\?lang=fr&amp;id=/);
+  assert.match(html, /\/internal\/submit\/[^"]+\?lang=fr/);
+  assert.match(html, /\/internal\/recent-workspaces\?lang=es/);
+  assert.doesNotMatch(html, /APERÇU SEULEMENT/);
+});

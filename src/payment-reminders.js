@@ -9,6 +9,7 @@
 const DEFAULT_OFFSETS_DAYS=Object.freeze([3,5,7]); // days AFTER the due date
 const MAX_OFFSET_DAYS=90;
 const MAX_REMINDERS=5;
+const PROOF_SCOPES=Object.freeze(['NONE','VERIFIED_PROVIDER_PRESENT']); // same vocabulary as payment-summary-store; SYNTHETIC_ONLY is refused
 const LANGUAGES=Object.freeze(['fr','en','es']);
 const REMINDABLE_STATES=Object.freeze(['UNPAID','PARTIALLY_PAID']);
 const DATE=/^(\d{4})-(\d{2})-(\d{2})$/;
@@ -45,7 +46,8 @@ function eligibility(invoice){
   if(!ID.test(String(invoice.id)) || !invoice.businessId) return 'INVALID_INPUT';
   if(invoice.status!=='ISSUED') return 'NOT_ISSUED_OR_CANCELLED_OR_DISPUTED';
   if(!REMINDABLE_STATES.includes(invoice.financialState)) return 'NOT_UNPAID';
-  if(invoice.proofScope==='SYNTHETIC') return 'SYNTHETIC_PROOF';
+  if(invoice.proofScope==='SYNTHETIC_ONLY') return 'SYNTHETIC_PROOF';
+  if(!PROOF_SCOPES.includes(invoice.proofScope)) return 'UNKNOWN_PROOF_SCOPE';
   if(!Number.isSafeInteger(invoice.balanceCents) || invoice.balanceCents<=0) return 'NO_BALANCE';
   if(!LANGUAGES.includes(invoice.language)) return 'UNKNOWN_LANGUAGE';
   return null;

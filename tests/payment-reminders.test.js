@@ -4,7 +4,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {DEFAULT_OFFSETS_DAYS,planReminder,revalidateBeforeSend}=require('../src/payment-reminders');
 
-const inv=(o={})=>({id:'inv1',businessId:'biz-a',status:'ISSUED',financialState:'UNPAID',proofScope:'VERIFIED',
+const inv=(o={})=>({id:'inv1',businessId:'biz-a',status:'ISSUED',financialState:'UNPAID',proofScope:'VERIFIED_PROVIDER_PRESENT',
   balanceCents:11498,language:'fr',dueDate:'2026-12-01',customerEmail:'c@example.test',...o});
 const at=s=>new Date(`${s}T15:00:00Z`);
 
@@ -40,7 +40,10 @@ test('no reminder when paid, unproven, synthetic, cancelled, empty balance or un
   assert.equal(reason({financialState:'PAID'}),'NOT_UNPAID');
   assert.equal(reason({financialState:'NO_EVIDENCE'}),'NOT_UNPAID');
   assert.equal(reason({financialState:'OVERPAID'}),'NOT_UNPAID');
-  assert.equal(reason({proofScope:'SYNTHETIC'}),'SYNTHETIC_PROOF');
+  assert.equal(reason({proofScope:'SYNTHETIC_ONLY'}),'SYNTHETIC_PROOF');
+  assert.equal(reason({proofScope:'SYNTHETIC'}),'UNKNOWN_PROOF_SCOPE');
+  assert.equal(reason({proofScope:undefined}),'UNKNOWN_PROOF_SCOPE');
+  assert.equal(reason({proofScope:'NONE'}),null);
   assert.equal(reason({status:'CANCELLED'}),'NOT_ISSUED_OR_CANCELLED_OR_DISPUTED');
   assert.equal(reason({status:'DISPUTED'}),'NOT_ISSUED_OR_CANCELLED_OR_DISPUTED');
   assert.equal(reason({balanceCents:0}),'NO_BALANCE');

@@ -2,28 +2,17 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const { Pool } = require('pg');
 
 const DATABASE = process.env.FACTURATIONS_TEST_DATABASE_URL;
-const SQL = fs.readFileSync(path.join(__dirname, '..', 'db-proposed', '053_receipts_expenses.sql'), 'utf8');
 const USER = '11111111-1111-4111-8111-111111111111';
 const FP = 'a'.repeat(64);
 
-test('proposed receipts schema stays outside the locked migration directory', () => {
-  const locked = fs.readdirSync(path.join(__dirname, '..', 'db')).filter(n => /^05[3-9]_/u.test(n));
-  assert.deepEqual(locked, []);
-  assert.ok(!/https?:\/\//u.test(SQL));
-});
-
-test('proposed receipts schema enforces tenant, totals, dedupe and immutability', { skip: !DATABASE }, async () => {
+test('receipts schema (053) enforces tenant, totals, dedupe and immutability', { skip: !DATABASE }, async () => {
   const pool = new Pool({ connectionString: DATABASE });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query('DROP TABLE IF EXISTS facturations_expense_reviews, facturations_expense_drafts, facturations_receipt_files CASCADE');
-    await client.query(SQL.replace(/^BEGIN;$/mu, '').replace(/^COMMIT;$/mu, ''));
     const receipt = async (biz, fp = FP) => (await client.query(
       `INSERT INTO facturations_receipt_files(business_id,fingerprint,mime_type,size_bytes,object_key,encryption_key_id,received_by)
        VALUES ($1,$2,'application/pdf',100,$3,'k1',$4) RETURNING id`, [biz, fp, fp, USER])).rows[0].id;

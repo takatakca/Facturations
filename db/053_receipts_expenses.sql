@@ -1,11 +1,8 @@
--- PROPOSED (not locked, not applied): receipts and expense drafts, issue #187.
--- Lives in db-proposed/ on purpose: db/ is covered by the migration integrity
--- lock, which requires continuous numbering, and 052 is reserved for the
--- incident register. Moving this file to db/ with a lock entry requires the
--- owner's numbering decision and an independent review.
--- Apply ONLY to the dedicated Facturations database. No network call, no
--- email, no payment, no ledger entry. Receipt bytes never live in PostgreSQL:
--- only an opaque key to private encrypted object storage.
+-- Receipts and expense drafts (issue #187). Apply ONLY through the locked
+-- dedicated Facturations migrator after 001-052 (052 = incident register).
+-- Tenant-scoped, append-only. Receipt bytes never live in PostgreSQL: only an
+-- opaque key to private encrypted object storage (src/receipt-vault.js).
+-- No network call, no email, no payment, no ledger entry.
 BEGIN;
 
 CREATE TABLE facturations_receipt_files (

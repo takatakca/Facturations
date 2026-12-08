@@ -219,3 +219,10 @@ Aucun contournement, aucune migration, aucun déploiement, aucun merge, aucune f
 - Probe public historique : run 47966537385, 01:55:16Z, TLS autorisé, certificat jusqu'au 2027-03-06, /health 200, /ready 200; `releaseShaVerified:false`. Preuve antérieure, pas fraîche à 03:35 EST ni preuve SHA.
 - Opera Browser Connector reste `Browser not connected`; Coolify et secrets non accessibles. Les 8 gates LIVE sont non prouvés : Opera; volume Coolify; clé coffre; PostgreSQL dédié 53/53 + runtime check; backup/restore réel; OWNER/MFA; SMTP réel autorisé; SHA servi.
 - Aucune action production, aucun merge, aucune migration, aucun paiement ou email. Produit reste incomplet selon la liste des écarts dans la section 03:35 EST ci-dessus.
+
+
+## Certification CI + concurrent — 8 décembre 2026, 03:35 EST
+
+- HEAD précédent `2556ec3c79992eb0b6365703ef29e94ff0bca150` : PR CI 4/4 SUCCESS (runs 48022061899, 48022061831, 48022061761, 48022061741). Node 20/22 : 481 tests, 480 pass, 0 fail; drill backup/restore PostgreSQL CI synthétique 45 tables/815 lignes. Non-production.
+- FreshBooks Canada : page officielle /en-ca/pricing vérifiée en CAD le 8 décembre. Lite 26 CAD catalogue / 5,20 CAD promo 3 mois; Plus 42 / 8,40; Premium 72 / 14,40; Select sur devis. Plus : propositions/retainers, scan reçus dépenses, rapports comptables, double entrée, rapprochement; Premium : scan factures fournisseurs avec lignes, comptes fournisseurs, rentabilité projet. Le rapport concurrentiel détaille les fonctionnalités et sources.
+- Aucun changement de statut des 8 gates LIVE; preuve publique précédente horodatée 01:55:16Z avec /health 200 + /ready 200 et releaseShaVerified=false. Opera/Coolify non connectés; pas de merge/migration/déploiement/email/transaction.

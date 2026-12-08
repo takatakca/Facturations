@@ -112,3 +112,19 @@ Répartition des fonctions affichée : Lite inclut factures, estimations, dépen
 Sources officielles consultées : https://www.freshbooks.com/pricing ; https://support.freshbooks.com/hc/en-us/articles/360006873232-What-is-the-pricing ; https://support.freshbooks.com/hc/en-us/articles/4411170164109-How-do-I-scan-my-expense-receipts ; https://support.freshbooks.com/hc/en-us/articles/360040117691-How-do-I-set-up-bank-reconciliation .
 
 Conclusion inchangée : FreshBooks est plus complet sur les workflows comptables prêts à l'emploi. Facturations doit d'abord fermer ses gates d'infrastructure, puis compléter reçus/dépenses, rapprochement et double entrée; ne pas annoncer de parité. Prix CAD non revalidés dans la capture USD actuelle.
+
+
+## Vérification de prix CAD — page officielle Canada, 8 décembre 2026
+
+La page explicitement canadienne https://www.freshbooks.com/en-ca/pricing confirme les prix catalogue mensuels suivants et les promotions affichées à la date de consultation :
+- Lite : 26,00 CAD catalogue; 5,20 CAD/mois promotionnel pendant 3 mois (80 % de rabais).
+- Plus : 42,00 CAD catalogue; 8,40 CAD/mois promotionnel pendant 3 mois.
+- Premium : 72,00 CAD catalogue; 14,40 CAD/mois promotionnel pendant 3 mois.
+- Select : sur devis.
+- Modules complémentaires affichés : équipe 13 CAD/mois par utilisateur; Advanced Payments 25 CAD/mois. Promotions temporaires à ne pas confondre avec les prix réguliers.
+
+Répartition confirmée sur cette même page : Lite 5 clients; Plus 50; Premium et Select illimités. Plus ajoute propositions, retainers, scan des reçus de dépenses, rapports comptables, accès comptable, comptabilité double entrée et rapprochement bancaire. Premium ajoute scan des factures fournisseurs avec lignes, comptes fournisseurs et rentabilité projet. Select ajoute capture automatique multi-lignes, migration Easy Switch et support téléphonique dédié. La page inclut aussi import bancaire, suivi du temps, factures récurrentes, frais de retard programmés et rappels automatiques.
+
+Sources officielles : https://www.freshbooks.com/en-ca/pricing ; https://support.freshbooks.com/hc/en-us/articles/360006873232-What-is-the-pricing ; https://support.freshbooks.com/hc/en-us/articles/4411170164109-How-do-I-scan-my-expense-receipts ; https://support.freshbooks.com/hc/en-us/articles/360040117691-How-do-I-set-up-bank-reconciliation .
+
+Cette vérification CAD corrige la réserve de devise du relevé précédent : l'URL /en-ca/pricing renvoie bien des prix en CAD. Les promotions peuvent évoluer et doivent toujours être datées.

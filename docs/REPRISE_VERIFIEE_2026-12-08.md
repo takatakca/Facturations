@@ -48,3 +48,15 @@
 - Décisions Matt non reçues dans les sources consultées : schéma et stockage chiffré privé/OCR (local vs fournisseur), canal Loi 25 + migration de persistance, frais de retard, G3/SMTP et validation légale FR/EN/ES. Aucun fournisseur OCR ni frais choisi.
 - Concurrent direct déjà étudié : FreshBooks Canada (voir `docs/COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md`); poursuivre la comparaison avec dépenses/reçus/rapprochement et comptabilité double entrée lorsque la nouvelle portée sera autorisée.
 - Courriel « TERMINÉ — Facturations » ne doit pas être renvoyé : le projet reste incomplet. Connecteur Gmail a échoué auparavant avec `link_id must identify an eligible linked account`; aucune nouvelle tentative.
+
+
+## État actualisé après correction CSV préparée — 00:48 EST
+- PR #220 fusionnée dans main `772037c0209dbd6d3ab84930219e3e03aabfdbab` à 05:36 UTC. Main CI 4/4 : 47995533925, 47995533814, 47995533767, 47995533843.
+- Les 3 défauts CSV de #220 ont été confirmés dans le code fusionné. Ils ont été transférés dans cette PR #221 (commentaire 7507346696) et une PR de correction dédiée #222 a été créée depuis main : `fix/bank-csv-strict-grammar-20261208`, head `d19539d946747509d2df69fc24f476b5b11b3853`. Elle ajoute le rejet des caractères après quote, des quotes en champs non cités, des en-têtes dupliqués normalisés et des tests négatifs. CI #222 en attente au dernier relevé; aucune fusion.
+- PR #221 reste ouverte, sa base déclarée est 7644ccc (stale), head mis à jour à `5bbeab9abd14342222eba5c7d8c42bb74555f231`; ses 4 workflows (8 runs doublés) réussissent sur l'ancien head bf78e18c. Nouveau CI déclenché après la mise à jour, à vérifier. Aucune fusion.
+- Le verrou `db/migration-integrity-lock.json` est `lockedThrough:51`; audit #220 confirme le check de fichiers 001–051. Ledger Coolify 51/51 non prouvé. 052 reste réservé au registre d'incidents, aucune migration créée/appliquée.
+- Aucun accès opérateur : navigateur Opera non connecté; impossible de lire ou modifier Coolify. FACTURATIONS_BUSINESS_ID, base dédiée, sauvegarde/restauration, ops:prepare-db 51/51, check:runtime-db, OWNER/MFA, SMTP app password et SHA déployé restent à l'opérateur.
+- La seule décision SMTP explicite retrouvée : Gmail port 587 STARTTLS; Resend annulé, aucun fournisseur payant; mot de passe d'application non configuré. Aucun envoi réel autorisé ni effectué.
+- Aucun choix explicite Matt trouvé pour schéma/migration et stockage chiffré privé, OCR local vs fournisseur, canal Loi 25/persistance, taux de frais de retard ou validation juridique. Frais de retard restent à zéro/non activés; rappels 3/5/7 jours restent préparés uniquement, non envoyés. Politiques FR/EN/ES et identité du responsable/contact Pierre Lévesque doivent être validées juridiquement.
+- Analyse concurrente FreshBooks Canada mise à jour dans le document associé; sources officielles et tarifs listés avec date de consultation 8 décembre 2026.
+- Courriel « TERMINÉ — Facturations » non envoyé : projet non terminé, et le connecteur Gmail avait échoué avec link_id invalide. Ne pas réessayer avant finalisation et reconnexion autorisée.

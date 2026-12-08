@@ -1,0 +1,31 @@
+# API privée de réception des reçus — issue #187
+
+## Routes
+
+- `GET /internal/receipts` : OWNER authentifié uniquement; renvoie le jeton CSRF de session, la taille maximale (15 Mio) et les types PDF/JPEG/PNG autorisés.
+- `POST /internal/receipts` : même origine HTTPS, cookie de session HttpOnly, header `X-CSRF-Token`, `X-Receipt-Filename`, type MIME exact; corps binaire brut. Contrôle de signature, extension, taille, anti-doublon scoped business. Stockage AES-256-GCM, puis métadonnées append-only dans PostgreSQL 053.
+- `GET /internal/receipts/:id/content` : OWNER et même entreprise uniquement; téléchargement en pièce jointe, `no-store`, nosniff. L'identifiant de fichier est un UUID, jamais le chemin objet.
+
+Les réponses de téléversement indiquent toujours `REVIEW_REQUIRED`, `accountingPosted:false`, `customerMessageSent:false`, `paymentTriggered:false`. Aucun OCR automatique, aucune dépense créée, aucune écriture comptable et aucune communication externe.
+
+## Configuration privée
+
+Les trois variables suivantes doivent être définies ensemble, sinon l'API reste désactivée :
+- `FACTURATIONS_RECEIPT_VAULT_DIRECTORY` : chemin absolu vers un volume privé durable monté.
+- `FACTURATIONS_RECEIPT_VAULT_KEYS_JSON` : trousseau JSON (1 à 8 identifiants → clés hexadécimales de 32 octets).
+- `FACTURATIONS_RECEIPT_VAULT_ACTIVE_KEY_ID` : clé active présente dans le trousseau.
+
+La clé est distincte de la clé TOTP. Aucun secret n'est committé. Le code ne peut pas prouver qu'un chemin est un volume persistant : l'opérateur doit confirmer le montage Coolify, les permissions, les sauvegardes chiffrées, la restauration et la rotation des clés avant d'activer les variables.
+
+## Limites / suite
+
+- Pas d'interface utilisateur de revue ni de liste des reçus dans ce commit.
+- Pas de workflow OCR → dépense persistée / révision / approbation.
+- Pas de scan antivirus, de politique de rétention/purge, ni de journal d'accès de téléchargement.
+- Les binaires Tesseract et Poppler ne sont pas installés ou vérifiés par ce changement.
+- Pas d'import bancaire CSV/OFX ni rapprochement persistant.
+- Aucun test sur Coolify/production; pas de reçu réel avant homologation.
+
+## Tests
+
+Tests HTTP avec OWNER synthétique : CSRF, upload, chiffrement au repos, téléchargement; refus STAFF; tests store tenant-scoped. PostgreSQL CI vérifie la migration 053 et les droits runtime existants.

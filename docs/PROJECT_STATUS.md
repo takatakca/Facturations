@@ -18,7 +18,7 @@
 
 - Main reste c80cf7b2d9925c61ad47b89ff8c72379811e1749; PR #223–#226 fusionnées, migrations verrouillées 001–053, main CI 4/4.
 - PR #227 CSV strict est verte 4/4 sur 1b071a1aebbc48bde6e7d3b80d1f63eb1ee3792a, non fusionnée. Import bancaire réel toujours non câblé.
-- PR #229 ajoute le premier endpoint privé de réception/téléchargement des reçus, en OWNER uniquement, CSRF same-origin, signature/MIME/extension, 15 Mio, anti-doublon business, AES-256-GCM, métadonnées 053. Head documentaire actuel 34ddfd3413f735b4d864c20b71096b58ae6b62ba; CI encore queued au dernier relevé. Pas de merge.
+- PR #229 ajoute le premier endpoint privé de réception/téléchargement des reçus, en OWNER uniquement, CSRF same-origin, signature/MIME/extension, 15 Mio, anti-doublon business, AES-256-GCM, métadonnées 053. Head documentaire actuel 787c4381505c13ad3bfba95d6c0abb76eaa8d2ae; CI encore queued au dernier relevé. Pas de merge.
 - Variables de coffre optionnelles; le code ne prouve pas la persistance du chemin. Le volume Coolify, la clé, la sauvegarde et la restauration doivent être homologués par l'opérateur avant activation.
 - Aucun OCR automatique, aucune dépense persistée/approbation, aucune écriture comptable, aucun email ou paiement. UI de revue, antivirus, journal d'accès, rétention/purge, OCR homologué, import bancaire/rapprochement restent à faire.
 - LIVE, ops:prepare-db 53/53, check:runtime-db, backup/restore, OWNER/MFA, SMTP et SHA servi restent non vérifiés. Aucun déploiement ni migration réelle.

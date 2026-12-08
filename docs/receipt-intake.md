@@ -56,3 +56,8 @@ Formulaire de téléversement navigateur : affiché uniquement si le coffre priv
 ## Certification du parcours de revue — 8 décembre 2026, 04:10 EST
 
 HEAD certifié avant mise à jour documentaire : `546b094a8df2b986f89be0cef5c79ca5eeeffb84`, CI PR 4/4 SUCCESS. Node20/22 : 489 tests, 488 pass, 0 fail; backup/restore CI synthétique 45 tables / 815 lignes. Parcours livré : interface OWNER, upload browser conditionnel au coffre configuré, saisie manuelle, dépense persistée append-only et revue OWNER append-only. Aucun ledger posting ni paiement/email. Cette CI ne prouve pas le volume, la clé, le backup/restore, la DB ou le déploiement de production.
+
+
+## CI finale du parcours reçu/dépense — 8 décembre 2026
+
+HEAD documentaire exact `2cbbe17f637082cec2a18b58ecc802263c61b4c3` : 4/4 workflows PR SUCCESS. Node20/22 : 489 tests, 488 pass, 0 fail; `npm run check`, vérification docs, Chromium Editor, MFA/PostgreSQL et runtime least privilege PASS. Backup/restore CI synthétique 45 tables/815 lignes. Le parcours OWNER de revue des reçus, upload conditionnel au coffre et brouillons/approbations append-only est couvert par la CI; aucun test LIVE ni vraie sauvegarde production.

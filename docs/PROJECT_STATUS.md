@@ -278,3 +278,13 @@ Correction CI formulaire upload : `renderPage` reçoit maintenant explicitement 
 - Toujours non livré : OCR branché et certifié sur hôte, antivirus, politique de rétention et logs d'accès; import bancaire persistant et rapprochement (PR #227 n'est qu'un parseur pur); grand livre double entrée; Stripe Checkout autonome. Émission native 048–051 est présente dans le dépôt mais n'est pas homologuée LIVE; SMTP réel non testé.
 - PR #227 reste ouverte/non fusionnée, tête 1b071a1a, CI 4/4 rapportée dans son commentaire; parser CSV pur, pas de persistance. Main c80cf7b2 inchangé. Aucun merge.
 - NO-GO production inchangé : Opera « Allow AI connection » / Browser not connected, Coolify/volume, clé privée, ledger réel 53/53 + runtime, backup/restore réel, OWNER/MFA réel, SMTP réel, SHA servi tous non vérifiés. Aucun accès/secret de production utilisé.
+
+
+## CI finale — HEAD 2cbbe17f, 8 décembre 2026, 04:10 EST
+
+- HEAD exact `2cbbe17f637082cec2a18b58ecc802263c61b4c3` (commit documentaire) : CI PR 4/4 SUCCESS : Wave connector/draft tests, Chromium editor, Chromium MFA/PostgreSQL, runtime DB least privilege.
+- Node20/22 : `npm run check`, docs, 489 tests, 488 pass, 0 fail. Backup/restore CI synthétique 45 tables/815 lignes; aucune preuve de backup/restauration production.
+- Parcours OWNER reçu/dépense : UI de revue et téléchargement, upload browser conditionnel au coffre, brouillons CAD persistés append-only, revue/approbation/refus OWNER append-only. Pas de ledger posting, paiement, émission ni email.
+- Main `c80cf7b2` inchangé; PR #229 ouverte/non fusionnée; PR #227 ouverte/non fusionnée (`1b071a1a`, parseur pur sans persistance). Aucun merge.
+- Production toujours NO-GO : Opera Browser Connector « Browser not connected »; Coolify/volume, clé coffre, PostgreSQL réel 53/53, backup/restore réel, OWNER/MFA, SMTP réel et SHA servi non vérifiés.
+- Restant produit : OCR certifié hôte, antivirus, rétention/logs accès, import bancaire persistant/rapprochement, grand livre double entrée, Stripe Checkout autonome. Émission native 048–051 existe dans le code mais pas homologuée LIVE; SMTP réel non testé.

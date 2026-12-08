@@ -3,7 +3,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const http=require('node:http');
-const crypto=require('node:crypto');
 const {attachBrowserReceiptIntake}=require('../src/browser-receipt-intake');
 const {createStaffSessionCookie}=require('../src/staff-session-cookie');
 const {createReceiptVault}=require('../src/receipt-vault');
@@ -69,7 +68,7 @@ test('OWNER can obtain CSRF and upload a private encrypted receipt',async t=>{
   const object= require('node:fs').readFileSync(require('node:path').join(ctx.directory,require('node:fs').readdirSync(ctx.directory)[0]));
   assert.ok(!object.includes(Buffer.from('synthetic receipt')));
   const download=await request(ctx.url+'/internal/receipts/'+RECEIPT+'/content',{headers:headers(ctx.cookie)});
-  assert.equal(download.status,200);assert.equal(download.headers.get('content-type'),'application/pdf');
+  assert.equal(download.status,200);assert.equal(download.headers['content-type'],'application/pdf');
   assert.deepEqual(download.body,PDF);
 });
 test('OWNER upload refuses invalid CSRF and non-PDF bytes',async t=>{
@@ -89,6 +88,6 @@ test('OWNER upload refuses invalid CSRF and non-PDF bytes',async t=>{
 });
 test('non-OWNER and foreign business sessions cannot access receipt intake',async t=>{
   const ctx=await setup('STAFF');t.after(()=>ctx.server.close());
-  const response=await fetch(ctx.url+'/internal/receipts',{headers:headers(ctx.cookie)});
+  const response=await request(ctx.url+'/internal/receipts',{headers:headers(ctx.cookie)});
   assert.equal(response.status,403);
 });

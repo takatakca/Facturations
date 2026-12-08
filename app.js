@@ -42,6 +42,9 @@ const { attachProductionEdgeGuard } = require('./src/production-edge-guard');
 const { attachStripePaymentWebhook } = require('./src/stripe-payment-webhook-route');
 const { createPaymentEvidenceStore } = require('./src/payment-evidence-store');
 const { createIntegrationReplayGuard } = require('./src/integration-replay-guard');
+const { createReceiptVault } = require('./src/receipt-vault');
+const { createReceiptFileStore } = require('./src/receipt-file-store');
+const { attachBrowserReceiptIntake } = require('./src/browser-receipt-intake');
 
 if (require.main === module) {
   const config = loadConfigWithDiagnosis();
@@ -62,6 +65,8 @@ if (require.main === module) {
   let recentStore = null;
   let integrationReplayGuard = null;
   let issuanceReadStore = null;
+  let receiptStore = null;
+  let receiptVault = null;
   let pool = null;
   let readinessProbe = null;
   if (config.databaseUrl && config.businessId) {
@@ -87,6 +92,10 @@ if (require.main === module) {
     }
     customerDirectory = createCustomerDirectory({ pool, businessId: config.businessId });
     if (config.browserOrigin) productCatalog = createCatalogStore({ pool, businessId: config.businessId });
+    if (config.browserOrigin && config.receiptVault) {
+      receiptStore = createReceiptFileStore({ pool, businessId: config.businessId });
+      receiptVault = createReceiptVault(config.receiptVault);
+    }
     approvalLedger = createApprovalLedger({ pool, businessId: config.businessId });
     if (config.integrationEnabled) {
       integrationReplayGuard = createIntegrationReplayGuard({ pool, businessId: config.businessId });
@@ -133,6 +142,10 @@ if (require.main === module) {
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, contactStore: customerContactStore });
     attachBrowserProductCatalog(server, { origin: config.browserOrigin, businessId: config.businessId,
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, catalogStore: productCatalog });
+    if (receiptStore && receiptVault) attachBrowserReceiptIntake(server, {
+      origin: config.browserOrigin, businessId: config.businessId,
+      encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, receiptStore, vault: receiptVault,
+    });
     attachBrowserClientPortal(server, { origin: config.browserOrigin,
       authStore: clientPortalAuthStore, readStore: clientPortalReadStore });
   }

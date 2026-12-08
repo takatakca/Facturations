@@ -48,7 +48,7 @@ Historique de décisions techniques observées, vérifié au **2026-10-28**. Ce 
 
 | D-012 | **Proposition technique en revue** : si le hook readiness `markDraining()` échoue, l'arrêt HTTP/DB reste obligatoire; sortie en échec, aucun succès implicite. | [PR #171](https://github.com/takatakca/Facturations/pull/171) SHA `efbe5236ca9289f7e49e497e99a0f61cea2fe7fc` | Poussé, revue et validation staging en attente |
 | D-013 | **Séparation existante confirmée** : Facturations B2B/Wave est distinct des reçus restaurant Food Hub/ON2GO/Clover/QCMEV; aucun lien de code interproduits n'est attesté et aucune intégration automatique n'est autorisée par cette note. | Addendum Google Drive du 2026-10-27 et [relève du 2026-10-28](https://docs.google.com/document/d/1zp7-QT51to9iJx4zK0TeJh-lO3rVI7uWspXQZdvyUX8/edit) | Architecture à préserver; tout nouveau contrat nécessite validation distincte |
-| D-014 | `WAVE_BUSINESS_ID` est la clé de locataire permanente (colonne `business_id` de chaque ligne) : valeur réelle de l'entreprise Wave, jamais changée après la première migration, identique au `FACTURATIONS_BUSINESS_ID` de TAKATAK. | `src/config.js`, `docs/coolify-staging-deployment.md` (2026-12-02) | Obligatoire |
+| D-014 | **[Remplacée le 2026-12-04/05 : l'identifiant de locataire est `FACTURATIONS_BUSINESS_ID` ; `WAVE_BUSINESS_ID` n'est qu'un repli hérité, voir `src/config.js` et PR #178.]** `WAVE_BUSINESS_ID` est la clé de locataire permanente (colonne `business_id` de chaque ligne) : valeur réelle de l'entreprise Wave, jamais changée après la première migration, identique au `FACTURATIONS_BUSINESS_ID` de TAKATAK. | `src/config.js`, `docs/coolify-staging-deployment.md` (2026-12-02) | Obligatoire |
 
 ## Procédure pour consigner une nouvelle décision
 

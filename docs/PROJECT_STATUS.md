@@ -257,3 +257,6 @@ Quatrième correction CI : suppression du dernier `FOR SHARE` sur `facturations_
 ## Reçus — interface d'upload navigateur ajoutée
 
 L'écran OWNER inclut maintenant un formulaire fichier PDF/JPEG/PNG si et seulement si le coffre privé est configuré. Le navigateur récupère le CSRF depuis l'API OWNER existante puis envoie le binaire brut sur la même origine avec MIME, nom de fichier et CSRF; limites MIME/15 Mio revalidées côté serveur. Le script est servi localement, protégé par session OWNER, sans CDN ni service tiers. Tests CI requis sur le nouveau HEAD. Ce formulaire ne permet aucun usage LIVE tant que volume/clé/backup/restore et DB ne sont pas homologués.
+
+
+Correctif de construction du formulaire d'upload : script navigateur local construit en lignes concaténées, chargé par `<script src>` same-origin (CSP script-src 'self'); route JS OWNER-only. Le formulaire n'apparaît que si le coffre privé est configuré. CI à certifier sur le nouveau HEAD.

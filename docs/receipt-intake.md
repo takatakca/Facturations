@@ -45,3 +45,6 @@ Correctif CI du 8 décembre : erreur de syntaxe due à l'échappement SQL dans l
 ## Upload navigateur OWNER
 
 Lorsque les quatre variables privées du coffre sont présentes, la page de revue affiche un formulaire local PDF/JPEG/PNG. Un script servi par l'application, accessible uniquement à OWNER, demande le jeton CSRF à `GET /internal/receipts`, vérifie localement taille/MIME puis transmet le binaire brut par POST same-origin. Le serveur refait toutes les validations et chiffre le fichier. Aucun CDN, script tiers ou envoi externe. Si le coffre n'est pas configuré, le formulaire n'est pas affiché.
+
+
+Le script d'upload est un fichier logique servi par la route OWNER-only `/internal/receipts/upload.js` avec `script-src 'self'`; la page ne charge aucun script tiers. Le formulaire et son script sont absents si le coffre n'est pas configuré.

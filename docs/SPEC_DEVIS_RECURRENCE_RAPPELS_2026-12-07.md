@@ -24,7 +24,7 @@
 ## 3. Rappels de paiement
 - **Préparés, pas envoyés** : le système prépare un rappel (brouillon de courriel, FR/EN/ES selon la langue du client) dans une file ; l'envoi passe par l'autorisation SMTP existante et le « oui » de Matt **pour chaque item**.
 - **Déclencheurs** (proposition) : échéance dépassée de N jours, N configuré par le propriétaire, plafond du nombre de rappels par facture ; pas de rappel pour une facture payée, annulée ou en litige (état financier tiré des preuves de paiement vérifiées, pas d'un clic manuel).
-- **Frais de retard** : **non spécifiés** — aucun taux ni règle n'est inventé ; décision du propriétaire et revue juridique avant toute implémentation.
+- **Frais de retard** : **décidés par le propriétaire le 2026-12-08** (« on a des frais de retard, et on charge les frais qu'on a droit selon la loi — le maximum qu'on peut avec la loi du Québec ») et implémentés comme module pur `src/late-fees.js` (calcul seulement, jamais facturé ni envoyé sans le « oui » de Matt par item) : taux légal **5 % par an** (Loi sur l'intérêt, art. 3 ; Code civil du Québec, art. 1617) à défaut de taux convenu ; taux convenu **seulement s'il a été convenu par écrit** avec le taux annuel exprimé (Loi sur l'intérêt, art. 4) ; plafond dur **35 % TAP** (Code criminel, art. 347, en vigueur 2025-01-01) — tout taux supérieur est refusé ; l'exemption commerciale de 48 % (Règlement sur le taux d'intérêt criminel, DORS/2024-114 : emprunteur non une personne physique, but commercial, 10 001 $–500 000 $) n'est **pas** appliquée automatiquement et exige une détermination vérifiée par emprunteur (revue humaine/juridique) ; **aucun frais fixe** de retard (clause pénale, CCQ art. 1622-1623) ; indemnité additionnelle (CCQ art. 1619) jamais calculée — judiciaire seulement. Mention légale FR/EN/ES fournie par le module. Information générale, non un avis juridique ; revue juridique recommandée avant la première facturation réelle.
 - **Contenu** : modèles de texte versionnés et validés par le propriétaire ; aucune donnée sensible dans les journaux ; pas de pièce jointe sans autorisation d'envoi.
 - **Cas négatifs** : rappel pour une facture déjà payée par une preuve arrivée entre-temps ; deuxième rappel dans la fenêtre interdite ; destinataire modifié après approbation ; envoi sans autorisation (impossible) ; rappel d'une autre entreprise.
 
@@ -38,7 +38,7 @@ Chaque étape reste en brouillon/lecture seule jusqu'à l'autorisation de Matt p
 
 ## 5. Décisions du propriétaire requises
 - Priorité par rapport à #187 (reçus/dépenses) et à l'interface des droits Loi 25 (canal à choisir, voir `DROITS_CONSENTEMENT_SPEC_ET_PUBLICATION_2026-12-07.md`).
-- Périodicités permises, délai et plafond des rappels, existence ou non de frais de retard.
+- Périodicités permises, délai et plafond des rappels, ~~existence ou non de frais de retard~~ **frais de retard : décidés le 2026-12-08 (voir §3)**.
 - Numéro de migration après revue du schéma.
 
 ## 6. Non fait / non prouvé

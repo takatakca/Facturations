@@ -3,8 +3,9 @@
 // Pure payment-reminder planning rules. No database, no network, no e-mail.
 // Spec: docs/SPEC_DEVIS_RECURRENCE_RAPPELS_2026-12-07.md section 3.
 // A reminder is only PREPARED for owner approval. Sending stays behind the separate
-// SMTP authorization and Matt's explicit "oui" for each item. No late fee exists here
-// (the late-fee question is an owner decision; amounts are never computed or added).
+// SMTP authorization and Matt's explicit "oui" for each item. No late fee is computed
+// here: late fees live in src/late-fees.js (owner decision 2026-12-08) and are never
+// added to a prepared reminder.
 
 const DEFAULT_OFFSETS_DAYS=Object.freeze([3,5,7]); // days AFTER the due date
 const MAX_OFFSET_DAYS=90;

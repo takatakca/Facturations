@@ -91,3 +91,17 @@ test('non-OWNER and foreign business sessions cannot access receipt intake',asyn
   const response=await request(ctx.url+'/internal/receipts',{headers:headers(ctx.cookie)});
   assert.equal(response.status,403);
 });
+
+test('re-uploading the same receipt returns the same tenant-scoped record',async t=>{
+  const ctx=await setup();t.after(()=>ctx.server.close());
+  const meta=(await request(ctx.url+'/internal/receipts',{headers:headers(ctx.cookie)})).json();
+  const options={method:'POST',headers:headers(ctx.cookie,{
+    'Content-Type':'application/pdf','X-Receipt-Filename':'receipt.pdf','X-CSRF-Token':meta.csrf,
+    'Content-Length':String(PDF.length),
+  }),body:PDF};
+  const first=await request(ctx.url+'/internal/receipts',options);
+  const second=await request(ctx.url+'/internal/receipts',options);
+  assert.equal(first.status,201);assert.equal(second.status,200);
+  assert.equal(second.json().id,first.json().id);assert.equal(second.json().duplicate,true);
+  assert.equal(ctx.records.size,1);
+});

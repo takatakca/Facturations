@@ -246,3 +246,6 @@ Second CI correction 04:10 EST : la garde Content-Type utilisait une expression 
 
 
 Troisième correction CI 04:10 EST : le test `runtime-row-lock-privileges` a révélé que le rôle runtime ne peut pas prendre `FOR SHARE` sur les tables de session/utilisateur (par conception, sans privilège UPDATE). La validation OWNER/session reste une requête PostgreSQL dans la transaction; seul le brouillon de dépense est verrouillé `FOR UPDATE` (table autorisée au runtime). Aucune permission runtime élargie.
+
+
+Ajustement de sécurité runtime : les tables append-only `facturations_expense_drafts` et `facturations_expense_reviews` ont SELECT+INSERT seulement; suppression du `FOR UPDATE` sur la table de brouillons pour ne pas exiger de privilège absent. L'unicité `(business_id, expense_draft_id)` empêche les décisions de revue concurrentes dupliquées. Aucun privilège DB ajouté.

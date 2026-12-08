@@ -52,7 +52,7 @@ function createExpenseReviewStore({pool,businessId}={}){
   if(!Array.isArray(confirmedFields)||confirmedFields.some(x=>!CONFIRMED.includes(x))||new Set(confirmedFields).size!==confirmedFields.length||typeof acknowledgedWarnings!=='boolean')throw new ExpenseReviewStoreError('INVALID_REVIEW');
   return transaction(async c=>{
    await lockOwner(c,{sessionToken,ownerId});
-   const found=await c.query('SELECT d.id,d.source,d.vendor,d.expense_date::text AS expense_date,d.currency,d.subtotal_cents,d.tps_cents,d.tvq_cents,d.total_cents,d.warnings,r.fingerprint FROM facturations_expense_drafts d JOIN facturations_receipt_files r ON r.business_id=d.business_id AND r.id=d.receipt_file_id WHERE d.business_id=$1 AND d.id=$2 FOR UPDATE OF d',[tenant,draftId.toLowerCase()]);
+   const found=await c.query('SELECT d.id,d.source,d.vendor,d.expense_date::text AS expense_date,d.currency,d.subtotal_cents,d.tps_cents,d.tvq_cents,d.total_cents,d.warnings,r.fingerprint FROM facturations_expense_drafts d JOIN facturations_receipt_files r ON r.business_id=d.business_id AND r.id=d.receipt_file_id WHERE d.business_id=$1 AND d.id=$2',[tenant,draftId.toLowerCase()]);
    if(!found.rows.length)throw new ExpenseReviewStoreError('DRAFT_NOT_FOUND',404);
    const row=found.rows[0];
    const prior=await c.query('SELECT id FROM facturations_expense_reviews WHERE business_id=$1 AND expense_draft_id=$2',[tenant,draftId.toLowerCase()]);

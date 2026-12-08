@@ -74,18 +74,22 @@ function attachBrowserReceiptIntake(server,{origin,businessId,encryptionKeyHex,s
         return sendJson(res,200,{csrf:csrfFor(csrfKey,token),maxBytes:MAX_RECEIPT_BYTES,mimeTypes:MIME_TYPES});
       }
       if(url.pathname==='/internal/receipts'&&req.method==='POST'){
-        if(!sameOrigin(req,origin))return deny(res,403);
+        if(!sameOrigin(req,origin)){req.resume();return deny(res,403);}
         const supplied=req.headers['x-csrf-token'];
         const expected=csrfFor(csrfKey,token);
         if(typeof supplied!=='string'||supplied.length!==expected.length||
-           !crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(expected)))return deny(res,403);
+           !crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(expected))){req.resume();return deny(res,403);}
         const mimeType=String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase();
         const filename=req.headers['x-receipt-filename'];
-        if(!MIME_TYPES.includes(mimeType)||typeof filename!=='string')return deny(res,415);
+        if(!MIME_TYPES.includes(mimeType)||typeof filename!=='string'){req.resume();return deny(res,415);}
         const bytes=await readRawBody(req);
         const evidence=preflightReceiptEvidence({businessId:tenant,bytes,filename,mimeType});
         const prior=await receiptStore.findByFingerprint(evidence.fingerprint);
-        if(prior)return sendJson(res,200,{id:prior.id,duplicate:true,status:'REVIEW_REQUIRED',accountingPosted:false});
+        if(prior){
+          const existingBytes=vault.get({businessId:tenant,fingerprint:evidence.fingerprint});
+          if(existingBytes.length!==Number(prior.size_bytes))return deny(res,503);
+          return sendJson(res,200,{id:prior.id,duplicate:true,status:'REVIEW_REQUIRED',accountingPosted:false});
+        }
         const stored=vault.put({businessId:tenant,fingerprint:evidence.fingerprint,bytes});
         if(typeof stored.keyId!=='string')return deny(res,503);
         const result=await receiptStore.recordReceipt({

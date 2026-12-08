@@ -45,6 +45,8 @@ const { createIntegrationReplayGuard } = require('./src/integration-replay-guard
 const { createReceiptVault } = require('./src/receipt-vault');
 const { createReceiptFileStore } = require('./src/receipt-file-store');
 const { attachBrowserReceiptIntake } = require('./src/browser-receipt-intake');
+const { createExpenseReviewStore } = require('./src/expense-review-store');
+const { attachBrowserExpenseReview } = require('./src/browser-expense-review');
 
 if (require.main === module) {
   const config = loadConfigWithDiagnosis();
@@ -67,6 +69,7 @@ if (require.main === module) {
   let issuanceReadStore = null;
   let receiptStore = null;
   let receiptVault = null;
+  let expenseReviewStore = null;
   let pool = null;
   let readinessProbe = null;
   if (config.databaseUrl && config.businessId) {
@@ -82,6 +85,7 @@ if (require.main === module) {
         encryptionKeyHex: config.totpEncryptionKeyHex }) : null;
     staffAuthStore = createStaffAuthStore({ pool, businessId: config.businessId, totpStore });
     if (config.browserOrigin) {
+      expenseReviewStore = createExpenseReviewStore({ pool, businessId: config.businessId });
       attemptLimit = createLoginAttemptLimit({ pool, businessId: config.businessId });
       workspaceStore = createDraftWorkspaceStore({ pool, businessId: config.businessId });
       recentStore = createRecentWorkspaceStore({ pool, businessId: config.businessId });
@@ -145,6 +149,10 @@ if (require.main === module) {
     if (receiptStore && receiptVault) attachBrowserReceiptIntake(server, {
       origin: config.browserOrigin, businessId: config.businessId,
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, receiptStore, vault: receiptVault,
+    });
+    if (expenseReviewStore) attachBrowserExpenseReview(server, {
+      origin: config.browserOrigin, businessId: config.businessId,
+      encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, expenseReviewStore,
     });
     attachBrowserClientPortal(server, { origin: config.browserOrigin,
       authStore: clientPortalAuthStore, readStore: clientPortalReadStore });

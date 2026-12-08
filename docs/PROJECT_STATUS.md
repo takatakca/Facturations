@@ -226,3 +226,12 @@ Aucun contournement, aucune migration, aucun déploiement, aucun merge, aucune f
 - HEAD précédent `2556ec3c79992eb0b6365703ef29e94ff0bca150` : PR CI 4/4 SUCCESS (runs 48022061899, 48022061831, 48022061761, 48022061741). Node 20/22 : 481 tests, 480 pass, 0 fail; drill backup/restore PostgreSQL CI synthétique 45 tables/815 lignes. Non-production.
 - FreshBooks Canada : page officielle /en-ca/pricing vérifiée en CAD le 8 décembre. Lite 26 CAD catalogue / 5,20 CAD promo 3 mois; Plus 42 / 8,40; Premium 72 / 14,40; Select sur devis. Plus : propositions/retainers, scan reçus dépenses, rapports comptables, double entrée, rapprochement; Premium : scan factures fournisseurs avec lignes, comptes fournisseurs, rentabilité projet. Le rapport concurrentiel détaille les fonctionnalités et sources.
 - Aucun changement de statut des 8 gates LIVE; preuve publique précédente horodatée 01:55:16Z avec /health 200 + /ready 200 et releaseShaVerified=false. Opera/Coolify non connectés; pas de merge/migration/déploiement/email/transaction.
+
+
+## Reprise 04:10 EST — 8 décembre 2026
+
+- GitHub et Google Drive relus. Main `c80cf7b2` inchangé; PR #229 `7d677a30` ouverte/non fusionnée, CI 4/4 PASS; PR #227 `1b071a1a` ouverte/non fusionnée, commentaire de certification CI 4/4 PASS. Aucun merge.
+- Migration verrouillée 053 contient déjà `facturations_receipt_files`, `facturations_expense_drafts`, `facturations_expense_reviews`; `ops/runtime-db-grants.sql` donne SELECT + INSERT au runtime et `verify-runtime-db-privileges.js` inclut ces tables. Aucune migration parallèle requise.
+- Travail actif sur #229 : interface OWNER de revue, création append-only de brouillons de dépenses et décision OWNER append-only. Pas d'écriture comptable, émission, email ou paiement. Tests ajoutés; CI du nouveau HEAD à attendre.
+- Rapprochement bancaire : parseur CSV #227 reste pur, sans import/persistance; grand livre double entrée pas encore livré; parcours facture natif présent dans code/migrations 048–051 mais non homologué LIVE; Stripe reste webhook d'évidence, pas Checkout autonome.
+- Gates LIVE non vérifiés : Opera, Coolify/volume, clé coffre, ledger réel 53/53, backup/restore réel, OWNER/MFA production, SMTP réel autorisé, SHA servi. NO-GO maintenu.

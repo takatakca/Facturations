@@ -211,3 +211,11 @@ PR #229 fournit les routes privées OWNER-only pour le coffre, mais pas l'interf
 
 ### Décision
 Aucun contournement, aucune migration, aucun déploiement, aucun merge, aucune facture/paiement/remboursement ni aucun email externe. Courriel `TERMINÉ — Facturations` non envoyé. Reprendre par accès Opera/Coolify du propriétaire et preuves réelles dans l'ordre du runbook.
+
+
+## CI et preuve LIVE — 8 décembre 2026, 03:35 EST
+
+- Commit documentaire précédent `f7e7cb28d30aba99a572296cbbc1283ee5cf944b` : CI PR 4/4 SUCCESS (runs 48021721747, 48021721786, 48021721892, 48021721926). Node 20 et 22 : 481 tests, 480 pass, 0 fail; drill PostgreSQL synthétique 45 tables/815 lignes. Ne prouve pas la base/backup de production.
+- Probe public historique : run 47966537385, 01:55:16Z, TLS autorisé, certificat jusqu'au 2027-03-06, /health 200, /ready 200; `releaseShaVerified:false`. Preuve antérieure, pas fraîche à 03:35 EST ni preuve SHA.
+- Opera Browser Connector reste `Browser not connected`; Coolify et secrets non accessibles. Les 8 gates LIVE sont non prouvés : Opera; volume Coolify; clé coffre; PostgreSQL dédié 53/53 + runtime check; backup/restore réel; OWNER/MFA; SMTP réel autorisé; SHA servi.
+- Aucune action production, aucun merge, aucune migration, aucun paiement ou email. Produit reste incomplet selon la liste des écarts dans la section 03:35 EST ci-dessus.

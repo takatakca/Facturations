@@ -1,3 +1,12 @@
+## REPRISE — 8 décembre 2026, 02:48 EST (résultat CI)
+
+- PR #229 HEAD `d3c37eb9ad53796b6395af09fdbae96ed1b32a7f` : **4/4 workflows GitHub Actions réussis** : Wave connector/draft tests, Chromium editor smoke, Chromium MFA/PostgreSQL, runtime DB least privilege. Node 20 et Node 22 ont passé `npm run check`, contrôle docs, `npm test` (481 tests, 0 échec) et backup/restore PostgreSQL synthétique (45 tables / 815 lignes). La preuve synthétique ne vaut pas preuve production.
+- README corrigé pour les quatre variables du coffre, dont `FACTURATIONS_RECEIPT_VAULT_PERSISTENCE_ACK=1`.
+- Mise à jour du Worklog et du présent statut seulement dans le commit suivant; elle relancera la CI. Aucun changement applicatif supplémentaire.
+- LIVE toujours bloqué : Opera Browser Connector non connecté; Coolify inaccessible; /health et /ready non accessibles depuis cette session. Aucune DB dédiée ni secrets disponibles. Ledger 53/53, `check:runtime-db`, backup/restore réel, OWNER/MFA, SMTP réel et SHA servi non vérifiés.
+- SMTP décidé par Matt : Gmail `smtp.gmail.com:587` STARTTLS, Resend annulé. Aucun app password configuré ici; pas d'envoi sans autorisation spécifique.
+- Aucun merge, déploiement, migration, facture, paiement, remboursement ou email client. Courriel `TERMINÉ — Facturations` retenu tant que les gates LIVE et fonctions produit restantes ne sont pas terminées.
+
 ## REPRISE — 8 décembre 2026, 02:48 EST
 
 - Référence propriétaire confirmée : main `c80cf7b2d9925c61ad47b89ff8c72379811e1749`; PR #227 `1b071a1a` ouverte/non fusionnée, CI 4/4; PR #228 fermée sans fusion; PR #229 ouverte/non fusionnée.

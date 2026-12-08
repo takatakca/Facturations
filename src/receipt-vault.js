@@ -90,7 +90,15 @@ function createReceiptVault({ directory, keys, activeKeyId } = {}) {
       fs.linkSync(temp, target);
     } catch (error) {
       if (error.code !== 'EEXIST') throw new ReceiptVaultError('VAULT_WRITE_FAILED');
-      return Object.freeze({ objectKey: key, keyId: null, created: false });
+      // A prior process may have written the encrypted object before its DB
+      // metadata transaction failed. Authenticate it and preserve its key ID.
+      try {
+        const existing = fs.readFileSync(target);
+        const idLength = existing[4];
+        const keyId = existing.subarray(5, 5 + idLength).toString('ascii');
+        get({ businessId, fingerprint });
+        return Object.freeze({ objectKey: key, keyId, created: false });
+      } catch { throw new ReceiptVaultError('VAULT_WRITE_FAILED'); }
     } finally {
       fs.rmSync(temp, { force: true });
     }

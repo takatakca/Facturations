@@ -99,7 +99,7 @@ function loadConfig(env = process.env) {
   const receiptVaultKeysRaw=(env.FACTURATIONS_RECEIPT_VAULT_KEYS_JSON||'').trim();
   const receiptVaultActiveKeyId=(env.FACTURATIONS_RECEIPT_VAULT_ACTIVE_KEY_ID||'').trim();
   const receiptVaultPersistenceAck=(env.FACTURATIONS_RECEIPT_VAULT_PERSISTENCE_ACK||'').trim();
-  const receiptVaultConfigured=Boolean(receiptVaultDirectory||receiptVaultKeysRaw||receiptVaultActiveKeyId);
+  const receiptVaultConfigured=Boolean(receiptVaultDirectory||receiptVaultKeysRaw||receiptVaultActiveKeyId||receiptVaultPersistenceAck);
   let receiptVault=null;
   if(receiptVaultConfigured){
     if(!receiptVaultDirectory||!path.isAbsolute(receiptVaultDirectory)||

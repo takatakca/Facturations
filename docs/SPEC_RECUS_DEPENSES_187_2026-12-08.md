@@ -27,3 +27,9 @@ Numéro de migration : **à coordonner** (dernière verrouillée : 051 ; 052 est
 
 ## 4. Décisions du propriétaire
 Numéro de migration et revue du schéma ; choix du stockage chiffré ; OCR (local ou fournisseur, avec revue de confidentialité et accord de coût) ; format d'import bancaire à supporter en premier.
+
+## 5. Avancement 2026-12-08 (deuxième lot — PR isolée)
+- **Schéma proposé, testé sur PostgreSQL local jetable** : `db-proposed/053_receipts_expenses.sql` (reçus, brouillons de dépense, revues ; historique immuable, unicité par entreprise, clé étrangère par entreprise, somme sous-total + taxes = total). **Volontairement hors de `db/`** : le verrou (`npm run check:migrations`) exige une numérotation continue et **aucune 052 n'existe** (réservée au registre d'incidents, revue propriétaire). Pour verrouiller 053 il faut décider : combler 052 d'abord, ou prendre 052 pour ce schéma. Les tables bancaires restent hors de ce lot.
+- **Stockage chiffré** : `src/receipt-vault.js` (AES-256-GCM, nonce aléatoire, entreprise et empreinte authentifiées, nom d'objet opaque, jamais d'écrasement, rotation de clés). La clé vient de l'environnement privé de l'opérateur ; rien n'est branché, aucune route.
+- **OCR local** : `src/receipt-ocr.js` (binaire local `tesseract` / `pdftotext`, sans réseau, sans shell, délai et sortie bornés). Résultat = suggestion à relire, jamais approuvée ni comptabilisée ; dates ambiguës non devinées ; texte du reçu traité comme donnée. `tesseract` n'est **pas** installé dans cet environnement : testé avec un exécuteur simulé seulement ; aucune dépendance npm ajoutée.
+- **Toujours non fait** : réception HTTP privée (OWNER, quotas, antivirus), branchement du coffre et de la base, installation de tesseract sur l'hôte, import bancaire HTTP, rapprochement, partie double.

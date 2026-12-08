@@ -1,3 +1,13 @@
+## REPRISE — 8 décembre 2026, 02:48 EST
+
+- Référence propriétaire confirmée : main `c80cf7b2d9925c61ad47b89ff8c72379811e1749`; PR #227 `1b071a1a` ouverte/non fusionnée, CI 4/4; PR #228 fermée sans fusion; PR #229 ouverte/non fusionnée.
+- PR #229 code HEAD `a0b35fba71ab4314a3527acb280d7f998a93e591` : CI 4/4 réussie. Workflow Wave tests Node 20/22, Chromium editor, Chromium MFA/PostgreSQL et runtime DB least privilege tous réussis. Les 481 tests Node ont zéro échec; backup/restore PostgreSQL CI synthétique a restauré 45 tables / 815 lignes. Cette preuve CI n'est pas une sauvegarde production.
+- Correctif documentaire README : la configuration du coffre exige quatre variables, dont `FACTURATIONS_RECEIPT_VAULT_PERSISTENCE_ACK=1`. Commit `968889935711d2125f161cb0deedc68ac4ec46fc`; CI du HEAD doc-only en cours.
+- LIVE : Opera Browser Connector renvoie `Browser not connected`; Coolify inaccessible. Les URL publiques `/health` et `/ready` n'ont pas pu être ouvertes depuis cet environnement. Aucun accès à la DB dédiée, aucun secret, aucun SHA servi, aucune migration ou sauvegarde/restauration Coolify n'est disponible dans cette session.
+- `db/migration-integrity-lock.json` confirme 001–053 dans Git uniquement. Ledger réel 53/53 et `npm run check:runtime-db` doivent être exécutés sur la base dédiée par l'opérateur autorisé. Aucun `ops:prepare-db` exécuté ici.
+- SMTP : décision propriétaire existante Gmail `smtp.gmail.com:587` STARTTLS, Resend annulé. Aucun app password privé configuré/vérifié, aucun test de livraison réel. Pas d'envoi externe sans approbation distincte.
+- Pas de fusion de #227/#229, pas de déploiement, aucune facture, aucun paiement/remboursement, aucun email client. Courriel `TERMINÉ — Facturations` retenu car non fini.
+
 
 
 ## ÉTAT FACTUEL VÉRIFIÉ — 8 décembre 2026, après PR #226

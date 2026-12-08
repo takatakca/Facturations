@@ -10,7 +10,7 @@ Les réponses de téléversement indiquent toujours `REVIEW_REQUIRED`, `accounti
 
 ## Configuration privée
 
-Les trois variables suivantes doivent être définies ensemble, sinon l'API reste désactivée :
+Les quatre variables suivantes doivent être définies ensemble, sinon l'API reste désactivée :
 - `FACTURATIONS_RECEIPT_VAULT_DIRECTORY` : chemin absolu vers un volume privé durable monté.
 - `FACTURATIONS_RECEIPT_VAULT_KEYS_JSON` : trousseau JSON (1 à 8 identifiants → clés hexadécimales de 32 octets).
 - `FACTURATIONS_RECEIPT_VAULT_ACTIVE_KEY_ID` : clé active présente dans le trousseau.

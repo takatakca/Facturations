@@ -79,3 +79,25 @@ Les migrations 052 (registre d'incidents) et 053 (reçus/dépenses), le coffre l
 
 ### Conclusion concurrentielle
 FreshBooks conserve un avantage d'intégration fonctionnelle de bout en bout : facturation, paiement, reçus, dépenses, import bancaire, rapprochement et rapports. Facturations a un avantage potentiel de contrôle souverain et d'intégration TAKATAK, mais doit achever les routes privées, le stockage durable, les contrôles humains, la réconciliation bancaire et l'homologation LIVE avant de revendiquer une parité. Aucun achat, essai payant ou fournisseur externe engagé.
+
+
+## Actualisation de la comparaison — 8 décembre 2026, 03:19 EST
+
+### FreshBooks : fonctions et prix constatés sur la page officielle canadienne
+La page de prix consultée affiche les promotions temporaires Lite 1 CAD/mois (prix régulier barré 26), Plus 8,40 (régulier 42), Premium 14,40 (régulier 72) et Select sur devis. Ces offres sont variables; la comparaison durable doit utiliser les prix réguliers et signaler séparément toute promotion.
+
+Le découpage des fonctions est important : Lite comprend facturation, estimations, dépenses, paiements et rapports fiscaux; Plus ajoute propositions/retainers, capture automatique de reçus de dépenses, accès comptable, rapports comptables, comptabilité double entrée et rapprochement bancaire; Premium ajoute la capture des lignes des factures fournisseurs, la rentabilité de projets, la personnalisation de modèles d'emails et les comptes fournisseurs. Le catalogue inclut aussi import bancaire automatisé, suivi du temps, factures récurrentes et rappels. Les fonctions exactes sont conditionnées au forfait et au pays.
+
+Sources officielles consultées le 8 décembre 2026 :
+- https://www.freshbooks.com/en-ca/pricing
+- https://www.freshbooks.com/en-ca/
+- https://support.freshbooks.com/hc/en-us/articles/115011801007-How-do-I-get-started-in-FreshBooks
+- https://www.freshbooks.com/en-ca/double-entry-accounting
+
+### Facturations : correction de l'état produit au HEAD actuel
+La section précédente indiquant qu'aucun endpoint privé n'existait est désormais historique et supersédée : PR #229 ajoute des routes OWNER-only GET/POST /internal/receipts et téléchargement du contenu, avec CSRF HMAC, même origine, validation PDF/JPEG/PNG, limite 15 Mio, isolation tenant, anti-doublon, AES-256-GCM et métadonnées migration 053. La PR est ouverte/non fusionnée, HEAD f4938f2c, CI 4/4 verte. La réception reste non homologuée LIVE : le volume persistant, la clé privée, les sauvegardes et la restauration doivent être prouvés par l'opérateur. Pas encore d'UI de revue, OCR certifié, dépense persistée/approbation, antivirus, rétention ou journal d'accès.
+
+PR #227 corrige la grammaire CSV mais ne connecte pas encore le parseur à une route ou à un stockage. L'import bancaire complet et le rapprochement demeurent non livrés.
+
+### Conclusion stratégique
+FreshBooks garde l'avantage sur l'intégration prête à l'emploi et la profondeur comptable. Facturations doit se différencier par l'intégration TAKATAK, les flux OWNER/MFA, l'isolation multi-entreprise, les approbations explicites et l'hébergement maîtrisé — uniquement après certification LIVE. Priorité produit recommandée : homologuer le coffre et la route de reçus, compléter le workflow de dépense contrôlée, connecter l'import/rapprochement bancaire, puis livrer le grand livre et les rapports. Ne pas annoncer de parité avant tests fonctionnels réels.

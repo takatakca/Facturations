@@ -1,3 +1,42 @@
+## ÉTAT DE REPRISE — 8 décembre 2026, 03:19 EST (source GitHub + Drive relue)
+
+### Références GitHub corroborées
+- `main` : `c80cf7b2d9925c61ad47b89ff8c72379811e1749`, inchangé.
+- PR #229 : ouverte, non fusionnée, HEAD `f4938f2cb371e8aa597314e150c31be69b515232`, base main c80cf7b2. CI exacte sur ce SHA : 4/4 SUCCESS (Wave Node20/22, Chromium editor, Chromium MFA/PostgreSQL, runtime DB least privilege). 481 tests, 0 échec; backup/restore CI synthétique 45 tables/815 lignes. Pas une preuve de backup production.
+- PR #227 : ouverte, non fusionnée, HEAD `1b071a1aebbc48bde6e7d3b80d1f63eb1ee3792a`, base main c80cf7b2. CI exacte : 4/4 SUCCESS. Le changement reste un parseur CSV pur, sans route ni persistance bancaire.
+- PR #221 : fermée, `merged_at=null`; PR #222 : fermée, `merged_at=null`; PR #228 : fermée, `merged_at=null`. Toutes corroborées sans fusion.
+- PR #200 : fermée et fusionnée le 7 décembre 2026; son vrai HEAD était `5f04da25746a6654f3eb35d42ea33aa84169a2f0`, dont les 4 workflows PR sont SUCCESS. Le commit `0275d82ae02ee5039516616494550ea778717c8c` est un commit distinct, non le HEAD de #200 : son endpoint check-runs retourne 10 contrôles terminés (6 success, 4 failure), et non 11 success/neutre. Ne pas associer les résultats 0275 à la PR #200.
+- Liste des PR ouvertes du dépôt au relevé : #227 et #229 uniquement.
+
+### Portée actuelle de PR #229
+- Routes OWNER-only GET/POST `/internal/receipts` et téléchargement `/internal/receipts/:id/content`; session DB + tenant, CSRF HMAC, same-origin HTTPS, PDF/JPEG/PNG, 15 Mio, validation signature/MIME/extension, anti-doublon tenant, chiffrement AES-256-GCM, métadonnées migration 053.
+- Configuration fail-closed : quatre variables requises ensemble : DIRECTORY, KEYS_JSON, ACTIVE_KEY_ID et PERSISTENCE_ACK=1. Le code ne prouve pas la persistance physique du répertoire.
+- Réponses `REVIEW_REQUIRED`, `accountingPosted:false`, `customerMessageSent:false`, `paymentTriggered:false`. Pas d'OCR automatique, dépense créée, écriture comptable ou communication client.
+- Correction documentaire de cohérence faite dans ce commit : .env.example et docs/receipt-intake.md disaient « trois variables » tout en listant quatre; texte corrigé à « quatre ».
+
+### Concurrent direct — FreshBooks Canada
+- La page officielle Canada montre Lite, Plus, Premium et Select. Au relevé, promotions visibles : Lite 1 CAD/mois (prix barré 26), Plus 8,40 (prix barré 42), Premium 14,40 (prix barré 72), Select sur devis; promotions variables, ne pas les présenter comme prix pérennes.
+- Plus ajoute notamment propositions/retainers, capture automatique des données de reçus, rapports comptables, double entrée et rapprochement; Premium ajoute capture multi-lignes de factures et rentabilité projet; les capacités dépendent du plan. FreshBooks inclut également import bancaire automatisé, paiements en ligne, factures récurrentes, rappels et suivi du temps.
+- Facturations différencie par l'intégration TAKATAK, l'isolation par entreprise et la maîtrise des flux de validation; il ne faut pas revendiquer la parité fonctionnelle. Restent : UI/revue des reçus, OCR certifié sur hébergement, dépense persistée + approbation, antivirus, rétention et journal d'accès, import bancaire connecté, rapprochement, grand livre/double entrée, Checkout autonome, factures récurrentes persistées, propositions, projets/temps et rapports complets.
+- Sources officielles consultées le 8 décembre : https://www.freshbooks.com/en-ca/pricing ; https://www.freshbooks.com/en-ca/ ; https://support.freshbooks.com/hc/en-us/articles/115011801007-How-do-I-get-started-in-FreshBooks ; https://www.freshbooks.com/en-ca/double-entry-accounting . Détail comparatif dans COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md.
+
+### Blocages réservés au propriétaire — ne pas contourner
+1. Reconnecter Opera et autoriser explicitement « Allow AI connection » dans le Browser Connector.
+2. Accéder à la ressource Coolify Facturations dédiée et vérifier le montage du volume persistant (pas la couche conteneur ni /tmp), ses permissions et sa sauvegarde.
+3. Fournir/configurer en privé la clé du coffre et les quatre paramètres; aucune clé ni secret dans GitHub/Drive.
+4. Vérifier sur la base PostgreSQL Facturations dédiée le ledger réel 53/53, puis `npm run check:runtime-db` avec le rôle runtime. Le lock Git 001–053 ne prouve pas l'application en base.
+5. Réaliser une sauvegarde chiffrée réelle et démontrer une restauration réelle avant toute migration ou activation.
+6. Initialiser et tester le vrai OWNER avec MFA sur l'environnement dédié.
+7. Configurer le SMTP privé Gmail `smtp.gmail.com:587` STARTTLS. Le secret/app password n'est pas présent. Tout test de livraison nécessite une destination de test contrôlée et l'autorisation distincte de Matt; aucun envoi client sans son oui par item.
+8. Relever le SHA réellement servi par Coolify, puis certifier HTTPS/TLS, HTTP 200 `/health` et `/ready`, et les parcours LIVE.
+
+### Règles de cette reprise
+- Aucun merge de #227/#229 sans Matt; aucun déploiement ni migration; aucun paiement, remboursement, facture client ou courriel externe.
+- Courriel « TERMINÉ — Facturations » non envoyé : les gates LIVE et des fonctions produit restent ouverts.
+- Les notes GitHub et Google Drive sont synchronisées; toute CI après ce commit documentaire doit être revalidée sur le HEAD exact.
+
+---
+
 ## REPRISE — SMTP et CI, 8 décembre 2026
 
 - CI 4/4 réussie sur le HEAD précédent `ffa3f8fd1152fdbc17182b624e8b09317631fced` : Wave Node20/22, Chromium editor, Chromium MFA/PostgreSQL, runtime DB least privilege.

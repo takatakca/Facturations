@@ -36,7 +36,7 @@ function createExpenseReviewStore({pool,businessId}={}){
   if(typeof receiptId!=='string'||!UUID.test(receiptId))throw new ExpenseReviewStoreError('INVALID_RECEIPT_ID');
   return transaction(async c=>{
    await lockOwner(c,{sessionToken,ownerId});
-   const receipt=await c.query('SELECT fingerprint FROM facturations_receipt_files WHERE business_id=$1 AND id=$2 FOR SHARE',[tenant,receiptId.toLowerCase()]);
+   const receipt=await c.query('SELECT fingerprint FROM facturations_receipt_files WHERE business_id=$1 AND id=$2',[tenant,receiptId.toLowerCase()]);
    if(!receipt.rows.length)throw new ExpenseReviewStoreError('RECEIPT_NOT_FOUND',404);
    let draft;try{draft=buildExpenseDraft({businessId:tenant,receiptFingerprint:receipt.rows[0].fingerprint,source:'MANUAL_ENTRY',fields});}
    catch(e){throw new ExpenseReviewStoreError(e.code||'INVALID_EXPENSE_DRAFT',422);}

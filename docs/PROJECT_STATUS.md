@@ -249,3 +249,6 @@ Troisième correction CI 04:10 EST : le test `runtime-row-lock-privileges` a ré
 
 
 Ajustement de sécurité runtime : les tables append-only `facturations_expense_drafts` et `facturations_expense_reviews` ont SELECT+INSERT seulement; suppression du `FOR UPDATE` sur la table de brouillons pour ne pas exiger de privilège absent. L'unicité `(business_id, expense_draft_id)` empêche les décisions de revue concurrentes dupliquées. Aucun privilège DB ajouté.
+
+
+Quatrième correction CI : suppression du dernier `FOR SHARE` sur `facturations_receipt_files` (table immutable, runtime SELECT seulement). Le parcours de revue n'utilise désormais aucun verrou de ligne sur les tables append-only; les contraintes uniques SQL protègent l'idempotence des revues.

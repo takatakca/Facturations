@@ -37,3 +37,6 @@ Tests HTTP avec OWNER synthétique : CSRF, upload, chiffrement au repos, téléc
 Le parcours OWNER `/internal/receipts/review` liste les reçus existants, permet le téléchargement via l'API existante, la saisie manuelle de date/fournisseur/sous-total/TPS/TVQ/total CAD et la persistance append-only d'un brouillon dans les tables déjà verrouillées de migration 053. L'OWNER peut approuver pour revue comptable ou refuser; chaque décision est append-only, tenant-scoped, contrôlée par une session OWNER DB vivante et CSRF same-origin. L'approbation n'est PAS une écriture comptable (`booked=false`, aucun journal), ne déclenche aucun paiement, email ou émission.
 
 OCR non branché : Tesseract/Poppler restent non certifiés sur l'hôte; aucune lecture OCR automatique. Pas de scan antivirus ni de politique de rétention/log d'accès. Les lignes bancaires ne sont pas importées/persistées; le parseur CSV #227 reste pur. Aucun grand livre double entrée ni Checkout autonome n'est ajouté.
+
+
+Correctif CI du 8 décembre : erreur de syntaxe due à l'échappement SQL dans le nouveau module de revue détectée et corrigée; Content-Type POST strict; nouvelle CI requise sur le commit correctif.

@@ -235,3 +235,8 @@ Aucun contournement, aucune migration, aucun déploiement, aucun merge, aucune f
 - Travail actif sur #229 : interface OWNER de revue, création append-only de brouillons de dépenses et décision OWNER append-only. Pas d'écriture comptable, émission, email ou paiement. Tests ajoutés; CI du nouveau HEAD à attendre.
 - Rapprochement bancaire : parseur CSV #227 reste pur, sans import/persistance; grand livre double entrée pas encore livré; parcours facture natif présent dans code/migrations 048–051 mais non homologué LIVE; Stripe reste webhook d'évidence, pas Checkout autonome.
 - Gates LIVE non vérifiés : Opera, Coolify/volume, clé coffre, ledger réel 53/53, backup/restore réel, OWNER/MFA production, SMTP réel autorisé, SHA servi. NO-GO maintenu.
+
+
+## Correctif CI — 8 décembre 2026, 04:10 EST
+
+Le premier commit du parcours de revue `017f0f49` a échoué au contrôle syntaxique Node 20/22 : les apostrophes SQL `OWNER`/`MANUAL_ENTRY`/`CAD` avaient été sur-échappées dans les chaînes JavaScript. Correctif appliqué sur le même PR : séquences d'échappement ramenées à une seule barre oblique, garde Content-Type ajoutée à la route POST et assertion de rendu alignée sur le libellé français. Ne certifier que le nouveau HEAD après CI complète.

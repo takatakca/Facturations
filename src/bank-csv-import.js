@@ -19,26 +19,41 @@ class BankCsvError extends Error{
 
 function parseRecords(text){
   const rows=[];
-  let row=[],field='',quoted=false,i=0;
+  let row=[],field='',quoted=false,afterQuote=false,i=0;
   while(i<text.length){
     const c=text[i];
     if(quoted){
       if(c==='"'){
         if(text[i+1]==='"'){field+='"';i+=2;continue;}
-        quoted=false;i+=1;continue;
+        quoted=false;afterQuote=true;i+=1;continue;
       }
       field+=c;i+=1;continue;
     }
-    if(c==='"' && field===''){quoted=true;i+=1;continue;}
+    if(afterQuote){
+      if(c===','){row.push(field);field='';afterQuote=false;i+=1;continue;}
+      if(c==='\n' || c==='\r'){
+        row.push(field);rows.push(row);row=[];field='';afterQuote=false;
+        if(c==='\r' && text[i+1]==='\n') i+=2; else i+=1;
+        if(rows.length>MAX_ROWS+1) throw new BankCsvError('TOO_MANY_ROWS');
+        continue;
+      }
+      throw new BankCsvError('INVALID_CSV_QUOTE');
+    }
+    if(c==='"'){
+      if(field!=='') throw new BankCsvError('INVALID_CSV_QUOTE');
+      quoted=true;i+=1;continue;
+    }
     if(c===','){row.push(field);field='';i+=1;continue;}
-    if(c==='\r'){i+=1;continue;}
-    if(c==='\n'){row.push(field);rows.push(row);row=[];field='';i+=1;
+    if(c==='\n' || c==='\r'){
+      row.push(field);rows.push(row);row=[];field='';
+      if(c==='\r' && text[i+1]==='\n') i+=2; else i+=1;
       if(rows.length>MAX_ROWS+1) throw new BankCsvError('TOO_MANY_ROWS');
-      continue;}
+      continue;
+    }
     field+=c;i+=1;
   }
   if(quoted) throw new BankCsvError('UNTERMINATED_QUOTE');
-  if(field!==''||row.length>0){row.push(field);rows.push(row);}
+  if(field!==''||row.length>0||afterQuote){row.push(field);rows.push(row);}
   return rows;
 }
 
@@ -72,6 +87,12 @@ function parseBankCsv({businessId,text}){
   if(Buffer.byteLength(text,'utf8')>MAX_BYTES) throw new BankCsvError('INPUT_TOO_LARGE');
   const records=parseRecords(text.replace(/^﻿/,''));
   const header=(records.shift()||[]).map(h=>h.trim().toLowerCase());
+  const normalizedHeaders=new Set();
+  for(const name of header){
+    if(!name) throw new BankCsvError('INVALID_HEADERS');
+    if(normalizedHeaders.has(name)) throw new BankCsvError('DUPLICATE_HEADERS');
+    normalizedHeaders.add(name);
+  }
   const col=n=>header.indexOf(n);
   const [iDate,iDesc,iAmt,iDeb,iCred]=['date','description','amount','debit','credit'].map(col);
   if(iDate<0 || iDesc<0 || (iAmt<0 && (iDeb<0 || iCred<0))) throw new BankCsvError('MISSING_COLUMNS');

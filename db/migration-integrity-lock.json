@@ -1,7 +1,7 @@
 {
   "version": 1,
   "algorithm": "git-blob-sha1",
-  "lockedThrough": 51,
+  "lockedThrough": 52,
   "migrations": [
     {
       "file": "001_draft_storage.sql",
@@ -257,6 +257,11 @@
       "file": "051_runtime_issuance_security_definer_guards.sql",
       "gitBlobSha1": "29ff8e2fd36375576e1765bb03e972e30aec4829",
       "bytes": 10182
+    },
+    {
+      "file": "052_incident_register.sql",
+      "gitBlobSha1": "9f1b079010dd0c16b197b717206e649e0d7b321f",
+      "bytes": 3158
     }
   ]
 }

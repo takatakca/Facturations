@@ -91,6 +91,7 @@ function loadConfig(env = process.env) {
     throw new Error('FACTURATIONS_STRIPE_ALLOW_TEST_MODE requires FACTURATIONS_STRIPE_WEBHOOK_SECRET');
   }
   const stripeAllowTestMode = rawTestMode === '1';
+  const browserOrigin = (env.FACTURATIONS_PUBLIC_ORIGIN || '').trim();
 
   // Receipt vault is optional and fail-closed. The directory must be a mounted,
   // persistent private volume in production; keys stay only in the private env.
@@ -129,7 +130,6 @@ function loadConfig(env = process.env) {
 
   // Browser login is opt-in and fails closed unless its separate encryption key,
   // a dedicated database and exact external HTTPS origin are ALL configured.
-  const browserOrigin = (env.FACTURATIONS_PUBLIC_ORIGIN || '').trim();
   const totpEncryptionKeyHex = (env.FACTURATIONS_TOTP_ENCRYPTION_KEY || '').trim();
   if (Boolean(browserOrigin) !== Boolean(totpEncryptionKeyHex)) {
     throw new Error('FACTURATIONS_PUBLIC_ORIGIN and FACTURATIONS_TOTP_ENCRYPTION_KEY must be configured together');

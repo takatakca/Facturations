@@ -240,3 +240,6 @@ Aucun contournement, aucune migration, aucun déploiement, aucun merge, aucune f
 ## Correctif CI — 8 décembre 2026, 04:10 EST
 
 Le premier commit du parcours de revue `017f0f49` a échoué au contrôle syntaxique Node 20/22 : les apostrophes SQL `OWNER`/`MANUAL_ENTRY`/`CAD` avaient été sur-échappées dans les chaînes JavaScript. Correctif appliqué sur le même PR : séquences d'échappement ramenées à une seule barre oblique, garde Content-Type ajoutée à la route POST et assertion de rendu alignée sur le libellé français. Ne certifier que le nouveau HEAD après CI complète.
+
+
+Second CI correction 04:10 EST : la garde Content-Type utilisait une expression régulière avec les barres obliques inverses sur-échappées (invalid regular expression flags). Corrigée en regex JS littérale valide; certification à refaire sur le HEAD suivant.

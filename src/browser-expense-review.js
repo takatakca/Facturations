@@ -54,7 +54,7 @@ function attachBrowserExpenseReview(server,{origin,businessId,encryptionKeyHex,s
   if(req.headers.authorization!==undefined||req.headers['x-admin-key']!==undefined)return deny(res,401);
   const token=readStaffSessionCookie(req.headers.cookie);if(!token)return deny(res,401);
   if(req.method==='POST'&&(req.headers.origin!==origin||req.headers.host!==new URL(origin).host||(req.headers['sec-fetch-site']!==undefined&&req.headers['sec-fetch-site']!=='same-origin')))return deny(res,403);
-  if(req.method==='POST'&&!/^application\\/x-www-form-urlencoded(?:\\s*;\\s*charset=utf-8)?$/i.test(req.headers['content-type']||''))return deny(res,415);
+  if(req.method==='POST'&&!/^application\/x-www-form-urlencoded(?:\s*;\s*charset=utf-8)?$/i.test(req.headers['content-type']||''))return deny(res,415);
   if(req.method==='POST'&&!/^application\/x-www-form-urlencoded(?:\s*;\s*charset=utf-8)?$/i.test(req.headers['content-type']||''))return deny(res,415);
   try{
    const owner=await staffAuthStore.getSession(token);if(!owner||owner.businessId!==businessId)return deny(res,401);if(owner.role!=='OWNER')return deny(res,403);

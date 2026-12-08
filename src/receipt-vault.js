@@ -121,7 +121,7 @@ function createReceiptVault({ directory, keys, activeKeyId } = {}) {
     const target = path.join(directory, objectKey(businessId, fingerprint));
     try {
       const stat = fs.lstatSync(target);
-      if (!stat.isFile() || stat.isSymbolicLink()) throw new ReceiptVaultError('RECEIPT_CORRUPT');
+      if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0) throw new ReceiptVaultError('RECEIPT_CORRUPT');
       blob = fs.readFileSync(target);
     } catch (error) {
       if (error instanceof ReceiptVaultError) throw error;

@@ -21,7 +21,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
    - `FACTURATIONS_TOTP_ENCRYPTION_KEY` : clé privée hexadécimale de 32 octets, persistante.
    - `FACTURATIONS_TRUST_PROXY=1`
    - `PORT` si l'hébergement le requiert (par défaut 3000).
-   Optionnel, **laisser absent tant que le oui de Matt n'est pas donné** (la route d'envoi SMTP répond alors 404) : `FACTURATIONS_SMTP_HOST`, `FACTURATIONS_SMTP_USER`, `FACTURATIONS_SMTP_PASSWORD`, `FACTURATIONS_SMTP_FROM`, `FACTURATIONS_SMTP_PORT` (465 par défaut, TLS implicite). Les cinq se posent ensemble ou pas du tout.
+   Optionnel, **laisser absent tant que le oui de Matt n'est pas donné** (la route d'envoi SMTP répond alors 404) : `FACTURATIONS_SMTP_HOST`, `FACTURATIONS_SMTP_USER`, `FACTURATIONS_SMTP_PASSWORD`, `FACTURATIONS_SMTP_FROM`, `FACTURATIONS_SMTP_PORT` (décision Matt : `smtp.gmail.com:587` avec STARTTLS; le port 465 utilise le TLS implicite). Les cinq se posent ensemble ou pas du tout.
    Aucun de ces secrets ou valeurs de locataire ne doit être committé ou transmis dans les journaux publics.
 3. Déployer le conteneur à partir du SHA autorisé. Si le terminal reste inaccessible lorsque le conteneur est `unhealthy` faute de schéma, utiliser **l'exécution de commande administrative sur le conteneur prévu à cet effet**, plutôt que désactiver les gardes de sécurité. L'application sans base migrée n'est pas `ready`.
 4. Pour préparer **uniquement la base Facturations**, donner au processus opérateur `FACTURATIONS_MIGRATION_DATABASE_URL` (compte migrateur distinct), `FACTURATIONS_RUNTIME_DB_ROLE`, `FACTURATIONS_RUNTIME_DB_PASSWORD`. Sauvegarde et contrôle du nom de base avant tout changement.

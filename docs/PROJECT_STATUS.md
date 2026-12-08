@@ -1,3 +1,11 @@
+## REPRISE — SMTP et CI, 8 décembre 2026
+
+- CI 4/4 réussie sur le HEAD précédent `ffa3f8fd1152fdbc17182b624e8b09317631fced` : Wave Node20/22, Chromium editor, Chromium MFA/PostgreSQL, runtime DB least privilege.
+- Réconciliation documentaire du choix propriétaire G2 : Gmail `smtp.gmail.com:587` avec STARTTLS (`secure:false`, `requireTLS:true`); port 465 = TLS implicite. `.env.example`, runbook de mise en service et recette SMTP alignés. Aucun secret d'application ni test d'envoi réel effectué.
+- Le port et le protocole sont codés/testés; le secret Gmail, la configuration privée Coolify et la preuve de livraison réelle restent absents. Aucun envoi externe sans autorisation explicite par item.
+- Le commit de documentation suivant relance la CI; vérifier son HEAD exact avant toute certification.
+- LIVE bloqué : Opera Browser Connector non connecté, Coolify inaccessible, /health et /ready non accessibles depuis cette session; base dédiée, 53/53, runtime grants, backup/restore production, OWNER/MFA, SHA servi non vérifiés.
+
 ## REPRISE — 8 décembre 2026, 02:48 EST (résultat CI)
 
 - PR #229 HEAD `d3c37eb9ad53796b6395af09fdbae96ed1b32a7f` : **4/4 workflows GitHub Actions réussis** : Wave connector/draft tests, Chromium editor smoke, Chromium MFA/PostgreSQL, runtime DB least privilege. Node 20 et Node 22 ont passé `npm run check`, contrôle docs, `npm test` (481 tests, 0 échec) et backup/restore PostgreSQL synthétique (45 tables / 815 lignes). La preuve synthétique ne vaut pas preuve production.

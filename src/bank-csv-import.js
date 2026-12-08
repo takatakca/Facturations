@@ -87,7 +87,12 @@ function parseBankCsv({businessId,text}){
   if(Buffer.byteLength(text,'utf8')>MAX_BYTES) throw new BankCsvError('INPUT_TOO_LARGE');
   const records=parseRecords(text.replace(/^﻿/,''));
   const header=(records.shift()||[]).map(h=>h.trim().toLowerCase());
-  const normalizedHeaders=new Set();\n  for(const name of header){\n    if(normalizedHeaders.has(name)) throw new BankCsvError('DUPLICATE_HEADERS');\n    normalizedHeaders.add(name);\n  }\n  const col=n=>header.indexOf(n);
+  const normalizedHeaders=new Set();
+  for(const name of header){
+    if(normalizedHeaders.has(name)) throw new BankCsvError('DUPLICATE_HEADERS');
+    normalizedHeaders.add(name);
+  }
+  const col=n=>header.indexOf(n);
   const [iDate,iDesc,iAmt,iDeb,iCred]=['date','description','amount','debit','credit'].map(col);
   if(iDate<0 || iDesc<0 || (iAmt<0 && (iDeb<0 || iCred<0))) throw new BankCsvError('MISSING_COLUMNS');
   if(records.length>MAX_ROWS) throw new BankCsvError('TOO_MANY_ROWS');

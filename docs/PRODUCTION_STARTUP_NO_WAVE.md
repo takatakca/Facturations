@@ -31,7 +31,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
    npm run ops:prepare-db -- --confirm=APPLY_FACTURATIONS_MIGRATIONS
    npm run check:runtime-db
    ```
-   Le script refuse les tables étrangères, une migration déjà altérée, une base non reconnue et l'utilisation de la même URL de migration/runtime. Le total attendu sur `main` (2027c92 et suivants) est **51 migrations** (001–051, verrou `db/migration-integrity-lock.json`); `npm run check:migrations` doit afficher « verified 001-051 » avant d'appliquer. Une base restée à 48 ou 49 n'a pas 049 (SMTP) ni 050/051 (renommage FACTURATIONS, gardes `SECURITY DEFINER` de l'émission sous le rôle runtime) : relancer `ops:prepare-db`, jamais renuméroter ni réécrire une migration verrouillée.
+   Le script refuse les tables étrangères, une migration déjà altérée, une base non reconnue et l'utilisation de la même URL de migration/runtime. Le total attendu sur `main` (2027c92 et suivants) est **52 migrations** (001–052, verrou `db/migration-integrity-lock.json`); `npm run check:migrations` doit afficher « verified 001-052 » avant d'appliquer. Une base restée à 48 ou 49 n’a pas 049 (SMTP) ni 050/051 (renommage FACTURATIONS, gardes `SECURITY DEFINER` de l'émission sous le rôle runtime) : relancer `ops:prepare-db`, jamais renuméroter ni réécrire une migration verrouillée.
 6. Redémarrer le conteneur, installer/renouveler un certificat public valide pour **facturations.bolon.ca**, vérifier le routage du proxy, bloquer l'exposition directe du port Node, puis exécuter :
    ```bash
    npm run ops:verify-production
@@ -46,8 +46,8 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
 | # | Étape | Preuve attendue | Statut au 2026-12-07 |
 |---|---|---|---|
 | 1 | Révision déployée | l'image Coolify porte le SHA de `main` voulu (≥ 9e63d5a), relevé dans l'interface Coolify ; `/health` n'expose pas le SHA, donc `releaseShaVerified` reste `false` | non relevé |
-| 2 | `check:migrations` | « verified 001-051 » | vérifié en CI seulement |
-| 3 | `ops:prepare-db` | 51/51 appliquées sur la base dédiée, nom de base contrôlé avant | non fait |
+| 2 | `check:migrations` | « verified 001-052 » | vérifié en CI seulement |
+| 3 | `ops:prepare-db` | 52/52 appliquées sur la base dédiée, nom de base contrôlé avant | non fait |
 | 4 | `check:runtime-db` | matrice de privilèges du rôle runtime conforme | non fait |
 | 5 | `ops:verify-production` / workflow `production-readonly-proof` | `/health` et `/ready` 200, TLS de confiance | **200 / 200 observés** (runs 47718444415 et 47720071826), SHA non prouvé |
 | 6 | `ops:bootstrap-owner` + login OWNER FR/EN avec MFA | session valide, refus inter-locataires | non fait |

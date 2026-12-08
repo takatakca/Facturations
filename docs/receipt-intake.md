@@ -14,6 +14,7 @@ Les trois variables suivantes doivent être définies ensemble, sinon l'API rest
 - `FACTURATIONS_RECEIPT_VAULT_DIRECTORY` : chemin absolu vers un volume privé durable monté.
 - `FACTURATIONS_RECEIPT_VAULT_KEYS_JSON` : trousseau JSON (1 à 8 identifiants → clés hexadécimales de 32 octets).
 - `FACTURATIONS_RECEIPT_VAULT_ACTIVE_KEY_ID` : clé active présente dans le trousseau.
+- `FACTURATIONS_RECEIPT_VAULT_PERSISTENCE_ACK=1` : attestation explicite de l'opérateur que le chemin est un volume persistant dédié.
 
 La clé est distincte de la clé TOTP. Aucun secret n'est committé. Le code ne peut pas prouver qu'un chemin est un volume persistant : l'opérateur doit confirmer le montage Coolify, les permissions, les sauvegardes chiffrées, la restauration et la rotation des clés avant d'activer les variables.
 

@@ -9,7 +9,7 @@ test('defaults to port 3000 and leaves all credentials and database absent', () 
   assert.deepEqual(loadConfig({}), { nodeEnv: 'development', productionMode: false, trustProxy: false,
     port: 3000, adminKey: '', waveToken: '', databaseUrl: '', businessId: '',
     browserOrigin: '', totpEncryptionKeyHex: '', integrationEnabled: false,
-    integrationWritesEnabled: false, integrationIssuer: '', integrationAudience: '', integrationSecret: '', stripeWebhookSecret: '', stripeAllowTestMode: false });
+    integrationWritesEnabled: false, integrationIssuer: '', integrationAudience: '', integrationSecret: '', stripeWebhookSecret: '', stripeAllowTestMode: false, receiptVault: null });
 });
 
 test('accepts port zero, trims token and dedicated database settings', () => {
@@ -21,7 +21,7 @@ test('accepts port zero, trims token and dedicated database settings', () => {
     databaseUrl: 'postgresql://localhost/facturations', businessId: 'business-one',
     browserOrigin: '', totpEncryptionKeyHex: '', integrationEnabled: false,
     integrationWritesEnabled: false, integrationIssuer: '', integrationAudience: '', integrationSecret: '',
-    stripeWebhookSecret: '', stripeAllowTestMode: false,
+    stripeWebhookSecret: '', stripeAllowTestMode: false, receiptVault: null,
   });
 });
 
@@ -222,4 +222,22 @@ test('diagnosis leaves valid configs and value errors unchanged', () => {
   assert.deepEqual(loadConfigWithDiagnosis(base), loadConfig(base));
   assert.throws(() => loadConfigWithDiagnosis({ PORT: 'abc' }),
     { message: 'PORT must be an integer from 0 to 65535' });
+});
+
+test('receipt vault configuration is optional, all-or-nothing and keeps keys as buffers',()=>{
+  const env={...base,FACTURATIONS_PUBLIC_ORIGIN:'https://facturations.example.test',
+    FACTURATIONS_TOTP_ENCRYPTION_KEY:'ab'.repeat(32),
+    FACTURATIONS_RECEIPT_VAULT_DIRECTORY:'/var/lib/facturations/receipts',
+    FACTURATIONS_RECEIPT_VAULT_KEYS_JSON:JSON.stringify({k1:'cd'.repeat(32)}),
+    FACTURATIONS_RECEIPT_VAULT_ACTIVE_KEY_ID:'k1'};
+  const config=loadConfig(env);
+  assert.equal(config.receiptVault.directory,'/var/lib/facturations/receipts');
+  assert.equal(config.receiptVault.activeKeyId,'k1');
+  assert.ok(Buffer.isBuffer(config.receiptVault.keys.k1));
+  assert.equal(config.receiptVault.keys.k1.length,32);
+  assert.throws(()=>loadConfig({...env,FACTURATIONS_RECEIPT_VAULT_DIRECTORY:''}),/Receipt vault requires/);
+  assert.throws(()=>loadConfig({...env,FACTURATIONS_RECEIPT_VAULT_DIRECTORY:'relative/path'}),/Receipt vault requires/);
+  assert.throws(()=>loadConfig({...env,FACTURATIONS_RECEIPT_VAULT_KEYS_JSON:'not-json'}),/JSON object/);
+  assert.throws(()=>loadConfig({...env,FACTURATIONS_RECEIPT_VAULT_KEYS_JSON:JSON.stringify({k1:'short'})}),/invalid key/);
+  assert.throws(()=>loadConfig({...env,FACTURATIONS_RECEIPT_VAULT_ACTIVE_KEY_ID:'missing'}),/absent from the keyring/);
 });

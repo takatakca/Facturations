@@ -53,3 +53,16 @@ test('structural errors throw stable codes',()=>{
   const many='date,description,amount\n'+'2026-12-01,x,1\n'.repeat(MAX_ROWS+1);
   assert.equal(code(()=>parseBankCsv({businessId:B,text:many})),'TOO_MANY_ROWS');
 });
+
+test('strict CSV grammar rejects characters after a closing quote',()=>{
+  assert.equal(code(()=>parseBankCsv({businessId:B,text:'date,description,amount\\n2026-12-01,"Shop"x,1\\n'})),'INVALID_CSV_QUOTE');
+});
+
+test('strict CSV grammar rejects quotes inside unquoted fields',()=>{
+  assert.equal(code(()=>parseBankCsv({businessId:B,text:'date,description,amount\\n2026-12-01,Sh"op,1\\n'})),'INVALID_CSV_QUOTE');
+});
+
+test('headers are normalized before duplicate detection',()=>{
+  assert.equal(code(()=>parseBankCsv({businessId:B,text:'date,description,amount, Amount\\n2026-12-01,Shop,1,2\\n'})),'DUPLICATE_HEADERS');
+  assert.equal(code(()=>parseBankCsv({businessId:B,text:'date,description,amount,\\n2026-12-01,Shop,1,2\\n'})),'DUPLICATE_HEADERS');
+});

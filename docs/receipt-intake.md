@@ -61,3 +61,6 @@ HEAD certifié avant mise à jour documentaire : `546b094a8df2b986f89be0cef5c79c
 ## CI finale du parcours reçu/dépense — 8 décembre 2026
 
 HEAD documentaire exact `2cbbe17f637082cec2a18b58ecc802263c61b4c3` : 4/4 workflows PR SUCCESS. Node20/22 : 489 tests, 488 pass, 0 fail; `npm run check`, vérification docs, Chromium Editor, MFA/PostgreSQL et runtime least privilege PASS. Backup/restore CI synthétique 45 tables/815 lignes. Le parcours OWNER de revue des reçus, upload conditionnel au coffre et brouillons/approbations append-only est couvert par la CI; aucun test LIVE ni vraie sauvegarde production.
+
+
+HEAD documentaire `7a2787522ea70114dd94138a72da32467cad922a` certifié 4/4 workflows PR SUCCESS le 8 décembre 2026. Node20/22 489 tests, 488 pass, 0 fail; drill CI synthétique 45 tables/815 lignes. Aucune homologation production.

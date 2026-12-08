@@ -288,3 +288,10 @@ Correction CI formulaire upload : `renderPage` reçoit maintenant explicitement 
 - Main `c80cf7b2` inchangé; PR #229 ouverte/non fusionnée; PR #227 ouverte/non fusionnée (`1b071a1a`, parseur pur sans persistance). Aucun merge.
 - Production toujours NO-GO : Opera Browser Connector « Browser not connected »; Coolify/volume, clé coffre, PostgreSQL réel 53/53, backup/restore réel, OWNER/MFA, SMTP réel et SHA servi non vérifiés.
 - Restant produit : OCR certifié hôte, antivirus, rétention/logs accès, import bancaire persistant/rapprochement, grand livre double entrée, Stripe Checkout autonome. Émission native 048–051 existe dans le code mais pas homologuée LIVE; SMTP réel non testé.
+
+
+## Synchronisation finale 04:10 EST — HEAD 7a278752
+
+Le commit `7a2787522ea70114dd94138a72da32467cad922a` (notes de projet) est certifié CI PR 4/4 SUCCESS : Wave connector/draft tests, Chromium editor, MFA/PostgreSQL, runtime DB least privilege. Node20/22 : 489 tests, 488 pass, 0 fail; backup/restore CI synthétique 45 tables/815 lignes. PR #229 ouverte/non fusionnée; #227 ouverte/non fusionnée, HEAD `1b071a1a`, CI 4/4 confirmée par commentaire; main `c80cf7b2` inchangé.
+
+Parcours OWNER reçu/dépense disponible dans le code de PR #229. Restent produit : OCR hôte, antivirus, rétention/logs, import bancaire persistant/rapprochement, grand livre double entrée, Stripe Checkout. Les huit gates LIVE restent non vérifiés; Opera Browser not connected, Coolify non accessible. NO-GO maintenu.

@@ -40,34 +40,49 @@ async function setup(role='OWNER'){
 }
 function headers(cookie,extra={}){return {Host:'facturations.example.test',Origin:'https://facturations.example.test',
   'Sec-Fetch-Site':'same-origin',Cookie:cookie,...extra};}
+function request(url,{method='GET',headers={},body}={}){
+  const target=new URL(url);
+  return new Promise((resolve,reject)=>{
+    const req=http.request({hostname:target.hostname,port:target.port,path:target.pathname,method,headers},res=>{
+      const chunks=[];res.on('data',chunk=>chunks.push(chunk));res.on('end',()=>{
+        const bytes=Buffer.concat(chunks);
+        resolve({status:res.statusCode,headers:res.headers,body:bytes,json:()=>JSON.parse(bytes.toString('utf8'))});
+      });
+    });
+    req.on('error',reject);req.end(body);
+  });
+}
 test('OWNER can obtain CSRF and upload a private encrypted receipt',async t=>{
   const ctx=await setup();t.after(()=>ctx.server.close());
-  const meta=await fetch(ctx.url+'/internal/receipts',{headers:headers(ctx.cookie)});
+  const meta=await request(ctx.url+'/internal/receipts',{headers:headers(ctx.cookie)});
   assert.equal(meta.status,200);
-  const {csrf,maxBytes,mimeTypes}=await meta.json();
+  const {csrf,maxBytes,mimeTypes}=meta.json();
   assert.equal(maxBytes,15*1024*1024);assert.deepEqual(mimeTypes,['application/pdf','image/jpeg','image/png']);
-  const uploaded=await fetch(ctx.url+'/internal/receipts',{method:'POST',headers:headers(ctx.cookie,{
+  const uploaded=await request(ctx.url+'/internal/receipts',{method:'POST',headers:headers(ctx.cookie,{
     'Content-Type':'application/pdf','X-Receipt-Filename':'receipt.pdf','X-CSRF-Token':csrf,
+    'Content-Length':String(PDF.length),
   }),body:PDF});
   assert.equal(uploaded.status,201);
-  const result=await uploaded.json();
+  const result=uploaded.json();
   assert.equal(result.id,RECEIPT);assert.equal(result.status,'REVIEW_REQUIRED');
   assert.equal(result.accountingPosted,false);assert.equal(result.customerMessageSent,false);assert.equal(result.paymentTriggered,false);
   const object= require('node:fs').readFileSync(require('node:path').join(ctx.directory,require('node:fs').readdirSync(ctx.directory)[0]));
   assert.ok(!object.includes(Buffer.from('synthetic receipt')));
-  const download=await fetch(ctx.url+'/internal/receipts/'+RECEIPT+'/content',{headers:headers(ctx.cookie)});
+  const download=await request(ctx.url+'/internal/receipts/'+RECEIPT+'/content',{headers:headers(ctx.cookie)});
   assert.equal(download.status,200);assert.equal(download.headers.get('content-type'),'application/pdf');
-  assert.deepEqual(Buffer.from(await download.arrayBuffer()),PDF);
+  assert.deepEqual(download.body,PDF);
 });
 test('OWNER upload refuses invalid CSRF and non-PDF bytes',async t=>{
   const ctx=await setup();t.after(()=>ctx.server.close());
-  const badCsrf=await fetch(ctx.url+'/internal/receipts',{method:'POST',headers:headers(ctx.cookie,{
+  const badCsrf=await request(ctx.url+'/internal/receipts',{method:'POST',headers:headers(ctx.cookie,{
     'Content-Type':'application/pdf','X-Receipt-Filename':'receipt.pdf','X-CSRF-Token':'x'.repeat(43),
+    'Content-Length':String(PDF.length),
   }),body:PDF});
   assert.equal(badCsrf.status,403);
-  const meta=await (await fetch(ctx.url+'/internal/receipts',{headers:headers(ctx.cookie)})).json();
-  const badFile=await fetch(ctx.url+'/internal/receipts',{method:'POST',headers:headers(ctx.cookie,{
+  const meta=(await request(ctx.url+'/internal/receipts',{headers:headers(ctx.cookie)})).json();
+  const badFile=await request(ctx.url+'/internal/receipts',{method:'POST',headers:headers(ctx.cookie,{
     'Content-Type':'application/pdf','X-Receipt-Filename':'receipt.pdf','X-CSRF-Token':meta.csrf,
+    'Content-Length':String(Buffer.byteLength('not a PDF')),
   }),body:Buffer.from('not a PDF')});
   assert.equal(badFile.status,422);
   assert.equal(ctx.records.size,0);

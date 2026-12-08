@@ -110,7 +110,7 @@ function loadConfig(env = process.env) {
     if(!parsedKeys||typeof parsedKeys!=='object'||Array.isArray(parsedKeys)||Object.keys(parsedKeys).length<1||Object.keys(parsedKeys).length>8){
       throw new Error('FACTURATIONS_RECEIPT_VAULT_KEYS_JSON must contain 1 to 8 keys');
     }
-    const keys={};
+    const keys=Object.create(null);
     for(const [id,hex] of Object.entries(parsedKeys)){
       if(!/^[A-Za-z0-9._-]{1,64}$/.test(id)||typeof hex!=='string'||!/^[a-f0-9]{64}$/i.test(hex)){
         throw new Error('Receipt vault keyring contains an invalid key');

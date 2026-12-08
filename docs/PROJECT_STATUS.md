@@ -260,3 +260,6 @@ L'écran OWNER inclut maintenant un formulaire fichier PDF/JPEG/PNG si et seulem
 
 
 Correctif de construction du formulaire d'upload : script navigateur local construit en lignes concaténées, chargé par `<script src>` same-origin (CSP script-src 'self'); route JS OWNER-only. Le formulaire n'apparaît que si le coffre privé est configuré. CI à certifier sur le nouveau HEAD.
+
+
+Correctif upload navigateur : le fichier de route revue a été restauré depuis le dernier HEAD CI vert après une erreur de patch textuel qui avait tronqué le fichier. Le formulaire et script local sont réappliqués proprement, script-src 'self', route OWNER-only, affichage conditionnel à la présence du coffre. La nouvelle CI est obligatoire; le HEAD précédent reste le dernier état CI vert.

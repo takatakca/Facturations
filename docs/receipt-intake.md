@@ -48,3 +48,6 @@ Lorsque les quatre variables privées du coffre sont présentes, la page de revu
 
 
 Le script d'upload est un fichier logique servi par la route OWNER-only `/internal/receipts/upload.js` avec `script-src 'self'`; la page ne charge aucun script tiers. Le formulaire et son script sont absents si le coffre n'est pas configuré.
+
+
+Formulaire de téléversement navigateur : affiché uniquement si le coffre privé est configuré; script local servi à OWNER par `/internal/receipts/upload.js`, même origine, CSP `script-src 'self'`, pas de CDN. L'API existante applique le CSRF, le MIME, la signature et la limite de 15 Mio.

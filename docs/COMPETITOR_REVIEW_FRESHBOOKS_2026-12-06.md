@@ -61,3 +61,21 @@ La branche PR #186 livre une première brique locale : vérification extension/M
 - Aucun secret, relevé bancaire ou justificatif client ne doit être publié dans GitHub ou la note Drive de relève.
 
 Signé GPT-6 / ChatGPT — 6 décembre 2026.
+
+## Actualisation concurrentielle — 8 décembre 2026 (FreshBooks Canada)
+
+### Tarifs catalogue et promotions
+La page officielle canadienne affiche les prix catalogue réguliers suivants : Lite 26 CAD/mois (5 clients), Plus 42 CAD/mois (50 clients), Premium 72 CAD/mois (clients illimités) et Select sur devis. Les offres promotionnelles visibles au moment de la consultation ne sont pas les prix catalogue et peuvent changer. Les forfaits annuels indiquent une remise supplémentaire de 10 %.
+Sources : https://www.freshbooks.com/en-ca/pricing ; https://www.freshbooks.com/2026-faq-price-change
+
+### Différenciation par plan
+- Lite : factures, estimations, dépenses, paiements en ligne, import bancaire automatisé, rapports fiscaux.
+- Plus : propositions, retainers, scan des reçus de dépenses, accès comptable, rapports comptables, comptabilité double entrée et rapprochement bancaire.
+- Premium : reçus de factures avec extraction multi-lignes, rentabilité de projets, modèles d'emails personnalisés et comptes fournisseurs.
+- Select : migration, support dédié, multi-lignes automatisées et options de paiements avancées.
+
+### Facturations — situation réelle après main c80cf7b2
+Les migrations 052 (registre d'incidents) et 053 (reçus/dépenses), le coffre local AES-256-GCM et l'OCR local en suggestion ont été fusionnés. Toutefois, aucun endpoint privé d'upload/téléchargement, aucune intégration du coffre à un volume persistant de production, aucune clé privée de coffre déployée ni aucun test E2E sur Coolify n'est attesté. L'import CSV strict est proposé par PR #227, CI 4/4 mais non fusionné et toujours sans route ni persistance bancaire. Le rapprochement bancaire, grand livre complet, Checkout autonome, devis/récurrence persistés, projets/temps et livraison opérationnelle demeurent des écarts. Le code de frais de retard est une règle pure, pas une exécution client; revue juridique requise.
+
+### Conclusion concurrentielle
+FreshBooks conserve un avantage d'intégration fonctionnelle de bout en bout : facturation, paiement, reçus, dépenses, import bancaire, rapprochement et rapports. Facturations a un avantage potentiel de contrôle souverain et d'intégration TAKATAK, mais doit achever les routes privées, le stockage durable, les contrôles humains, la réconciliation bancaire et l'homologation LIVE avant de revendiquer une parité. Aucun achat, essai payant ou fournisseur externe engagé.

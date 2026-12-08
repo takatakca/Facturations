@@ -186,3 +186,28 @@ La PR #163 a exécuté avec succès les workflows de tests Node 20/22, Chromium 
 ## Où continuer
 
 Consulter [`TASK_QUEUE.md`](TASK_QUEUE.md), puis [`AGENT_HANDOFF.md`](AGENT_HANDOFF.md). Toute affirmation de réussite doit citer le SHA, les checks et une preuve réelle correspondant à son périmètre.
+
+
+## REPRISE FACTUELLE — 8 décembre 2026, 03:35 EST
+
+### État des contrôles externes
+- Le workflow GitHub `Public production HTTPS evidence` est actif. Dernière exécution planifiée trouvée : run **47966537385**, lancée le 8 décembre à **01:55:02Z** (20:55 EST le 7 décembre), sur SHA source `fe6233cf699c7291c5d990bc274a8851d7a4f540`.
+- Son job `public-https-and-readiness` a réellement observé à 01:55:16Z : HTTPS/TLS autorisé, certificat valide jusqu'au 6 mars 2027, `/health` HTTP 200 et `/ready` HTTP 200. La sortie déclare explicitement `releaseShaVerified:false` : elle ne prouve pas le SHA servi, les migrations 53/53, le rôle runtime, OWNER/MFA ni les parcours métier.
+- Cette preuve est horodatée et historique; elle ne vaut pas une nouvelle vérification à 03:35 EST. Les tentatives actuelles d'ouverture externe de `/health` et `/ready` depuis cet environnement sont inaccessibles. Ne pas extrapoler la réussite passée en statut LIVE courant.
+- Opera Browser Connector `list_tabs` retombe sur `Browser not connected`; l'autorisation propriétaire « Allow AI connection » et la connexion Opera sont toujours nécessaires. Aucun outil Coolify/terminal dédié n'est connecté ici.
+
+### Huit gates LIVE — état de preuve
+1. Opera connecté / « Allow AI connection » : BLOQUÉ, connecteur non connecté.
+2. Coolify + volume persistant dédié et permissions : NON VÉRIFIÉ; accès propriétaire requis.
+3. Clé privée du coffre et paramètres privés : NON VÉRIFIÉ; aucun secret demandé ni affiché.
+4. PostgreSQL Facturations dédié, ledger 53/53, rôle runtime + `check:runtime-db` : NON VÉRIFIÉ; le lock Git 001–053 et les tests CI ne sont pas la base réelle.
+5. Sauvegarde chiffrée et restauration réelle hors production : NON VÉRIFIÉ; drill CI 45 tables/815 lignes est synthétique seulement.
+6. OWNER réel + MFA et isolation inter-entreprises : NON VÉRIFIÉ en production.
+7. SMTP réel Gmail `smtp.gmail.com:587` STARTTLS : secret/app password absent; test de livraison exige accord explicite distinct de Matt et destination contrôlée. Aucun email envoyé.
+8. SHA servi par Coolify : NON VÉRIFIÉ. Le probe public indique explicitement `releaseShaVerified:false`.
+
+### État produit — pas encore 100 %
+PR #229 fournit les routes privées OWNER-only pour le coffre, mais pas l'interface de revue, le workflow dépense persistée/approbation, antivirus, rétention ni journal d'accès. OCR local reste non certifié sur l'hébergement. PR #227 est un parseur CSV pur; import bancaire connecté et rapprochement ne sont pas livrés. Grand livre/double entrée complet, Checkout autonome, récurrence persistée, propositions et suivi projets/temps restent des écarts.
+
+### Décision
+Aucun contournement, aucune migration, aucun déploiement, aucun merge, aucune facture/paiement/remboursement ni aucun email externe. Courriel `TERMINÉ — Facturations` non envoyé. Reprendre par accès Opera/Coolify du propriétaire et preuves réelles dans l'ordre du runbook.

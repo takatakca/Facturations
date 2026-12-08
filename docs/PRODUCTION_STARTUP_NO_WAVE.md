@@ -65,3 +65,10 @@ Ne déclarer « LIVE » qu'après les lignes 1 à 7 prouvées ; la ligne 5 seule
 - **Stripe Checkout LIVE, émission native et SMTP métier** : non homologués; aucun paiement, aucune facture ni aucun courriel réel envoyé. PR #186 ne fournit qu'un précontrôle local des justificatifs.
 
 Cette procédure n'active ni émission, ni livraison, ni paiement, ni migration par un simple `git push`. Les interventions réelles doivent utiliser le compte d'hébergement et la base exclusivement dédiés à Facturations.
+
+
+## Reprise de preuve — 8 décembre 2026, 03:35 EST
+
+Dernier workflow public planifié trouvé : run 47966537385, lancé 2026-12-08T01:55:02Z sur le commit source fe6233cf699c7291c5d990bc274a8851d7a4f540. Le log de `public-https-and-readiness` confirme 2026-12-08T01:55:16Z : certificat TLS autorisé (expiration 2027-03-06T20:06:13Z), `/health` HTTP 200, `/ready` HTTP 200. La preuve indique `releaseShaVerified:false`. Elle est antérieure à la reprise 03:35 EST et ne démontre pas le SHA servi, le ledger 53/53, les privilèges runtime, le backup/restore réel, OWNER/MFA ou SMTP.
+
+À 03:35 EST, l'Opera Browser Connector répond `Browser not connected`; les ouvertures externes actuelles de /health et /ready sont inaccessibles depuis l'environnement courant. Coolify, volume, clés et base dédiée ne sont pas accessibles. Statut : preuve HTTP/TLS historique seulement, aucun GO LIVE.

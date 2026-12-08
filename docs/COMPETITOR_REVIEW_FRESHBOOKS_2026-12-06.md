@@ -101,3 +101,14 @@ PR #227 corrige la grammaire CSV mais ne connecte pas encore le parseur à une r
 
 ### Conclusion stratégique
 FreshBooks garde l'avantage sur l'intégration prête à l'emploi et la profondeur comptable. Facturations doit se différencier par l'intégration TAKATAK, les flux OWNER/MFA, l'isolation multi-entreprise, les approbations explicites et l'hébergement maîtrisé — uniquement après certification LIVE. Priorité produit recommandée : homologuer le coffre et la route de reçus, compléter le workflow de dépense contrôlée, connecter l'import/rapprochement bancaire, puis livrer le grand livre et les rapports. Ne pas annoncer de parité avant tests fonctionnels réels.
+
+
+## Relevé concurrentiel complémentaire — 8 décembre 2026, 03:35 EST
+
+La page officielle FreshBooks consultée aujourd'hui expose un sélecteur de devise/pays et la capture web courante affiche USD par défaut : Lite 23 USD/mois catalogue, Plus 43 USD/mois, Premium 70 USD/mois, avec une promotion affichée de 80 % pour trois mois. Ne pas convertir ces montants en CAD ni les comparer à l'ancienne capture CAD sans sélectionner explicitement la devise CAD; l'aide FreshBooks confirme que les prix varient par devise/pays et que des promotions peuvent être affichées.
+
+Répartition des fonctions affichée : Lite inclut factures, estimations, dépenses, paiements, rapports fiscaux, import bancaire automatisé et suivi du temps; Plus ajoute propositions, retainers, capture OCR des reçus de dépenses, rapports comptables, accès comptable, grand livre/double entrée et rapprochement; Premium ajoute capture des lignes de factures fournisseurs, comptes fournisseurs et rentabilité projet; Select ajoute notamment capture multi-lignes et accompagnement/migration. La capture de reçus pour dépenses est disponible au Canada, États-Unis et Royaume-Uni sur Plus/Premium/Select selon l'aide officielle. La réconciliation bancaire est réservée à Plus/Premium/Select.
+
+Sources officielles consultées : https://www.freshbooks.com/pricing ; https://support.freshbooks.com/hc/en-us/articles/360006873232-What-is-the-pricing ; https://support.freshbooks.com/hc/en-us/articles/4411170164109-How-do-I-scan-my-expense-receipts ; https://support.freshbooks.com/hc/en-us/articles/360040117691-How-do-I-set-up-bank-reconciliation .
+
+Conclusion inchangée : FreshBooks est plus complet sur les workflows comptables prêts à l'emploi. Facturations doit d'abord fermer ses gates d'infrastructure, puis compléter reçus/dépenses, rapprochement et double entrée; ne pas annoncer de parité. Prix CAD non revalidés dans la capture USD actuelle.

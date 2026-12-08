@@ -51,3 +51,8 @@ Le script d'upload est un fichier logique servi par la route OWNER-only `/intern
 
 
 Formulaire de téléversement navigateur : affiché uniquement si le coffre privé est configuré; script local servi à OWNER par `/internal/receipts/upload.js`, même origine, CSP `script-src 'self'`, pas de CDN. L'API existante applique le CSRF, le MIME, la signature et la limite de 15 Mio.
+
+
+## Certification du parcours de revue — 8 décembre 2026, 04:10 EST
+
+HEAD certifié avant mise à jour documentaire : `546b094a8df2b986f89be0cef5c79ca5eeeffb84`, CI PR 4/4 SUCCESS. Node20/22 : 489 tests, 488 pass, 0 fail; backup/restore CI synthétique 45 tables / 815 lignes. Parcours livré : interface OWNER, upload browser conditionnel au coffre configuré, saisie manuelle, dépense persistée append-only et revue OWNER append-only. Aucun ledger posting ni paiement/email. Cette CI ne prouve pas le volume, la clé, le backup/restore, la DB ou le déploiement de production.

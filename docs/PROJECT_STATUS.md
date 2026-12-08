@@ -266,3 +266,15 @@ Correctif upload navigateur : le fichier de route revue a été restauré depuis
 
 
 Correction CI formulaire upload : `renderPage` reçoit maintenant explicitement `uploadEnabled=false` par défaut; la page standard n'expose pas le formulaire ni le script, tandis que le mode coffre configuré les rend. Le test HTTP de la route JS OWNER-only passait déjà; nouveaux tests de rendu à reconfirmer.
+
+
+## Reprise 04:10 EST — résultat du parcours reçus/dépenses
+
+- PR #229 current certified code HEAD `546b094a8df2b986f89be0cef5c79ca5eeeffb84` (avant le présent commit de notes) : 4/4 workflows PR SUCCESS : Wave connector/draft tests, Chromium editor, Chromium MFA/PostgreSQL, runtime DB least privilege.
+- Node 20 + Node 22 : `npm run check`, contrôle docs et 489 tests, 488 pass, 0 fail. Backup/restore CI synthétique : 45 tables, 815 lignes; ce n'est pas un backup/restore de production.
+- Parcours OWNER reçu/dépense livré dans le code de la branche : liste des reçus, upload navigateur conditionnel au coffre configuré, stockage AES-256-GCM existant, saisie manuelle de dépense, historique append-only, approbation/refus OWNER avec confirmation des champs. Aucune écriture comptable, aucun paiement, aucune émission, aucun email.
+- L'upload browser JS est servi same-origin, uniquement OWNER, CSP `script-src 'self'`, CSRF de l'API, MIME/signature et 15 Mio revalidés côté serveur.
+- Pas de migration additionnelle : migration 053 existante réutilisée; pas de changement de grants runtime.
+- Toujours non livré : OCR branché et certifié sur hôte, antivirus, politique de rétention et logs d'accès; import bancaire persistant et rapprochement (PR #227 n'est qu'un parseur pur); grand livre double entrée; Stripe Checkout autonome. Émission native 048–051 est présente dans le dépôt mais n'est pas homologuée LIVE; SMTP réel non testé.
+- PR #227 reste ouverte/non fusionnée, tête 1b071a1a, CI 4/4 rapportée dans son commentaire; parser CSV pur, pas de persistance. Main c80cf7b2 inchangé. Aucun merge.
+- NO-GO production inchangé : Opera « Allow AI connection » / Browser not connected, Coolify/volume, clé privée, ledger réel 53/53 + runtime, backup/restore réel, OWNER/MFA réel, SMTP réel, SHA servi tous non vérifiés. Aucun accès/secret de production utilisé.

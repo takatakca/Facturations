@@ -61,3 +61,22 @@ La branche PR #186 livre une première brique locale : vérification extension/M
 - Aucun secret, relevé bancaire ou justificatif client ne doit être publié dans GitHub ou la note Drive de relève.
 
 Signé GPT-6 / ChatGPT — 6 décembre 2026.
+
+## Mise à jour concurrentielle — Canada, 8 décembre 2026
+
+### Prix affichés sur la page canadienne (CAD)
+Les prix réguliers affichés sont Lite 26 $/mois, Plus 42 $/mois et Premium 72 $/mois; Select est sur devis. La page affichait aussi une promotion temporaire (Lite 1 $/mois pendant un an; Plus 8,40 $/mois et Premium 14,40 $/mois pour 3 mois) au moment de la consultation. Les plans annuels annoncent une remise supplémentaire de 10 %. Ces promotions sont variables et ne doivent pas être utilisées comme prix catalogue.
+Source officielle : https://www.freshbooks.com/en-ca/pricing
+
+### Fonctionnalités visibles par palier (page officielle canadienne)
+- Lite : limite de 5 clients; factures, estimations, dépenses, paiements en ligne, import bancaire automatisé, rappels et frais de retard planifiés.
+- Plus : 50 clients; propositions, retainers, reçus de dépenses numérisés, rapports comptables, double entrée, rapprochement bancaire, accès comptable et capture automatique de reçus de dépenses.
+- Premium : clients illimités; capture de reçus de factures avec lignes, rentabilité projet, modèles d'email personnalisés et comptes fournisseurs.
+- Select : sur devis; capture automatique multi-lignes, services de migration, support dédié et paiements avancés inclus.
+Source officielle : https://www.freshbooks.com/en-ca/pricing
+
+### Conséquence pour la parité Facturations (état main 772037c0)
+Facturations dispose maintenant de règles pures pour devis, récurrence, droits Loi 25, rappels, brouillons de dépenses et import CSV. Ce ne sont pas des workflows persistés ni des fonctions LIVE. L'écart concurrentiel reste substantiel : réception privée et stockage chiffré des reçus, OCR validé par humain, import bancaire raccordé, rapprochement persistant, journal général/rapports double entrée, Checkout, gestion du temps/projets, devis et récurrence persistés, envoi/rappels réellement livrés et gestion juridique/consentement complète.
+
+### Lecture stratégique
+FreshBooks est un concurrent établi et la référence fonctionnelle directe. Son avantage principal est l'intégration de bout en bout (facture → paiement → dépense/reçu → banque → rapports) et la maturité des fonctions, plutôt qu'une fonction isolée. Facturations peut se différencier par son autonomie, son intégration TAKATAK et un contrôle humain strict, mais ne doit pas revendiquer une parité avant la persistance et l'homologation de ces parcours. Aucun achat, essai payant ou fournisseur OCR externe n'est recommandé ni engagé.

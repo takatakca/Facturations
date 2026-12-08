@@ -1,0 +1,37 @@
+# Facturations — relevé de reprise vérifié — 8 décembre 2026
+
+## Références et vérifications GitHub
+- Branche main vérifiée : `7644ccc075077ac4b51bd2b6e62fa6e4246a927b`.
+- CI main : 4/4 succès (runs 47989736851, 47989736888, 47989736890, 47989736920).
+- PR #218 fusionnée le 2026-12-08T04:28:51Z, head `650715e57fa21bcdb6c164d8b766efb060845586`.
+- PR #219 fusionnée le 2026-12-08T04:51:27Z, head `fed82d4f607ffd45932e9aa06667948e17b61c41`.
+- PR #220 ouverte, head `38675d9be325c7cffd0f6f7dbd87997d953d3661`, base `7644ccc`. Quatre workflows terminés avec succès : Chromium editor, Chromium MFA/PostgreSQL, runtime DB least privilege, tests Node 20/22. Aucune fusion faite.
+- PR #220 ajoute une préparation CSV pure `src/bank-csv-import.js` et un cadrage des dépenses. Aucun endpoint, stockage, OCR ou écriture comptable n'est ajouté.
+- Revue de PR #220 : parser à durcir (texte après guillemet fermant, guillemets en champ non cité, en-têtes dupliqués); commentaire posté dans la PR. Ne pas raccorder à une route ou base avant correction et tests négatifs.
+- PR #203 fusionnée le 2026-12-07T09:58:25Z, merge SHA `375c8f88f366415d2f054d3d16f73e955499e07d`. Code vérifié : `src/smtp-delivery.js` règle port 587 en `secure:false` et `requireTLS:true`; le test d'intégration vérifie STARTTLS. Aucun secret configuré, aucun email réel envoyé. Aucune autre décision/configuration SMTP prise.
+- PR #188 fusionnée le 2026-12-07T09:54:10Z, merge SHA `f01eb2a101ac485f891b94694fcfdd7a124f4d1a`.
+
+## Production / LIVE
+- Dernière preuve workflow public disponible : run 47980678714, 2026-12-08T03:41:08Z.
+- `https://facturations.bolon.ca` : TLS trusted, `/health` HTTP 200, `/ready` HTTP 200, `live:true`.
+- `releaseShaVerified:false`; la preuve est attachée à `fe6233cf699c7291c5d990bc274a8851d7a4f540`, antérieur au main `7644ccc`. Le SHA réellement déployé n'est donc pas prouvé.
+- Aucun ledger réel 51/51, rôle runtime réel, sauvegarde/restauration, OWNER/MFA ou Stripe LIVE vérifié dans cette passe. Aucun accès Coolify ou base dédié utilisé.
+
+## Loi 25 / langues
+- `src/privacy-rights-request.js` et `src/privacy-request-form.js` sont des modules purs. Le canal de réception, le stockage append-only, les routes HTTP et l'identité vérifiée ne sont pas raccordés. Le choix de canal et la migration/schéma doivent être décidés par Matt.
+- Politiques FR/EN/ES : validation juridique encore requise. Coordonnées professionnelles de Pierre Lévesque non vérifiées; ne pas inventer.
+- Le sélecteur et plusieurs pages ES ont été ajoutés dans les PR précédentes; la couverture complète et la relecture hispanophone de tous les textes ne sont pas certifiées.
+- G3, autorisation opérateur et gestes Coolify/DB restent en attente.
+
+## Sécurité et actions interdites
+- G2 SMTP 587 STARTTLS est une décision de code fusionnée; les secrets et tout envoi de test réel restent réservés au propriétaire. Aucun email client envoyé.
+- Aucun déploiement, migration, transaction, facture client, paiement ou remboursement effectué.
+- Aucun secret ou donnée client n'est inclus dans ces notes.
+
+## Actions suivantes
+1. Traiter les remarques de grammaire CSV sur PR #220 et revalider les tests/CI; aucune fusion avant revue complète.
+2. Matt choisit le canal Loi 25 et autorise (ou non) la migration append-only et les étapes G3.
+3. Valider juridiquement les politiques FR/EN/ES et fournir/valider les coordonnées professionnelles réelles de Pierre Lévesque.
+4. L'opérateur vérifie variables privées, base dédiée, sauvegarde/restauration, migrations verrouillées, runtime DB, OWNER/MFA.
+5. Obtenir une nouvelle preuve HTTPS/ready qui vérifie le SHA exact actuellement déployé (le workflow courant ne confirme pas le SHA).
+6. Exécuter des parcours non financiers authentifiés et les tests d'isolation; aucun envoi réel ni action financière sans autorisation explicite distincte.

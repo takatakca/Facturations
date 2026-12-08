@@ -229,12 +229,13 @@ test('receipt vault configuration is optional, all-or-nothing and keeps keys as 
     FACTURATIONS_TOTP_ENCRYPTION_KEY:'ab'.repeat(32),
     FACTURATIONS_RECEIPT_VAULT_DIRECTORY:'/var/lib/facturations/receipts',
     FACTURATIONS_RECEIPT_VAULT_KEYS_JSON:JSON.stringify({k1:'cd'.repeat(32)}),
-    FACTURATIONS_RECEIPT_VAULT_ACTIVE_KEY_ID:'k1'};
+    FACTURATIONS_RECEIPT_VAULT_ACTIVE_KEY_ID:'k1',FACTURATIONS_RECEIPT_VAULT_PERSISTENCE_ACK:'1'};
   const config=loadConfig(env);
   assert.equal(config.receiptVault.directory,'/var/lib/facturations/receipts');
   assert.equal(config.receiptVault.activeKeyId,'k1');
   assert.ok(Buffer.isBuffer(config.receiptVault.keys.k1));
   assert.equal(config.receiptVault.keys.k1.length,32);
+  assert.throws(()=>loadConfig({...env,FACTURATIONS_RECEIPT_VAULT_PERSISTENCE_ACK:''}),/Receipt vault requires/);
   assert.throws(()=>loadConfig({...env,FACTURATIONS_RECEIPT_VAULT_DIRECTORY:''}),/Receipt vault requires/);
   assert.throws(()=>loadConfig({...env,FACTURATIONS_RECEIPT_VAULT_DIRECTORY:'relative/path'}),/Receipt vault requires/);
   assert.throws(()=>loadConfig({...env,FACTURATIONS_RECEIPT_VAULT_KEYS_JSON:'not-json'}),/JSON object/);

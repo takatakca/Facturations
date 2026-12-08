@@ -72,7 +72,8 @@ La base historique de Facturations n'avait pas de fiches de produits/services pe
 - **État lu avant :** `main` `d74fb98`, aucune PR ouverte; #158, #159, #160 fusionnées; #165 et #171 fermées sans fusion. `facturations.bolon.ca` → serveur Coolify, `503 Site not available`, certificat auto-signé (constaté en direct).
 - **Cause trouvée :** sans `WAVE_BUSINESS_ID`, `loadConfig` refuse de démarrer en production → boucle de redémarrage → pas de Terminal → migrations 0/46.
 - **Fait sur la branche :** ré-intégration du correctif d'arrêt de #171; journal de démarrage qui nomme les variables manquantes; guide Coolify (boucle, 001–046); `docs/FINALISATION.md` (fait / bloqué / propriétaire); skills TAKATAK sous `docs/taktak-skills/`.
-- **Prochaine action exacte :** le propriétaire pose `WAVE_BUSINESS_ID` et les variables de `docs/FINALISATION.md` (items 10–12) dans Coolify, *Redeploy*, puis migrations approuvées (item 14). Ensuite reprendre FINALISATION à l'item 15.
+- **[PÉRIMÉ depuis la décision du 2026-12-04/05 et la PR #178 : ne plus poser `WAVE_BUSINESS_ID` ; la variable attendue est `FACTURATIONS_BUSINESS_ID`.]**
+- **Prochaine action exacte (historique) :** le propriétaire pose `WAVE_BUSINESS_ID` et les variables de `docs/FINALISATION.md` (items 10–12) dans Coolify, *Redeploy*, puis migrations approuvées (item 14). Ensuite reprendre FINALISATION à l'item 15.
 — signé : claude (session 01KBGh1v) @ Claude Code cloud · 2026-12-02
 
 **Actualisé : 2026-10-28**. Pour éviter une référence circulaire, le dernier commit de **la branche en cours** doit toujours être relu depuis GitHub (`git rev-parse HEAD` ou API); le SHA ci-dessous est le dernier commit de **code vérifié de la session précédente**, pas une assertion sur la tête de cette PR documentaire.

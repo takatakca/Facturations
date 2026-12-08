@@ -40,3 +40,8 @@ OCR non branché : Tesseract/Poppler restent non certifiés sur l'hôte; aucune 
 
 
 Correctif CI du 8 décembre : erreur de syntaxe due à l'échappement SQL dans le nouveau module de revue détectée et corrigée; Content-Type POST strict; nouvelle CI requise sur le commit correctif.
+
+
+## Upload navigateur OWNER
+
+Lorsque les quatre variables privées du coffre sont présentes, la page de revue affiche un formulaire local PDF/JPEG/PNG. Un script servi par l'application, accessible uniquement à OWNER, demande le jeton CSRF à `GET /internal/receipts`, vérifie localement taille/MIME puis transmet le binaire brut par POST same-origin. Le serveur refait toutes les validations et chiffre le fichier. Aucun CDN, script tiers ou envoi externe. Si le coffre n'est pas configuré, le formulaire n'est pas affiché.

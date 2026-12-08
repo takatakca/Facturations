@@ -152,7 +152,7 @@ if (require.main === module) {
     });
     if (expenseReviewStore) attachBrowserExpenseReview(server, {
       origin: config.browserOrigin, businessId: config.businessId,
-      encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, expenseReviewStore,
+      encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, expenseReviewStore, uploadEnabled: Boolean(receiptVault),
     });
     attachBrowserClientPortal(server, { origin: config.browserOrigin,
       authStore: clientPortalAuthStore, readStore: clientPortalReadStore });

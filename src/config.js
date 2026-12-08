@@ -98,11 +98,12 @@ function loadConfig(env = process.env) {
   const receiptVaultDirectory=(env.FACTURATIONS_RECEIPT_VAULT_DIRECTORY||'').trim();
   const receiptVaultKeysRaw=(env.FACTURATIONS_RECEIPT_VAULT_KEYS_JSON||'').trim();
   const receiptVaultActiveKeyId=(env.FACTURATIONS_RECEIPT_VAULT_ACTIVE_KEY_ID||'').trim();
+  const receiptVaultPersistenceAck=(env.FACTURATIONS_RECEIPT_VAULT_PERSISTENCE_ACK||'').trim();
   const receiptVaultConfigured=Boolean(receiptVaultDirectory||receiptVaultKeysRaw||receiptVaultActiveKeyId);
   let receiptVault=null;
   if(receiptVaultConfigured){
     if(!receiptVaultDirectory||!path.isAbsolute(receiptVaultDirectory)||
-       !receiptVaultKeysRaw||!receiptVaultActiveKeyId||!databaseUrl||!browserOrigin){
+       !receiptVaultKeysRaw||!receiptVaultActiveKeyId||receiptVaultPersistenceAck!=='1'||!databaseUrl||!browserOrigin){
       throw new Error('Receipt vault requires an absolute private directory, keyring, active key, dedicated DB and HTTPS browser origin');
     }
     let parsedKeys;

@@ -263,3 +263,6 @@ Correctif de construction du formulaire d'upload : script navigateur local const
 
 
 Correctif upload navigateur : le fichier de route revue a été restauré depuis le dernier HEAD CI vert après une erreur de patch textuel qui avait tronqué le fichier. Le formulaire et script local sont réappliqués proprement, script-src 'self', route OWNER-only, affichage conditionnel à la présence du coffre. La nouvelle CI est obligatoire; le HEAD précédent reste le dernier état CI vert.
+
+
+Correction CI formulaire upload : `renderPage` reçoit maintenant explicitement `uploadEnabled=false` par défaut; la page standard n'expose pas le formulaire ni le script, tandis que le mode coffre configuré les rend. Le test HTTP de la route JS OWNER-only passait déjà; nouveaux tests de rendu à reconfirmer.

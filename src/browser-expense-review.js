@@ -18,7 +18,7 @@ function csrfFor(key,token){return crypto.createHmac('sha256',key).update('factu
 function parseMoney(v){if(typeof v!=='string'||!/^[0-9]{1,10}(?:[.,][0-9]{1,2})?$/.test(v))throw new ExpenseReviewStoreError('INVALID_AMOUNT');const p=v.replace(',','.').split('.');const n=Number(BigInt(p[0])*100n+BigInt((p[1]||'').padEnd(2,'0')));if(!Number.isSafeInteger(n))throw new ExpenseReviewStoreError('INVALID_AMOUNT');return n;}
 function readForm(req){return new Promise((resolve,reject)=>{let done=false,size=0,chunks=[];const fail=s=>{if(done)return;done=true;req.resume();reject(s);};const len=req.headers['content-length'];if(len!==undefined&&(!/^[0-9]+$/.test(len)||Number(len)>MAX))return fail(413);req.on('data',b=>{if(done)return;size+=b.length;if(size>MAX)return fail(413);chunks.push(b);});req.on('aborted',()=>fail(400));req.on('error',()=>fail(400));req.on('close',()=>{if(!req.complete)fail(400);});req.on('end',()=>{if(done)return;done=true;try{const p=new URLSearchParams(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));for(const k of p.keys())if(!ALLOWED.has(k))return reject(422);for(const k of ALLOWED)if(k!=='confirmed'&&p.getAll(k).length>1)return reject(422);resolve(p);}catch{reject(422);}});});}
 function idFor(v){const s=String(v||'');return /^[a-f0-9-]{36}$/i.test(s)?s:'';}
-function renderPage({rows,lang,csrf,notice}){
+function renderPage({rows,lang,csrf,notice,uploadEnabled=false}){
  const t=LANGS[lang];const cards=rows.map(row=>{
   const id=idFor(row.id),draftId=idFor(row.draft_id),warnings=Array.isArray(row.warnings)?row.warnings:[];
   let expense='';

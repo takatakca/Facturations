@@ -243,3 +243,6 @@ Le premier commit du parcours de revue `017f0f49` a échoué au contrôle syntax
 
 
 Second CI correction 04:10 EST : la garde Content-Type utilisait une expression régulière avec les barres obliques inverses sur-échappées (invalid regular expression flags). Corrigée en regex JS littérale valide; certification à refaire sur le HEAD suivant.
+
+
+Troisième correction CI 04:10 EST : le test `runtime-row-lock-privileges` a révélé que le rôle runtime ne peut pas prendre `FOR SHARE` sur les tables de session/utilisateur (par conception, sans privilège UPDATE). La validation OWNER/session reste une requête PostgreSQL dans la transaction; seul le brouillon de dépense est verrouillé `FOR UPDATE` (table autorisée au runtime). Aucune permission runtime élargie.

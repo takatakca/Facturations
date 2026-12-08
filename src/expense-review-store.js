@@ -13,7 +13,7 @@ function createExpenseReviewStore({pool,businessId}={}){
  async function lockOwner(client,a){
   validateAccess(a);
   const digest=crypto.createHash('sha256').update(a.sessionToken,'utf8').digest();
-  const r=await client.query('SELECT u.id FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role=\'OWNER\' FOR SHARE OF s,u',[tenant,a.ownerId,digest]);
+  const r=await client.query('SELECT u.id FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role=\'OWNER\'',[tenant,a.ownerId,digest]);
   if(r.rows.length!==1)throw new ExpenseReviewStoreError('OWNER_AUTH_REQUIRED',403);
  }
  async function transaction(work){

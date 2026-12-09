@@ -64,3 +64,10 @@ HEAD documentaire exact `2cbbe17f637082cec2a18b58ecc802263c61b4c3` : 4/4 workflo
 
 
 HEAD documentaire `7a2787522ea70114dd94138a72da32467cad922a` certifié 4/4 workflows PR SUCCESS le 8 décembre 2026. Node20/22 489 tests, 488 pass, 0 fail; drill CI synthétique 45 tables/815 lignes. Aucune homologation production.
+
+
+## Import bancaire persistant — incrément proposé du 9 décembre 2026
+
+La migration 054 ajoute trois tables séparées et append-only : lots d'import CSV, lignes bancaires normalisées et liens de rapprochement. Elle ne modifie pas la migration 053 ni les tables de reçus/dépenses. Le store src/bank-import-store.js réutilise le parseur CSV strict de main, exige une session OWNER vivante tenant-scoped, persiste les lignes sans conserver le CSV source et rend l'import idempotent par empreinte SHA-256 du fichier.
+
+Le rapprochement est manuel et OWNER-only. Il ne propose que des lignes de débit et des dépenses ayant reçu la décision OWNER APPROVED_FOR_ENTRY_REVIEW; l'égalité de montant, une date dans une fenêtre de cinq jours et une preuve textuelle fournisseur sont requises. Les liens sont append-only et uniques par transaction/dépense. Aucun rapprochement automatique, aucune écriture dans un grand livre, aucun paiement ou courriel. L'interface bancaire et les rapports ne sont pas encore raccordés; la CI de ce nouvel incrément doit passer avant d'annoncer sa disponibilité.

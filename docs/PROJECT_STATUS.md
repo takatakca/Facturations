@@ -295,3 +295,15 @@ Correction CI formulaire upload : `renderPage` reçoit maintenant explicitement 
 Le commit `7a2787522ea70114dd94138a72da32467cad922a` (notes de projet) est certifié CI PR 4/4 SUCCESS : Wave connector/draft tests, Chromium editor, MFA/PostgreSQL, runtime DB least privilege. Node20/22 : 489 tests, 488 pass, 0 fail; backup/restore CI synthétique 45 tables/815 lignes. PR #229 ouverte/non fusionnée; #227 ouverte/non fusionnée, HEAD `1b071a1a`, CI 4/4 confirmée par commentaire; main `c80cf7b2` inchangé.
 
 Parcours OWNER reçu/dépense disponible dans le code de PR #229. Restent produit : OCR hôte, antivirus, rétention/logs, import bancaire persistant/rapprochement, grand livre double entrée, Stripe Checkout. Les huit gates LIVE restent non vérifiés; Opera Browser not connected, Coolify non accessible. NO-GO maintenu.
+
+
+## Reprise 9 décembre 2026 — vérification et incrément bancaire
+
+- Main actuel : 4af97157a72af3c0d8ddf3c5304e967218456123. PR #227 est fusionnée dans main (merge 4af97157); les quatre workflows du commit de merge sont SUCCESS. Son parser CSV strict est désormais disponible sur main, mais il reste un parseur pur.
+- PR #229 : ouverte/non fusionnée, branche feat/private-receipt-intake-20261208, HEAD 4e3728bde2d3c68713f4cd3297bc6bb053f8d958, base c80cf7b2. Les quatre workflows PR du HEAD exact sont SUCCESS (48032032974, 48032032954, 48032033152, 48032032955); 5 check-runs Actions PASS. Une fusion autorisée a échoué HTTP 405 parce que 5 checks requis sont attendus; ne pas contourner. Le branchement doit être réconcilié avec le main après la PR.
+- Parcours reçu/dépense existant sur #229 : page OWNER /internal/receipts/review, upload conditionnel au coffre, stockage AES-256-GCM, brouillons de dépenses manuels append-only sur migration 053, approbation/refus OWNER append-only. Pas d'écriture comptable, paiement, email ou émission.
+- Migration 054 proposée dans ce nouvel incrément pour tables distinctes d'import bancaire, transactions normalisées et rapprochements OWNER; migration 053 reste inchangée/verrouillée. Import CSV persistant idempotent, données brutes non conservées; rapprochement manuel seulement si dépense déjà approuvée, sortie bancaire négative, montant exact, date <= 5 jours et preuve de mot fournisseur. Aucun rapprochement automatique, aucun ledger posting.
+- Cette migration 054 et le store sont du code proposé sur la branche PR #229; CI non encore exécutée sur ce nouvel HEAD; pas de preuve que les migrations soient appliquées sur une base.
+- Reste produit : UI bancaire, grand livre double entrée, rapports, Checkout Stripe autonome, récurrence persistée, propositions, OCR/antivirus/rétention/audit des accès. Le schéma 054 n'est pas encore livré à main.
+- G1-G8 LIVE toujours non prouvés : Opera, Coolify/volume, clé coffre, PostgreSQL 53/53 (ou 54/54 après validation de la nouvelle PR), backup/restore réel, OWNER/MFA réel, SMTP réel, SHA servi. Le 429 Drive empêche la lecture et la synchronisation Drive lors de cette reprise.
+- Aucun merge, déploiement, migration production, paiement, email client ou transaction externe.

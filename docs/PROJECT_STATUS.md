@@ -357,3 +357,15 @@ Parcours OWNER reçu/dépense disponible dans le code de PR #229. Restent produi
 - Store OWNER : création de comptes, comptabilisation explicite d'une dépense déjà approuvée avec confirmation distincte, rapports balance de vérification, état des résultats et bilan. Pas de posting automatique. Aucun envoi, facture, paiement ou transaction bancaire déclenché.
 - UI privée /internal/ledger : plan comptable, formulaire de comptabilisation OWNER, journaux publiés, rapports. Cette fonctionnalité est en cours d'intégration dans la branche PR #229; migration 056 non exécutée et CI à certifier.
 - Les écritures initiales ne couvrent que les dépenses. La comptabilisation du chiffre d'affaires, factures émises, paiements, clôture d'exercice et export fiscal restent à construire/revoir.
+
+
+## Incrément récurrence persistée — 9 décembre 2026
+
+- État GitHub revérifié : main `963b8946165e0e5921bc20332bc18cdf7360e7c5`; PR #229 fusionnée dans ce SHA; PR #227 fusionnée dans `4af97157`; CI du main exact 10/10 SUCCESS. PR #230 est ouverte, documentaire, non fusionnée.
+- Reçus/dépenses (053), import bancaire/rapprochement (054/055) et grand livre double entrée/rapports (056) sont désormais présents dans main. Les migrations 053–056 sont du code intégré, pas une preuve d'application en production.
+- Nouvelle branche `feat/recurring-invoice-persistence-20261209`: migration 057 proposée, après le lock 056 (052 est déjà utilisé par le registre d'incidents); store PostgreSQL OWNER pour gabarits récurrents immuables, événements CREATED/APPROVED/PAUSED/STOPPED, snapshot hashé, idempotence des brouillons planifiés. La planification crée uniquement des brouillons via le draft store existant; jamais d'émission, envoi ou paiement automatique.
+- Tables 057 ajoutées au lock Git et à la matrice de privilèges runtime (SELECT/INSERT seulement, pas UPDATE/DELETE). Tests unitaires ajoutés; CI exacte de la branche à attendre. La migration 057 n'est pas appliquée à une base.
+- Reste produit : interface navigateur OWNER pour gabarits/récurrences et file des brouillons planifiés; persistance et workflow complet des propositions/devis (le module pur quote-lifecycle existe, mais pas de store/UI); rappels préparés (sans envoi); projets/temps; OCR hôte, antivirus, rétention et journal d'accès; Stripe Checkout autonome.
+- FreshBooks Canada a déjà été analysé dans `docs/COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md`; aucune nouvelle analyse effectuée. Parité non atteinte.
+- Gates LIVE NO-GO inchangés : Opera « Allow AI connection », Coolify/volume persistant, clé du coffre, PostgreSQL migrations 57/57 et privilèges runtime réels, backup/restauration réelle, OWNER+MFA réel, SMTP de contrôle autorisé, SHA servi. Aucun déploiement, migration production, émission client, paiement ou email externe.
+- Courriel `TERMINÉ — Facturations` non envoyé : projet non finalisé.

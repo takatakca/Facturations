@@ -8,3 +8,8 @@
 - Les imports, lignes et rapprochements sont append-only. Aucun ledger posting ni aucune écriture de journal.
 - Interface web, rapports et format OFX non livrés dans cet incrément.
 - Migration 054 est proposée et verrouillée par SHA; elle n'est pas appliquée à la base de production.
+
+
+## Garde SQL de rapprochement (migration 055)
+
+Une garde PostgreSQL indépendante de l'application exige que la transaction bancaire soit un débit, que son montant absolu corresponde au total de la dépense et que la dépense possède déjà une décision OWNER APPROVED_FOR_ENTRY_REVIEW. Le code applicatif ajoute la fenêtre de date et la preuve fournisseur. Aucun rapprochement non approuvé ni écriture comptable ne peut être ajouté via le rôle runtime sans passer le trigger.

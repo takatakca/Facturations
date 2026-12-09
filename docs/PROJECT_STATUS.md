@@ -307,3 +307,11 @@ Parcours OWNER reçu/dépense disponible dans le code de PR #229. Restent produi
 - Reste produit : UI bancaire, grand livre double entrée, rapports, Checkout Stripe autonome, récurrence persistée, propositions, OCR/antivirus/rétention/audit des accès. Le schéma 054 n'est pas encore livré à main.
 - G1-G8 LIVE toujours non prouvés : Opera, Coolify/volume, clé coffre, PostgreSQL 53/53 (ou 54/54 après validation de la nouvelle PR), backup/restore réel, OWNER/MFA réel, SMTP réel, SHA servi. Le 429 Drive empêche la lecture et la synchronisation Drive lors de cette reprise.
 - Aucun merge, déploiement, migration production, paiement, email client ou transaction externe.
+
+
+## CI et garde de rapprochement — 9 décembre 2026
+
+- HEAD f70ccf3e36db6af54c4c14e54d0319982e1863bb : CI PR 4/4 SUCCESS. Node20/22 npm test : 502 tests, 501 pass, 0 fail, 1 skip; Chromium editor PASS; Chromium MFA/PostgreSQL PASS; runtime DB least privilege PASS. Backup/restore CI synthétique : 48 tables / 815 lignes. Aucune preuve production.
+- Import bancaire OWNER UI + store persistant 054 : import CSV idempotent, données brutes non conservées, lignes normalisées; rapprochement manuel avec dépense OWNER approuvée, débit, montant exact, date <=5 jours et preuve fournisseur; aucun journal comptable.
+- Migration 055 ajoutée ensuite pour garde DB : la table de rapprochement ne peut pas référencer une dépense non approuvée, un crédit, ou un montant qui ne correspond pas exactement au débit et au total dépense. CI du nouveau HEAD à attendre.
+- Migrations 054/055 sont du code sur PR #229 seulement; aucune migration exécutée sur production. Migration 053 reçus/dépenses reste inchangée.

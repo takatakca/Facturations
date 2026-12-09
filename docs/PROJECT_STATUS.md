@@ -369,3 +369,9 @@ Parcours OWNER reçu/dépense disponible dans le code de PR #229. Restent produi
 - FreshBooks Canada a déjà été analysé dans `docs/COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md`; aucune nouvelle analyse effectuée. Parité non atteinte.
 - Gates LIVE NO-GO inchangés : Opera « Allow AI connection », Coolify/volume persistant, clé du coffre, PostgreSQL migrations 57/57 et privilèges runtime réels, backup/restauration réelle, OWNER+MFA réel, SMTP de contrôle autorisé, SHA servi. Aucun déploiement, migration production, émission client, paiement ou email externe.
 - Courriel `TERMINÉ — Facturations` non envoyé : projet non finalisé.
+
+
+## Correctif CI PR #231 — 9 décembre 2026
+
+- HEAD initial `02859e916409c8a44c0974585995f91c9e407377` : `npm run check`, migration integrity check, docs check, Chromium smoke, MFA/PostgreSQL and runtime privilege checks passed. Node20/22 `npm test` failed 2 tests: migration-integrity.test.js still expected 56 migrations after lock 057; recurring-invoice-store test fake DB returned a customer for any ID, so the foreign-customer rejection assertion was invalid.
+- Correctifs dans le commit suivant : expected migration count updated to 57; fixture returns a customer only for the expected tenant customer UUID. Rerun CI exact HEAD required; do not reuse earlier failures or any other SHA's results.

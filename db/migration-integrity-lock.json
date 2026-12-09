@@ -1,7 +1,7 @@
 {
   "version": 1,
   "algorithm": "git-blob-sha1",
-  "lockedThrough": 55,
+  "lockedThrough": 56,
   "migrations": [
     {
       "file": "001_draft_storage.sql",
@@ -277,6 +277,11 @@
       "file": "055_bank_reconciliation_approved_guard.sql",
       "gitBlobSha1": "656e79441c2566857e46edf1e21b7933eff420d9",
       "bytes": 1543
+    },
+    {
+      "file": "056_general_ledger.sql",
+      "gitBlobSha1": "8c32a3a8d0a947b50dd08fe397a8aeb0b8d9a0ad",
+      "bytes": 7798
     }
   ]
 }

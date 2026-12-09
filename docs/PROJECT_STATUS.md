@@ -349,3 +349,11 @@ Parcours OWNER reçu/dépense disponible dans le code de PR #229. Restent produi
 
 - La branche PR #229 a été synchronisée avec main; la PR reste ouverte. Aucun merge vers main, déploiement, migration production, paiement, émission client, remboursement ou email externe. Le courriel TERMINÉ — Facturations n'est pas envoyé, projet non finalisé.
 - Notes GitHub et Google Drive actualisées le 9 décembre 2026; Drive accessible après un 429 temporaire.
+
+
+## Incrément grand livre — 9 décembre 2026 (branche PR #229)
+
+- Migration 056 proposée : plan comptable tenant-scoped, en-têtes d'écritures, lignes débit/crédit, événement de publication immuable. Le trigger PostgreSQL n'accepte un posting que si les lignes sont équilibrées, débitent un compte EXPENSE, créditent un compte ASSET/LIABILITY, et source = dépense existante approuvée OWNER; la date et le total doivent correspondre et l'auteur doit être un OWNER actif/vérifié. Après publication, aucune ligne additionnelle n'est acceptée.
+- Store OWNER : création de comptes, comptabilisation explicite d'une dépense déjà approuvée avec confirmation distincte, rapports balance de vérification, état des résultats et bilan. Pas de posting automatique. Aucun envoi, facture, paiement ou transaction bancaire déclenché.
+- UI privée /internal/ledger : plan comptable, formulaire de comptabilisation OWNER, journaux publiés, rapports. Cette fonctionnalité est en cours d'intégration dans la branche PR #229; migration 056 non exécutée et CI à certifier.
+- Les écritures initiales ne couvrent que les dépenses. La comptabilisation du chiffre d'affaires, factures émises, paiements, clôture d'exercice et export fiscal restent à construire/revoir.

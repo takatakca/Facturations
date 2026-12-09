@@ -1,3 +1,15 @@
+## MISE À JOUR — 9 décembre 2026, après fusion PR #229
+
+- Main au merge : `963b8946165e0e5921bc20332bc18cdf7360e7c5`. PR #229 fusionnée. HEAD corrigé `f3f302f371bda5f0d7eeb25e2a527a7b1775f75a` a passé les cinq checks obligatoires du ruleset avec l'application GitHub Actions 15368 : test (20), test (22), runtime-db-privileges, chrome-mfa-postgres, chromium-smoke. Les cinq checks post-merge sur le SHA main `963b894` sont aussi SUCCESS.
+- Cause CI corrigée : les quatre tables du grand livre de migration 056 n'étaient pas dans les matrices de `ops/runtime-db-grants.sql`. Ajout de SELECT et INSERT sur `facturations_ledger_accounts`, `facturations_journal_entries`, `facturations_journal_lines`, `facturations_journal_postings`; aucun UPDATE/DELETE accordé. Vérificateur runtime passe.
+- Migrations 052 registre d'incidents, 053 reçus/dépenses, 054 import bancaire, 055 garde du rapprochement, 056 grand livre sont présentes dans main, dans cet ordre. Ne pas renuméroter ni modifier les migrations verrouillées.
+- Import CSV persistant tenant-scoped, SHA-256/idempotence, CAD cents; rapprochement OWNER seulement sur dépense approuvée, montant exact et contrôle date/fournisseur; grand livre partie double append-only, validation DB de l'équilibre et de l'approbation OWNER, rapports. Le rapprochement ne poste pas le ledger automatiquement.
+- Récurrence et règles de devis ont une base métier déjà fusionnée, mais stockage/exécution end-to-end et certification LIVE restent à établir. Stripe Checkout autonome LIVE non certifié.
+- Production toujours NO-GO : accès Coolify manquant; volume et clé du coffre non vérifiés; base dédiée et migrations 001–056 appliquées non prouvées; backup/restore réel absent; OWNER/MFA réel absent; SMTP Gmail 587 non configuré/testé; SHA servi et parcours LIVE non certifiés. Pas de déploiement, émission de facture, paiement, remboursement ou envoi client.
+- L'API GitHub branch-protection directe a répondu 403 Resource not accessible by integration. Le ruleset public `Protect main — Facturations` a été lu et confirmait les cinq contexts requis et integration_id 15368. Aucun contournement du ruleset.
+- Reprise détaillée Google Drive : https://docs.google.com/document/d/1J3gGIY6zmBNOOWcil76-ceNxqP1c4Hlkfl8WD3MyC0Q
+- Concurrent : FreshBooks Canada, analyse existante conservée. Les capacités récemment ajoutées couvrent import bancaire, rapprochement et grand livre, mais ne prouvent pas parité complète (Checkout, OCR certifié, antivirus, récurrence persistée, devis, projets/temps, rapports complets et automatisations restant à homologuer).
+
 ## ÉTAT DE REPRISE — 8 décembre 2026, 03:19 EST (source GitHub + Drive relue)
 
 ### Références GitHub corroborées

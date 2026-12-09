@@ -45,6 +45,9 @@ function createBankImportStore({pool,businessId}={}){
     let parsed;
     try{parsed=parseBankCsv({businessId:tenant,text:csv});}
     catch(error){throw new BankImportStoreError(error.code||'INVALID_BANK_CSV',422);}
+    const zeroLines=parsed.lines.filter(line=>line.amountCents===0);
+    const acceptedLines=parsed.lines.filter(line=>line.amountCents!==0);
+    const rejectedCount=parsed.rejected.length+zeroLines.length;
     const fileFingerprint=crypto.createHash('sha256').update(csv,'utf8').digest('hex');
     return transaction(async c=>{
       await assertOwner(c,access);
@@ -54,7 +57,7 @@ function createBankImportStore({pool,businessId}={}){
       if(prior.rows.length)return Object.freeze({id:prior.rows[0].id,duplicate:true,accepted:prior.rows[0].accepted_count,rejected:prior.rows[0].rejected_count});
       const inserted=await c.query(
         "INSERT INTO facturations_bank_imports (business_id,file_fingerprint,source_format,currency,accepted_count,rejected_count,imported_by) VALUES ($1,$2,'CSV','CAD',$3,$4,$5) ON CONFLICT (business_id,file_fingerprint) DO NOTHING RETURNING id",
-        [tenant,fileFingerprint,parsed.lines.length,parsed.rejected.length,ownerId.toLowerCase()]);
+        [tenant,fileFingerprint,acceptedLines.length,rejectedCount,ownerId.toLowerCase()]);
       if(!inserted.rows.length){
         const found=await c.query(
           'SELECT id,accepted_count,rejected_count FROM facturations_bank_imports WHERE business_id=$1 AND file_fingerprint=$2',
@@ -64,13 +67,13 @@ function createBankImportStore({pool,businessId}={}){
       }
       const importId=inserted.rows[0].id;
       let persisted=0;
-      for(const line of parsed.lines){
+      for(const line of acceptedLines){
         const row=await c.query(
           'INSERT INTO facturations_bank_transactions (business_id,bank_import_id,fingerprint,transaction_date,description,amount_cents,currency) VALUES ($1,$2,$3,$4,$5,$6,\'CAD\') ON CONFLICT (business_id,fingerprint) DO NOTHING RETURNING id',
           [tenant,importId,line.fingerprint,line.date,line.description,line.amountCents]);
         if(row.rows.length)persisted+=1;
       }
-      return Object.freeze({id:importId,duplicate:false,accepted:parsed.lines.length,rejected:parsed.rejected.length,persisted});
+      return Object.freeze({id:importId,duplicate:false,accepted:acceptedLines.length,rejected:rejectedCount,persisted});
     });
   }
 

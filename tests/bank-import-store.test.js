@@ -31,6 +31,7 @@ test('imports a bank CSV idempotently and persists normalized tenant-scoped rows
  const second=await store.importCsv({...access,csv:CSV});
  assert.equal(second.duplicate,true);assert.equal(second.id,BANK);
 });
+test('does not persist zero-value bank statement lines',async()=>{const f=fakePool(),store=createBankImportStore({pool:f.pool,businessId:'biz-a'});const result=await store.importCsv({sessionToken:TOKEN,ownerId:OWNER,csv:'date,description,amount\\n2026-12-01,Zero,0.00\\n'});assert.equal(result.accepted,0);assert.equal(result.rejected,1);assert.equal(result.persisted,0);});
 test('requires a live OWNER session before importing or reconciling',async()=>{
  const f=fakePool(),store=createBankImportStore({pool:f.pool,businessId:'biz-a'});
  await assert.rejects(()=>store.importCsv({sessionToken:'bad',ownerId:OWNER,csv:CSV}),{code:'OWNER_SESSION_REQUIRED'});

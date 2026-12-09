@@ -74,3 +74,8 @@ Le rapprochement est manuel et OWNER-only. Il ne propose que des lignes de débi
 
 
 Migration 055 (distincte de 053) ajoute une garde PostgreSQL pour les rapprochements bancaires : dépense approuvée OWNER, ligne bancaire de débit et montant exact; l'application impose en plus la date et la preuve fournisseur. Elle ne modifie pas le parcours reçu/dépense ni le schéma 053.
+
+
+## État 9 décembre 2026
+
+PR #229 ajoute le parcours OWNER /internal/receipts/review : liste et téléchargement des reçus, upload navigateur conditionnel au coffre privé, saisie manuelle CAD, persistance des brouillons de dépenses et approbation/refus OWNER append-only sur les tables de migration 053. Aucune écriture comptable n'est créée. Les migrations 054/055 ajoutent les tables et gardes d'import bancaire, mais ne modifient pas 053. La revue FreshBooks est déjà faite.

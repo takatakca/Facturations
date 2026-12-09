@@ -1,15 +1,21 @@
-# Import bancaire et rapprochement — incrément technique
+# Import bancaire et rapprochement — état de l'incrément
 
-- Import CSV seulement, via le parseur strict déjà fusionné sur main.
-- Le store OWNER src/bank-import-store.js persiste les lots et lignes normalisées dans les tables 054, scoped par business.
-- Le CSV brut n'est pas conservé; seule son empreinte SHA-256 est conservée pour idempotence.
-- Une nouvelle tentative du même fichier dans la même entreprise retourne le lot existant.
-- Rapprochement manuel uniquement : dépense déjà approuvée OWNER, transaction de débit, montant exact, date dans les cinq jours et preuve textuelle fournisseur. Aucune suggestion ne déclenche une écriture.
-- Les imports, lignes et rapprochements sont append-only. Aucun ledger posting ni aucune écriture de journal.
-- Interface web, rapports et format OFX non livrés dans cet incrément.
-- Migration 054 est proposée et verrouillée par SHA; elle n'est pas appliquée à la base de production.
+## Interface OWNER
 
+Page privée : /internal/banking. Accessible uniquement à OWNER authentifié de l'entreprise configurée, avec session DB active, protection CSRF HMAC, POST same-origin HTTPS, cache privé no-store et validation des champs. L'import CSV se fait en collant le contenu du relevé dans le formulaire. Aucun fichier brut ni donnée bancaire brute n'est archivé.
 
-## Garde SQL de rapprochement (migration 055)
+## Import persistant
 
-Une garde PostgreSQL indépendante de l'application exige que la transaction bancaire soit un débit, que son montant absolu corresponde au total de la dépense et que la dépense possède déjà une décision OWNER APPROVED_FOR_ENTRY_REVIEW. Le code applicatif ajoute la fenêtre de date et la preuve fournisseur. Aucun rapprochement non approuvé ni écriture comptable ne peut être ajouté via le rôle runtime sans passer le trigger.
+Le parseur CSV strict de main accepte les colonnes date, description et amount ou debit+credit. Le store impose la portée business, limite l'entrée à 2 Mio, normalise les montants en centimes CAD, neutralise les formules de tableur, ignore les montants nuls et persiste un lot et les transactions normalisées. SHA-256 du contenu pour idempotence; réimport identique dans la même entreprise retourne le lot existant. L'import n'appelle aucun fournisseur bancaire et ne se connecte pas à un compte bancaire.
+
+## Rapprochement
+
+Page OWNER liste les transactions non rapprochées et les dépenses ayant reçu une décision OWNER APPROVED_FOR_ENTRY_REVIEW. La sélection manuelle n'est proposée que si la transaction est un débit, le montant exact correspond, la date est dans une fenêtre de cinq jours et un mot fournisseur commun est présent. Le store refait les contrôles avant écriture. Migration 055 ajoute un trigger PostgreSQL qui impose au minimum débit + montant exact + dépense approuvée, même si le store applicatif est contourné. Les lots, lignes et rapprochements sont append-only, uniques par entreprise et sans effacement.
+
+## Limites
+
+- CSV uniquement, pas d'OFX ni de connexion bancaire automatisée.
+- Aucun rapprochement automatique et aucun appariement fondé sur le montant seul.
+- Aucun posting dans le grand livre : le rapprochement est une preuve de concordance, pas une écriture comptable.
+- Aucun paiement, facture, remboursement, courriel ou export externe.
+- Les migrations 054/055 sont sur PR #229 seulement, non fusionnées et non appliquées en production.

@@ -315,3 +315,37 @@ Parcours OWNER reçu/dépense disponible dans le code de PR #229. Restent produi
 - Import bancaire OWNER UI + store persistant 054 : import CSV idempotent, données brutes non conservées, lignes normalisées; rapprochement manuel avec dépense OWNER approuvée, débit, montant exact, date <=5 jours et preuve fournisseur; aucun journal comptable.
 - Migration 055 ajoutée ensuite pour garde DB : la table de rapprochement ne peut pas référencer une dépense non approuvée, un crédit, ou un montant qui ne correspond pas exactement au débit et au total dépense. CI du nouveau HEAD à attendre.
 - Migrations 054/055 sont du code sur PR #229 seulement; aucune migration exécutée sur production. Migration 053 reçus/dépenses reste inchangée.
+
+
+## ÉTAT ACTUEL — 9 décembre 2026, 10:16 EST (HEAD synchronisé)
+
+### GitHub et CI
+- main : 4af97157a72af3c0d8ddf3c5304e967218456123. PR #227 fusionnée dans main; les quatre workflows du commit de merge ont réussi.
+- PR #229 : OPEN / NON MERGED; branche feat/private-receipt-intake-20261208; HEAD synchronisé 5f1cfe56896d8d0093c4ab114a3101a70636341d, base main 4af97157. Le commit 5f1cfe est un merge interne de main dans la branche PR, pas un merge vers main.
+- CI 4/4 SUCCESS sur le HEAD exact 5f1cfe : Wave Node20/22, Chromium Editor, Chromium MFA/PostgreSQL, Runtime DB least privilege. Node20/22 : 502 tests, 501 pass, 0 fail, 1 skip. Backup/restore CI synthétique : 48 tables / 815 lignes. Aucune de ces preuves ne certifie la production.
+
+### Parcours produit livré dans la branche PR #229 (pas encore sur main)
+- Reçus : page OWNER /internal/receipts/review, upload navigateur conditionnel au coffre privé, chiffrement AES-256-GCM, téléchargement contrôlé, validation PDF/JPEG/PNG et 15 Mio.
+- Dépenses : saisie manuelle CAD, persistance append-only avec migration 053 inchangée, approbation/refus OWNER append-only. L'approbation ne poste pas automatiquement au grand livre.
+- Banque : migration 054 pour lots CSV, transactions et rapprochements; migration 055 pour garde SQL. Page OWNER /internal/banking, import CSV collé, parser strict main, idempotence par empreinte, CSV brut non conservé, zéro montant exclu. Rapprochement manuel seulement avec dépense déjà approuvée OWNER, débit, montant exact, date <=5 jours et preuve fournisseur. Trigger DB 055 impose approbation et montant exact même si le store est contourné. Aucun journal comptable créé.
+- Les migrations 054/055 sont verrouillées dans la branche PR mais non appliquées sur une base; elles ne doivent être exécutées qu'après merge, sauvegarde réelle et procédure opérateur autorisée.
+
+### Reste produit
+- Grand livre double entrée, plan comptable, journaux, balance de vérification, bilan et état des résultats.
+- Factures récurrentes persistées, propositions/devis et workflow d'acceptation, rapports comptables complets.
+- Stripe Checkout autonome et paiements réels restent distincts du webhook d'évidence existant.
+- OCR certifié hôte, antivirus, rétention/purge, journal d'accès des reçus, import bancaire OFX/connecté et intégration de relevés externes.
+- FreshBooks Canada a déjà été analysé; ne pas refaire l'étude. La parité n'est pas atteinte.
+
+### Gates LIVE — toujours NO-GO
+1. Opera Browser Connector : Matt doit activer « Allow AI connection » (état précédent : Browser not connected).
+2. Accès Coolify Facturations dédié et validation du volume persistant monté + permissions.
+3. Clé privée du coffre et configuration privée des variables requises; aucune valeur de secret dans les notes.
+4. PostgreSQL dédié : main est au schéma 053; la branche propose 055. Vérifier 55/55 seulement après intégration et migration opérateur, puis check:runtime-db avec rôle runtime.
+5. Sauvegarde chiffrée réelle et restauration réelle de la base dédiée.
+6. OWNER réel + MFA vérifié.
+7. SMTP Gmail 587 STARTTLS configuré; test réel uniquement avec destination de contrôle et autorisation distincte.
+8. SHA réellement servi, TLS, /health, /ready et parcours E2E.
+
+- La branche PR #229 a été synchronisée avec main; la PR reste ouverte. Aucun merge vers main, déploiement, migration production, paiement, émission client, remboursement ou email externe. Le courriel TERMINÉ — Facturations n'est pas envoyé, projet non finalisé.
+- Notes GitHub et Google Drive actualisées le 9 décembre 2026; Drive accessible après un 429 temporaire.

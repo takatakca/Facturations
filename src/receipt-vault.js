@@ -82,7 +82,16 @@ function createReceiptVault({ directory, keys, activeKeyId } = {}) {
     const ciphertext = Buffer.concat([cipher.update(bytes), cipher.final()]);
     const keyIdBytes = Buffer.from(activeKeyId, 'ascii');
     const blob = Buffer.concat([MAGIC, Buffer.from([keyIdBytes.length]), keyIdBytes, nonce, cipher.getAuthTag(), ciphertext]);
-    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    try {
+      fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+      const directoryStat = fs.lstatSync(directory);
+      if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink() || (directoryStat.mode & 0o077) !== 0) {
+        throw new ReceiptVaultError('VAULT_DIRECTORY_INSECURE');
+      }
+    } catch (error) {
+      if (error instanceof ReceiptVaultError) throw error;
+      throw new ReceiptVaultError('VAULT_DIRECTORY_UNAVAILABLE');
+    }
     const temp = `${target}.${crypto.randomBytes(6).toString('hex')}.tmp`;
     try {
       fs.writeFileSync(temp, blob, { mode: 0o600, flag: 'wx' });
@@ -90,7 +99,15 @@ function createReceiptVault({ directory, keys, activeKeyId } = {}) {
       fs.linkSync(temp, target);
     } catch (error) {
       if (error.code !== 'EEXIST') throw new ReceiptVaultError('VAULT_WRITE_FAILED');
-      return Object.freeze({ objectKey: key, keyId: null, created: false });
+      // A prior process may have written the encrypted object before its DB
+      // metadata transaction failed. Authenticate it and preserve its key ID.
+      try {
+        const existing = fs.readFileSync(target);
+        const idLength = existing[4];
+        const keyId = existing.subarray(5, 5 + idLength).toString('ascii');
+        get({ businessId, fingerprint });
+        return Object.freeze({ objectKey: key, keyId, created: false });
+      } catch { throw new ReceiptVaultError('VAULT_WRITE_FAILED'); }
     } finally {
       fs.rmSync(temp, { force: true });
     }
@@ -101,8 +118,15 @@ function createReceiptVault({ directory, keys, activeKeyId } = {}) {
     assertBusinessId(businessId);
     assertFingerprint(fingerprint);
     let blob;
-    try { blob = fs.readFileSync(path.join(directory, objectKey(businessId, fingerprint))); }
-    catch { throw new ReceiptVaultError('RECEIPT_NOT_FOUND'); }
+    const target = path.join(directory, objectKey(businessId, fingerprint));
+    try {
+      const stat = fs.lstatSync(target);
+      if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0) throw new ReceiptVaultError('RECEIPT_CORRUPT');
+      blob = fs.readFileSync(target);
+    } catch (error) {
+      if (error instanceof ReceiptVaultError) throw error;
+      throw new ReceiptVaultError('RECEIPT_NOT_FOUND');
+    }
     if (blob.length < MAGIC.length + 1 + NONCE_BYTES + TAG_BYTES || !blob.subarray(0, 4).equals(MAGIC)) {
       throw new ReceiptVaultError('RECEIPT_CORRUPT');
     }

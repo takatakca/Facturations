@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 
--- Provision only AFTER migrations 001-046, using the migration/owner role.
+-- Provision only AFTER the locked Facturations migrations (currently 001-055), using the migration/owner role.
 -- Required psql variables:
 --   -v runtime_role=facturations_app
 --   -v database_name=facturations
@@ -32,6 +32,13 @@ REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM :"runtime_role";
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM :"runtime_role";
 
 GRANT SELECT ON
+  facturations_bank_imports,
+  facturations_bank_transactions,
+  facturations_bank_reconciliations,
+  facturations_journal_entries,
+  facturations_journal_lines,
+  facturations_journal_postings,
+  facturations_ledger_accounts,
   facturations_receipt_files,
   facturations_expense_drafts,
   facturations_expense_reviews,
@@ -79,6 +86,13 @@ GRANT SELECT ON
 TO :"runtime_role";
 
 GRANT INSERT ON
+  facturations_bank_imports,
+  facturations_bank_transactions,
+  facturations_bank_reconciliations,
+  facturations_journal_entries,
+  facturations_journal_lines,
+  facturations_journal_postings,
+  facturations_ledger_accounts,
   facturations_receipt_files,
   facturations_expense_drafts,
   facturations_expense_reviews,

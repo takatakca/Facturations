@@ -42,6 +42,15 @@ const { attachProductionEdgeGuard } = require('./src/production-edge-guard');
 const { attachStripePaymentWebhook } = require('./src/stripe-payment-webhook-route');
 const { createPaymentEvidenceStore } = require('./src/payment-evidence-store');
 const { createIntegrationReplayGuard } = require('./src/integration-replay-guard');
+const { createReceiptVault } = require('./src/receipt-vault');
+const { createReceiptFileStore } = require('./src/receipt-file-store');
+const { attachBrowserReceiptIntake } = require('./src/browser-receipt-intake');
+const { createExpenseReviewStore } = require('./src/expense-review-store');
+const { attachBrowserExpenseReview } = require('./src/browser-expense-review');
+const { createBankImportStore } = require('./src/bank-import-store');
+const { attachBrowserBankImport } = require('./src/browser-bank-import');
+const { createGeneralLedgerStore } = require('./src/general-ledger-store');
+const { attachBrowserLedger } = require('./src/browser-ledger');
 
 if (require.main === module) {
   const config = loadConfigWithDiagnosis();
@@ -62,6 +71,11 @@ if (require.main === module) {
   let recentStore = null;
   let integrationReplayGuard = null;
   let issuanceReadStore = null;
+  let receiptStore = null;
+  let receiptVault = null;
+  let expenseReviewStore = null;
+  let bankImportStore = null;
+  let ledgerStore = null;
   let pool = null;
   let readinessProbe = null;
   if (config.databaseUrl && config.businessId) {
@@ -77,6 +91,9 @@ if (require.main === module) {
         encryptionKeyHex: config.totpEncryptionKeyHex }) : null;
     staffAuthStore = createStaffAuthStore({ pool, businessId: config.businessId, totpStore });
     if (config.browserOrigin) {
+      expenseReviewStore = createExpenseReviewStore({ pool, businessId: config.businessId });
+      bankImportStore = createBankImportStore({ pool, businessId: config.businessId });
+      ledgerStore = createGeneralLedgerStore({ pool, businessId: config.businessId });
       attemptLimit = createLoginAttemptLimit({ pool, businessId: config.businessId });
       workspaceStore = createDraftWorkspaceStore({ pool, businessId: config.businessId });
       recentStore = createRecentWorkspaceStore({ pool, businessId: config.businessId });
@@ -87,6 +104,10 @@ if (require.main === module) {
     }
     customerDirectory = createCustomerDirectory({ pool, businessId: config.businessId });
     if (config.browserOrigin) productCatalog = createCatalogStore({ pool, businessId: config.businessId });
+    if (config.browserOrigin && config.receiptVault) {
+      receiptStore = createReceiptFileStore({ pool, businessId: config.businessId });
+      receiptVault = createReceiptVault(config.receiptVault);
+    }
     approvalLedger = createApprovalLedger({ pool, businessId: config.businessId });
     if (config.integrationEnabled) {
       integrationReplayGuard = createIntegrationReplayGuard({ pool, businessId: config.businessId });
@@ -133,6 +154,22 @@ if (require.main === module) {
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, contactStore: customerContactStore });
     attachBrowserProductCatalog(server, { origin: config.browserOrigin, businessId: config.businessId,
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, catalogStore: productCatalog });
+    if (receiptStore && receiptVault) attachBrowserReceiptIntake(server, {
+      origin: config.browserOrigin, businessId: config.businessId,
+      encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, receiptStore, vault: receiptVault,
+    });
+    if (expenseReviewStore) attachBrowserExpenseReview(server, {
+      origin: config.browserOrigin, businessId: config.businessId,
+      encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, expenseReviewStore, uploadEnabled: Boolean(receiptVault),
+    });
+    if (bankImportStore) attachBrowserBankImport(server, {
+      origin: config.browserOrigin, businessId: config.businessId,
+      encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, bankImportStore,
+    });
+    if (ledgerStore) attachBrowserLedger(server, {
+      origin: config.browserOrigin, businessId: config.businessId,
+      encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, ledgerStore,
+    });
     attachBrowserClientPortal(server, { origin: config.browserOrigin,
       authStore: clientPortalAuthStore, readStore: clientPortalReadStore });
   }

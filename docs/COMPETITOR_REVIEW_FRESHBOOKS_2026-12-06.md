@@ -61,3 +61,70 @@ La branche PR #186 livre une première brique locale : vérification extension/M
 - Aucun secret, relevé bancaire ou justificatif client ne doit être publié dans GitHub ou la note Drive de relève.
 
 Signé GPT-6 / ChatGPT — 6 décembre 2026.
+
+## Actualisation concurrentielle — 8 décembre 2026 (FreshBooks Canada)
+
+### Tarifs catalogue et promotions
+La page officielle canadienne affiche les prix catalogue réguliers suivants : Lite 26 CAD/mois (5 clients), Plus 42 CAD/mois (50 clients), Premium 72 CAD/mois (clients illimités) et Select sur devis. Les offres promotionnelles visibles au moment de la consultation ne sont pas les prix catalogue et peuvent changer. Les forfaits annuels indiquent une remise supplémentaire de 10 %.
+Sources : https://www.freshbooks.com/en-ca/pricing ; https://www.freshbooks.com/2026-faq-price-change
+
+### Différenciation par plan
+- Lite : factures, estimations, dépenses, paiements en ligne, import bancaire automatisé, rapports fiscaux.
+- Plus : propositions, retainers, scan des reçus de dépenses, accès comptable, rapports comptables, comptabilité double entrée et rapprochement bancaire.
+- Premium : reçus de factures avec extraction multi-lignes, rentabilité de projets, modèles d'emails personnalisés et comptes fournisseurs.
+- Select : migration, support dédié, multi-lignes automatisées et options de paiements avancées.
+
+### Facturations — situation réelle après main c80cf7b2
+Les migrations 052 (registre d'incidents) et 053 (reçus/dépenses), le coffre local AES-256-GCM et l'OCR local en suggestion ont été fusionnés. Toutefois, aucun endpoint privé d'upload/téléchargement, aucune intégration du coffre à un volume persistant de production, aucune clé privée de coffre déployée ni aucun test E2E sur Coolify n'est attesté. L'import CSV strict est proposé par PR #227, CI 4/4 mais non fusionné et toujours sans route ni persistance bancaire. Le rapprochement bancaire, grand livre complet, Checkout autonome, devis/récurrence persistés, projets/temps et livraison opérationnelle demeurent des écarts. Le code de frais de retard est une règle pure, pas une exécution client; revue juridique requise.
+
+### Conclusion concurrentielle
+FreshBooks conserve un avantage d'intégration fonctionnelle de bout en bout : facturation, paiement, reçus, dépenses, import bancaire, rapprochement et rapports. Facturations a un avantage potentiel de contrôle souverain et d'intégration TAKATAK, mais doit achever les routes privées, le stockage durable, les contrôles humains, la réconciliation bancaire et l'homologation LIVE avant de revendiquer une parité. Aucun achat, essai payant ou fournisseur externe engagé.
+
+
+## Actualisation de la comparaison — 8 décembre 2026, 03:19 EST
+
+### FreshBooks : fonctions et prix constatés sur la page officielle canadienne
+La page de prix consultée affiche les promotions temporaires Lite 1 CAD/mois (prix régulier barré 26), Plus 8,40 (régulier 42), Premium 14,40 (régulier 72) et Select sur devis. Ces offres sont variables; la comparaison durable doit utiliser les prix réguliers et signaler séparément toute promotion.
+
+Le découpage des fonctions est important : Lite comprend facturation, estimations, dépenses, paiements et rapports fiscaux; Plus ajoute propositions/retainers, capture automatique de reçus de dépenses, accès comptable, rapports comptables, comptabilité double entrée et rapprochement bancaire; Premium ajoute la capture des lignes des factures fournisseurs, la rentabilité de projets, la personnalisation de modèles d'emails et les comptes fournisseurs. Le catalogue inclut aussi import bancaire automatisé, suivi du temps, factures récurrentes et rappels. Les fonctions exactes sont conditionnées au forfait et au pays.
+
+Sources officielles consultées le 8 décembre 2026 :
+- https://www.freshbooks.com/en-ca/pricing
+- https://www.freshbooks.com/en-ca/
+- https://support.freshbooks.com/hc/en-us/articles/115011801007-How-do-I-get-started-in-FreshBooks
+- https://www.freshbooks.com/en-ca/double-entry-accounting
+
+### Facturations : correction de l'état produit au HEAD actuel
+La section précédente indiquant qu'aucun endpoint privé n'existait est désormais historique et supersédée : PR #229 ajoute des routes OWNER-only GET/POST /internal/receipts et téléchargement du contenu, avec CSRF HMAC, même origine, validation PDF/JPEG/PNG, limite 15 Mio, isolation tenant, anti-doublon, AES-256-GCM et métadonnées migration 053. La PR est ouverte/non fusionnée, HEAD f4938f2c, CI 4/4 verte. La réception reste non homologuée LIVE : le volume persistant, la clé privée, les sauvegardes et la restauration doivent être prouvés par l'opérateur. Pas encore d'UI de revue, OCR certifié, dépense persistée/approbation, antivirus, rétention ou journal d'accès.
+
+PR #227 corrige la grammaire CSV mais ne connecte pas encore le parseur à une route ou à un stockage. L'import bancaire complet et le rapprochement demeurent non livrés.
+
+### Conclusion stratégique
+FreshBooks garde l'avantage sur l'intégration prête à l'emploi et la profondeur comptable. Facturations doit se différencier par l'intégration TAKATAK, les flux OWNER/MFA, l'isolation multi-entreprise, les approbations explicites et l'hébergement maîtrisé — uniquement après certification LIVE. Priorité produit recommandée : homologuer le coffre et la route de reçus, compléter le workflow de dépense contrôlée, connecter l'import/rapprochement bancaire, puis livrer le grand livre et les rapports. Ne pas annoncer de parité avant tests fonctionnels réels.
+
+
+## Relevé concurrentiel complémentaire — 8 décembre 2026, 03:35 EST
+
+La page officielle FreshBooks consultée aujourd'hui expose un sélecteur de devise/pays et la capture web courante affiche USD par défaut : Lite 23 USD/mois catalogue, Plus 43 USD/mois, Premium 70 USD/mois, avec une promotion affichée de 80 % pour trois mois. Ne pas convertir ces montants en CAD ni les comparer à l'ancienne capture CAD sans sélectionner explicitement la devise CAD; l'aide FreshBooks confirme que les prix varient par devise/pays et que des promotions peuvent être affichées.
+
+Répartition des fonctions affichée : Lite inclut factures, estimations, dépenses, paiements, rapports fiscaux, import bancaire automatisé et suivi du temps; Plus ajoute propositions, retainers, capture OCR des reçus de dépenses, rapports comptables, accès comptable, grand livre/double entrée et rapprochement; Premium ajoute capture des lignes de factures fournisseurs, comptes fournisseurs et rentabilité projet; Select ajoute notamment capture multi-lignes et accompagnement/migration. La capture de reçus pour dépenses est disponible au Canada, États-Unis et Royaume-Uni sur Plus/Premium/Select selon l'aide officielle. La réconciliation bancaire est réservée à Plus/Premium/Select.
+
+Sources officielles consultées : https://www.freshbooks.com/pricing ; https://support.freshbooks.com/hc/en-us/articles/360006873232-What-is-the-pricing ; https://support.freshbooks.com/hc/en-us/articles/4411170164109-How-do-I-scan-my-expense-receipts ; https://support.freshbooks.com/hc/en-us/articles/360040117691-How-do-I-set-up-bank-reconciliation .
+
+Conclusion inchangée : FreshBooks est plus complet sur les workflows comptables prêts à l'emploi. Facturations doit d'abord fermer ses gates d'infrastructure, puis compléter reçus/dépenses, rapprochement et double entrée; ne pas annoncer de parité. Prix CAD non revalidés dans la capture USD actuelle.
+
+
+## Vérification de prix CAD — page officielle Canada, 8 décembre 2026
+
+La page explicitement canadienne https://www.freshbooks.com/en-ca/pricing confirme les prix catalogue mensuels suivants et les promotions affichées à la date de consultation :
+- Lite : 26,00 CAD catalogue; 5,20 CAD/mois promotionnel pendant 3 mois (80 % de rabais).
+- Plus : 42,00 CAD catalogue; 8,40 CAD/mois promotionnel pendant 3 mois.
+- Premium : 72,00 CAD catalogue; 14,40 CAD/mois promotionnel pendant 3 mois.
+- Select : sur devis.
+- Modules complémentaires affichés : équipe 13 CAD/mois par utilisateur; Advanced Payments 25 CAD/mois. Promotions temporaires à ne pas confondre avec les prix réguliers.
+
+Répartition confirmée sur cette même page : Lite 5 clients; Plus 50; Premium et Select illimités. Plus ajoute propositions, retainers, scan des reçus de dépenses, rapports comptables, accès comptable, comptabilité double entrée et rapprochement bancaire. Premium ajoute scan des factures fournisseurs avec lignes, comptes fournisseurs et rentabilité projet. Select ajoute capture automatique multi-lignes, migration Easy Switch et support téléphonique dédié. La page inclut aussi import bancaire, suivi du temps, factures récurrentes, frais de retard programmés et rappels automatiques.
+
+Sources officielles : https://www.freshbooks.com/en-ca/pricing ; https://support.freshbooks.com/hc/en-us/articles/360006873232-What-is-the-pricing ; https://support.freshbooks.com/hc/en-us/articles/4411170164109-How-do-I-scan-my-expense-receipts ; https://support.freshbooks.com/hc/en-us/articles/360040117691-How-do-I-set-up-bank-reconciliation .
+
+Cette vérification CAD corrige la réserve de devise du relevé précédent : l'URL /en-ca/pricing renvoie bien des prix en CAD. Les promotions peuvent évoluer et doivent toujours être datées.

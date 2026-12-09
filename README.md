@@ -85,3 +85,13 @@ Le dépôt inclut maintenant un dossier GO/NO-GO fail-closed (`npm run go-no-go:
 
 
 Le rôle PostgreSQL runtime réel doit aussi réussir `npm run check:runtime-db` dans le staging/production cible; ce preflight refuse les capacités administratives, l’ownership applicatif et une connexion distante sans TLS, sans imprimer rôle, host, URL ou credentials. Le runbook final GO-LIVE/rollback est [`docs/final-go-live-runbook.md`](docs/final-go-live-runbook.md).
+
+
+
+## Reçus privés — fondation technique (non homologuée LIVE)
+
+La migration 053 ajoute le registre tenant-scoped des reçus et brouillons de dépenses. Le module `src/receipt-vault.js` chiffre les objets en AES-256-GCM; l'API `/internal/receipts` permet maintenant à un OWNER authentifié d'obtenir un jeton CSRF, de téléverser un PDF/JPEG/PNG borné (15 Mio) et de télécharger le contenu chiffré-déchiffré après contrôle d'entreprise. Les octets ne sont jamais stockés dans PostgreSQL; seule la référence opaque et les métadonnées sont persistées. Les doublons par entreprise sont refusés/réutilisent la référence existante. Aucun envoi, paiement ou écriture comptable n'est déclenché.
+
+L'API reste désactivée tant que les quatre variables privées `FACTURATIONS_RECEIPT_VAULT_DIRECTORY`, `FACTURATIONS_RECEIPT_VAULT_KEYS_JSON`, `FACTURATIONS_RECEIPT_VAULT_ACTIVE_KEY_ID` et `FACTURATIONS_RECEIPT_VAULT_PERSISTENCE_ACK=1` ne sont pas configurées ensemble. Le répertoire doit être un volume persistant dédié avec sauvegarde chiffrée et restauration vérifiée; la simple présence d'un chemin ne prouve pas sa persistance. Ne pas activer sur Coolify avant la confirmation opérateur du montage, de la clé, des sauvegardes et de la restauration. Aucun secret ne va dans GitHub.
+
+**Limites de ce premier incrément :** il n'existe pas encore d'interface de revue des reçus, de workflow OCR → dépense persistée, d'approbation d'écriture comptable, d'import bancaire/rapprochement ni de purge/rétention documentée. L'OCR local est une suggestion isolée et les binaires `tesseract` / `pdftotext` ne sont pas certifiés sur l'hébergement. Pas de mise en production ni de réception de justificatifs réels avant homologation complète.

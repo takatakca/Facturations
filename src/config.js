@@ -1,5 +1,7 @@
 'use strict';
 
+const path = require('node:path');
+
 const DEFAULT_PORT = 3000;
 
 function loadConfig(env = process.env) {
@@ -89,6 +91,38 @@ function loadConfig(env = process.env) {
     throw new Error('FACTURATIONS_STRIPE_ALLOW_TEST_MODE requires FACTURATIONS_STRIPE_WEBHOOK_SECRET');
   }
   const stripeAllowTestMode = rawTestMode === '1';
+  const browserOrigin = (env.FACTURATIONS_PUBLIC_ORIGIN || '').trim();
+
+  // Receipt vault is optional and fail-closed. The directory must be a mounted,
+  // persistent private volume in production; keys stay only in the private env.
+  const receiptVaultDirectory=(env.FACTURATIONS_RECEIPT_VAULT_DIRECTORY||'').trim();
+  const receiptVaultKeysRaw=(env.FACTURATIONS_RECEIPT_VAULT_KEYS_JSON||'').trim();
+  const receiptVaultActiveKeyId=(env.FACTURATIONS_RECEIPT_VAULT_ACTIVE_KEY_ID||'').trim();
+  const receiptVaultPersistenceAck=(env.FACTURATIONS_RECEIPT_VAULT_PERSISTENCE_ACK||'').trim();
+  const receiptVaultConfigured=Boolean(receiptVaultDirectory||receiptVaultKeysRaw||receiptVaultActiveKeyId||receiptVaultPersistenceAck);
+  let receiptVault=null;
+  if(receiptVaultConfigured){
+    if(!receiptVaultDirectory||!path.isAbsolute(receiptVaultDirectory)||
+       !receiptVaultKeysRaw||!receiptVaultActiveKeyId||receiptVaultPersistenceAck!=='1'||!databaseUrl||!browserOrigin){
+      throw new Error('Receipt vault requires an absolute private directory, keyring, active key, dedicated DB and HTTPS browser origin');
+    }
+    let parsedKeys;
+    try{parsedKeys=JSON.parse(receiptVaultKeysRaw);}catch{throw new Error('FACTURATIONS_RECEIPT_VAULT_KEYS_JSON must be a JSON object');}
+    if(!parsedKeys||typeof parsedKeys!=='object'||Array.isArray(parsedKeys)||Object.keys(parsedKeys).length<1||Object.keys(parsedKeys).length>8){
+      throw new Error('FACTURATIONS_RECEIPT_VAULT_KEYS_JSON must contain 1 to 8 keys');
+    }
+    const keys=Object.create(null);
+    for(const [id,hex] of Object.entries(parsedKeys)){
+      if(!/^[A-Za-z0-9._-]{1,64}$/.test(id)||typeof hex!=='string'||!/^[a-f0-9]{64}$/i.test(hex)){
+        throw new Error('Receipt vault keyring contains an invalid key');
+      }
+      keys[id]=Buffer.from(hex,'hex');
+    }
+    if(!Object.hasOwn(keys,receiptVaultActiveKeyId)){
+      throw new Error('Receipt vault active key ID is absent from the keyring');
+    }
+    receiptVault=Object.freeze({directory:receiptVaultDirectory,keys:Object.freeze(keys),activeKeyId:receiptVaultActiveKeyId});
+  }
   // Test-mode events must never become payment evidence in production,
   // even if the staging-only environment switch was accidentally copied.
   if (productionMode && stripeAllowTestMode) {
@@ -97,7 +131,6 @@ function loadConfig(env = process.env) {
 
   // Browser login is opt-in and fails closed unless its separate encryption key,
   // a dedicated database and exact external HTTPS origin are ALL configured.
-  const browserOrigin = (env.FACTURATIONS_PUBLIC_ORIGIN || '').trim();
   const totpEncryptionKeyHex = (env.FACTURATIONS_TOTP_ENCRYPTION_KEY || '').trim();
   if (Boolean(browserOrigin) !== Boolean(totpEncryptionKeyHex)) {
     throw new Error('FACTURATIONS_PUBLIC_ORIGIN and FACTURATIONS_TOTP_ENCRYPTION_KEY must be configured together');
@@ -153,6 +186,7 @@ function loadConfig(env = process.env) {
     integrationSecret,
     stripeWebhookSecret,
     stripeAllowTestMode,
+    receiptVault,
   });
 }
 

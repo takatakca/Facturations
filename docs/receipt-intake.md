@@ -1,0 +1,81 @@
+# API privée de réception des reçus — issue #187
+
+## Routes
+
+- `GET /internal/receipts` : OWNER authentifié uniquement; renvoie le jeton CSRF de session, la taille maximale (15 Mio) et les types PDF/JPEG/PNG autorisés.
+- `POST /internal/receipts` : même origine HTTPS, cookie de session HttpOnly, header `X-CSRF-Token`, `X-Receipt-Filename`, type MIME exact; corps binaire brut. Contrôle de signature, extension, taille, anti-doublon scoped business. Stockage AES-256-GCM, puis métadonnées append-only dans PostgreSQL 053.
+- `GET /internal/receipts/:id/content` : OWNER et même entreprise uniquement; téléchargement en pièce jointe, `no-store`, nosniff. L'identifiant de fichier est un UUID, jamais le chemin objet.
+
+Les réponses de téléversement indiquent toujours `REVIEW_REQUIRED`, `accountingPosted:false`, `customerMessageSent:false`, `paymentTriggered:false`. Aucun OCR automatique, aucune dépense créée, aucune écriture comptable et aucune communication externe.
+
+## Configuration privée
+
+Les quatre variables suivantes doivent être définies ensemble, sinon l'API reste désactivée :
+- `FACTURATIONS_RECEIPT_VAULT_DIRECTORY` : chemin absolu vers un volume privé durable monté.
+- `FACTURATIONS_RECEIPT_VAULT_KEYS_JSON` : trousseau JSON (1 à 8 identifiants → clés hexadécimales de 32 octets).
+- `FACTURATIONS_RECEIPT_VAULT_ACTIVE_KEY_ID` : clé active présente dans le trousseau.
+- `FACTURATIONS_RECEIPT_VAULT_PERSISTENCE_ACK=1` : attestation explicite de l'opérateur que le chemin est un volume persistant dédié.
+
+La clé est distincte de la clé TOTP. Aucun secret n'est committé. Le code ne peut pas prouver qu'un chemin est un volume persistant : l'opérateur doit confirmer le montage Coolify, les permissions, les sauvegardes chiffrées, la restauration et la rotation des clés avant d'activer les variables.
+
+## Limites / suite
+
+- Pas d'interface utilisateur de revue ni de liste des reçus dans ce commit.
+- Pas de workflow OCR → dépense persistée / révision / approbation.
+- Pas de scan antivirus, de politique de rétention/purge, ni de journal d'accès de téléchargement.
+- Les binaires Tesseract et Poppler ne sont pas installés ou vérifiés par ce changement.
+- Pas d'import bancaire CSV/OFX ni rapprochement persistant.
+- Aucun test sur Coolify/production; pas de reçu réel avant homologation.
+
+## Tests
+
+Tests HTTP avec OWNER synthétique : CSRF, upload, chiffrement au repos, téléchargement; refus STAFF; tests store tenant-scoped. PostgreSQL CI vérifie la migration 053 et les droits runtime existants.
+
+
+## Interface de revue et brouillons de dépenses — incrément 8 décembre 2026
+
+Le parcours OWNER `/internal/receipts/review` liste les reçus existants, permet le téléchargement via l'API existante, la saisie manuelle de date/fournisseur/sous-total/TPS/TVQ/total CAD et la persistance append-only d'un brouillon dans les tables déjà verrouillées de migration 053. L'OWNER peut approuver pour revue comptable ou refuser; chaque décision est append-only, tenant-scoped, contrôlée par une session OWNER DB vivante et CSRF same-origin. L'approbation n'est PAS une écriture comptable (`booked=false`, aucun journal), ne déclenche aucun paiement, email ou émission.
+
+OCR non branché : Tesseract/Poppler restent non certifiés sur l'hôte; aucune lecture OCR automatique. Pas de scan antivirus ni de politique de rétention/log d'accès. Les lignes bancaires ne sont pas importées/persistées; le parseur CSV #227 reste pur. Aucun grand livre double entrée ni Checkout autonome n'est ajouté.
+
+
+Correctif CI du 8 décembre : erreur de syntaxe due à l'échappement SQL dans le nouveau module de revue détectée et corrigée; Content-Type POST strict; nouvelle CI requise sur le commit correctif.
+
+
+## Upload navigateur OWNER
+
+Lorsque les quatre variables privées du coffre sont présentes, la page de revue affiche un formulaire local PDF/JPEG/PNG. Un script servi par l'application, accessible uniquement à OWNER, demande le jeton CSRF à `GET /internal/receipts`, vérifie localement taille/MIME puis transmet le binaire brut par POST same-origin. Le serveur refait toutes les validations et chiffre le fichier. Aucun CDN, script tiers ou envoi externe. Si le coffre n'est pas configuré, le formulaire n'est pas affiché.
+
+
+Le script d'upload est un fichier logique servi par la route OWNER-only `/internal/receipts/upload.js` avec `script-src 'self'`; la page ne charge aucun script tiers. Le formulaire et son script sont absents si le coffre n'est pas configuré.
+
+
+Formulaire de téléversement navigateur : affiché uniquement si le coffre privé est configuré; script local servi à OWNER par `/internal/receipts/upload.js`, même origine, CSP `script-src 'self'`, pas de CDN. L'API existante applique le CSRF, le MIME, la signature et la limite de 15 Mio.
+
+
+## Certification du parcours de revue — 8 décembre 2026, 04:10 EST
+
+HEAD certifié avant mise à jour documentaire : `546b094a8df2b986f89be0cef5c79ca5eeeffb84`, CI PR 4/4 SUCCESS. Node20/22 : 489 tests, 488 pass, 0 fail; backup/restore CI synthétique 45 tables / 815 lignes. Parcours livré : interface OWNER, upload browser conditionnel au coffre configuré, saisie manuelle, dépense persistée append-only et revue OWNER append-only. Aucun ledger posting ni paiement/email. Cette CI ne prouve pas le volume, la clé, le backup/restore, la DB ou le déploiement de production.
+
+
+## CI finale du parcours reçu/dépense — 8 décembre 2026
+
+HEAD documentaire exact `2cbbe17f637082cec2a18b58ecc802263c61b4c3` : 4/4 workflows PR SUCCESS. Node20/22 : 489 tests, 488 pass, 0 fail; `npm run check`, vérification docs, Chromium Editor, MFA/PostgreSQL et runtime least privilege PASS. Backup/restore CI synthétique 45 tables/815 lignes. Le parcours OWNER de revue des reçus, upload conditionnel au coffre et brouillons/approbations append-only est couvert par la CI; aucun test LIVE ni vraie sauvegarde production.
+
+
+HEAD documentaire `7a2787522ea70114dd94138a72da32467cad922a` certifié 4/4 workflows PR SUCCESS le 8 décembre 2026. Node20/22 489 tests, 488 pass, 0 fail; drill CI synthétique 45 tables/815 lignes. Aucune homologation production.
+
+
+## Import bancaire persistant — incrément proposé du 9 décembre 2026
+
+La migration 054 ajoute trois tables séparées et append-only : lots d'import CSV, lignes bancaires normalisées et liens de rapprochement. Elle ne modifie pas la migration 053 ni les tables de reçus/dépenses. Le store src/bank-import-store.js réutilise le parseur CSV strict de main, exige une session OWNER vivante tenant-scoped, persiste les lignes sans conserver le CSV source et rend l'import idempotent par empreinte SHA-256 du fichier.
+
+Le rapprochement est manuel et OWNER-only. Il ne propose que des lignes de débit et des dépenses ayant reçu la décision OWNER APPROVED_FOR_ENTRY_REVIEW; l'égalité de montant, une date dans une fenêtre de cinq jours et une preuve textuelle fournisseur sont requises. Les liens sont append-only et uniques par transaction/dépense. Aucun rapprochement automatique, aucune écriture dans un grand livre, aucun paiement ou courriel. L'interface bancaire et les rapports ne sont pas encore raccordés; la CI de ce nouvel incrément doit passer avant d'annoncer sa disponibilité.
+
+
+Migration 055 (distincte de 053) ajoute une garde PostgreSQL pour les rapprochements bancaires : dépense approuvée OWNER, ligne bancaire de débit et montant exact; l'application impose en plus la date et la preuve fournisseur. Elle ne modifie pas le parcours reçu/dépense ni le schéma 053.
+
+
+## État 9 décembre 2026
+
+PR #229 ajoute le parcours OWNER /internal/receipts/review : liste et téléchargement des reçus, upload navigateur conditionnel au coffre privé, saisie manuelle CAD, persistance des brouillons de dépenses et approbation/refus OWNER append-only sur les tables de migration 053. Aucune écriture comptable n'est créée. Les migrations 054/055 ajoutent les tables et gardes d'import bancaire, mais ne modifient pas 053. La revue FreshBooks est déjà faite.

@@ -47,7 +47,7 @@ Le vérificateur exige le bon Message-ID, un seul destinataire dans le champ To 
 3. Après l’envoi, la page affiche le résultat. Une répétition de la requête consulte la même tentative. Le résultat `CONFIRMED` correspond à l’acceptation SMTP du destinataire et du message par le relais. La réception par une boîte se démontre avec son fichier EML et l’archive.
 4. Un refus définitif ou temporaire du relais donne `FAILED`, avec un code distinct pour les réponses 4xx et 5xx. Une acceptation incertaine donne `AMBIGUOUS`. Une interruption de processus peut laisser `IN_PROGRESS`. Relever la référence de tentative, le destinataire et l’heure, puis rechercher la référence dans les journaux du relais : elle figure avant le @ du Message-ID envoyé. Le formulaire ne réexpédie pas automatiquement une tentative démarrée.
 
-Quand le transport métier est activé, le serveur utilise `FACTURATIONS_SMTP_HOST`, `FACTURATIONS_SMTP_USER`, `FACTURATIONS_SMTP_PASSWORD` et `FACTURATIONS_SMTP_FROM`. Le port facultatif `FACTURATIONS_SMTP_PORT` vaut 465 par défaut. Le transport utilise TLS implicite et vérifie le certificat du relais. Laisser le groupe de variables vide pour désactiver le transport.
+Quand le transport métier est activé, le serveur utilise `FACTURATIONS_SMTP_HOST`, `FACTURATIONS_SMTP_USER`, `FACTURATIONS_SMTP_PASSWORD` et `FACTURATIONS_SMTP_FROM`. Le port facultatif `FACTURATIONS_SMTP_PORT` vaut 465 par défaut dans le code; pour le relais Gmail de l'agence, la décision propriétaire du 7 décembre 2026 est `smtp.gmail.com:587` avec STARTTLS (`secure:false`, `requireTLS:true`). Le port 465 conserve le TLS implicite. Dans tous les cas, le certificat du relais est vérifié. Laisser le groupe de variables vide pour désactiver le transport.
 
 ## Critères d’acceptation
 

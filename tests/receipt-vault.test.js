@@ -76,3 +76,21 @@ test('invalid input is refused', () => {
   assert.throws(() => createReceiptVault({ directory: 'rel', keys: { k1: Buffer.alloc(32) }, activeKeyId: 'k1' }), { code: 'INVALID_VAULT_DIRECTORY' });
   assert.throws(() => createReceiptVault({ directory: '/tmp/x', keys: { k1: Buffer.alloc(5) }, activeKeyId: 'k1' }), { code: 'INVALID_VAULT_KEYS' });
 });
+
+test('vault refuses a directory with group or world permissions',()=>{
+  const {directory,vault}=setup();
+  fs.chmodSync(directory,0o755);
+  assert.throws(()=>vault.put({businessId:'biz-a',fingerprint:FP,bytes:PDF}),{code:'VAULT_DIRECTORY_INSECURE'});
+});
+
+test('vault refuses symlinked receipt objects',()=>{
+  const {directory,vault}=setup();
+  vault.put({businessId:'biz-a',fingerprint:FP,bytes:PDF});
+  const [file]=fs.readdirSync(directory);
+  const target=path.join(directory,file);
+  const copy=path.join(directory,'copy');
+  fs.copyFileSync(target,copy);
+  fs.rmSync(target);
+  fs.symlinkSync(copy,target);
+  assert.throws(()=>vault.get({businessId:'biz-a',fingerprint:FP}),{code:'RECEIPT_CORRUPT'});
+});

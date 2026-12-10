@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { checkProjectDocs, REQUIRED } = require('../scripts/check-project-docs');
+const { checkProjectDocs, checkMigrationCounts, REQUIRED } = require('../scripts/check-project-docs');
 
 function withFixture(run) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'facturations-handoff-'));
@@ -97,4 +97,27 @@ test('project handoff: symbolic-link files and directories are rejected', { skip
     assert.ok(checkProjectDocs(root).some(error =>
       error.includes('docs/PROJECT_STATUS.md: symbolic links')));
   });
+});
+
+test('project handoff: operator docs quote the locked migration count', () => {
+  assert.deepEqual(checkMigrationCounts(path.resolve(__dirname, '..')), []);
+});
+
+test('project handoff: a stale migration count in an operator document is rejected', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'facturations-count-'));
+  try {
+    fs.mkdirSync(path.join(root, 'db'));
+    fs.writeFileSync(path.join(root, 'db', 'migration-integrity-lock.json'), JSON.stringify({ lockedThrough: 56 }));
+    fs.writeFileSync(path.join(root, '.env.example'), '# migrations 001-053 and ledger 56/56\n');
+    fs.mkdirSync(path.join(root, 'docs'));
+    fs.writeFileSync(path.join(root, 'docs', 'PRODUCTION-CHECKLIST.md'), '- **53 migrations verrouillées**\n');
+    const failures = checkMigrationCounts(root);
+    assert.deepEqual(failures.sort(), [
+      '.env.example: migration count 53 differs from the lock (56)',
+      'docs/PRODUCTION-CHECKLIST.md: migration count 53 differs from the lock (56)',
+    ]);
+    assert.equal(failures.some(error => error.includes(root)), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

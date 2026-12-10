@@ -66,3 +66,6 @@ Préparation indépendante des décisions de Matt : `tests/tenant-scope-static.t
 
 ## Suivi — garde « pas de clé admin dans le navigateur » (12 décembre 2026)
 `tests/browser-session-auth-static.test.js` (sans base) vérifie que chaque module `src/browser-*.js` qui lit le cookie de session du personnel refuse aussi les en-têtes `Authorization` et `X-Admin-Key`, et qu’aucun module navigateur n’utilise la clé admin comme identifiant. Heuristique textuelle; les tests de comportement de chaque route restent la preuve. Aucun changement d’exécution.
+
+## Suivi — garde CSRF/Origin des routes POST navigateur (12 décembre 2026)
+`tests/browser-post-protection-static.test.js` (sans base) vérifie que chaque module `src/browser-*.js` qui accepte un POST porte une défense CSRF : jeton CSRF ou contrôle d’en-tête `Origin` (avec `Sec-Fetch-Site`). Heuristique textuelle au niveau du module, pas de la route; les tests de comportement par route restent la preuve. Aucun changement d’exécution.

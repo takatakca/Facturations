@@ -38,6 +38,7 @@ const { attachBrowserRecurringInvoices } = require('./src/browser-recurring-invo
 const { createQuoteStore } = require('./src/quote-store');
 const { createReportsStore } = require('./src/reports-store');
 const { attachBrowserReports } = require('./src/browser-reports');
+const { attachBrowserOverview } = require('./src/browser-overview');
 const { attachBrowserQuotes } = require('./src/browser-quotes');
 const { createCustomerContactStore } = require('./src/customer-contact-store');
 const { createApprovalLedger } = require('./src/approval-ledger');
@@ -173,6 +174,9 @@ if (require.main === module) {
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, catalogStore: productCatalog });
     if (reportsStore) attachBrowserReports(server, {
       origin: config.browserOrigin, businessId: config.businessId, staffAuthStore, reportsStore,
+    });
+    if (reportsStore && recurringStore && dashboardStore) attachBrowserOverview(server, {
+      origin: config.browserOrigin, businessId: config.businessId, staffAuthStore, reportsStore, recurringStore, dashboardStore,
     });
     if (quoteStore) attachBrowserQuotes(server, {
       origin: config.browserOrigin, businessId: config.businessId,

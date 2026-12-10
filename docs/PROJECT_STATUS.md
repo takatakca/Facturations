@@ -407,3 +407,6 @@ Parcours OWNER reçu/dépense disponible dans le code de PR #229. Restent produi
 
 ## Import bancaire OFX (2026-12-12)
 - `src/bank-ofx-import.js` (pur, borné 2 Mio / 5000 lignes) : relevé OFX 1.x SGML ou 2.x XML, CAD seulement, converti en CSV strict puis validé par le parseur existant (centimes entiers, formules neutralisées, empreintes, idempotence, portée entreprise). Ligne invalide comptée comme rejetée. Aucune connexion bancaire, aucun fichier conservé, aucun appariement ni écriture. Tests : `tests/bank-ofx-import.test.js`. Non vérifié sur un vrai fichier de banque.
+
+## Vue d'ensemble OWNER (2026-12-12)
+- `/internal/overview` (GET seulement, OWNER, FR/EN/ES, lien depuis le tableau de bord OWNER) : ventes et taxes facturées du mois en cours, paiements/remboursements vérifiés, total à recevoir et en retard, et « À réviser » (brouillons en attente, modèles récurrents approuvés, brouillons créés par récurrence). La « notification » des brouillons récurrents n'existe que dans cette page : aucun courriel, aucune poussée, aucun rappel créé. Les totaux de brouillons ne sont jamais présentés comme des revenus. Le tableau de bord partagé et son API JSON (indicateurs revenus à `false`) sont inchangés. Données dérivées des mêmes lectures que `/internal/reports`; aucune migration, aucun droit SQL.

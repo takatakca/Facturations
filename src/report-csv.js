@@ -4,7 +4,7 @@
 // spreadsheet formula injection (customer names and product descriptions are user data); money
 // cells are integer cents rendered as plain decimals. UTF-8 with BOM and CRLF for spreadsheet apps.
 
-const REPORTS = Object.freeze(['tax', 'receivables', 'cashflow', 'clients', 'products', 'proposals']);
+const REPORTS = Object.freeze(['tax', 'receivables', 'cashflow', 'clients', 'products', 'proposals', 'statements']);
 
 class Money { constructor(cents) { if (!Number.isSafeInteger(cents)) throw new TypeError('Invalid amount'); this.cents = cents; } }
 const money = (cents) => new Money(cents);
@@ -45,6 +45,12 @@ function buildCsv(report, reports) {
   } else if (report === 'products') {
     rows.push(['product_or_service', 'quantity', 'sales', 'taxable_sales', 'invoices']);
     for (const p of reports.salesByProduct.products) rows.push([p.description, p.quantity, money(p.salesCents), money(p.taxableSalesCents), p.invoiceCount]);
+  } else if (report === 'statements') {
+    rows.push(['client', 'date', 'type', 'invoice_number', 'debit', 'credit', 'balance']);
+    for (const st of reports.statements.statements) {
+      rows.push([st.customerName, reports.statements.period.from, 'OPENING', '', money(0), money(0), money(st.openingCents)]);
+      for (const l of st.lines) rows.push([st.customerName, l.date, l.kind, l.number ?? '', money(l.debitCents), money(l.creditCents), money(l.balanceCents)]);
+    }
   } else {
     rows.push(['date', 'client', 'invoice_number', 'side', 'role', 'amount', 'posted']);
     for (const p of reports.revenueProposals.proposals) {

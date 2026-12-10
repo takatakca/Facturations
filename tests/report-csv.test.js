@@ -6,7 +6,7 @@ const http = require('node:http');
 const { once } = require('node:events');
 const { buildCsv, REPORTS, cell, decimal } = require('../src/report-csv');
 const { attachBrowserReports } = require('../src/browser-reports');
-const { taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals } = require('../src/sales-reports');
+const { taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals, customerStatements } = require('../src/sales-reports');
 
 const BUSINESS = 'fictional-csv-business';
 const TOKEN = 'C'.repeat(43);
@@ -17,7 +17,7 @@ function sample(name = 'Client Alpha', description = 'Design web') {
   const invoices = [{ id: 'a', customerId: 'c1', customerName: name, number: 'F-0001', invoiceDate: '2026-11-01', dueDate: '2026-11-15', subtotalCents: 10000, taxableSubtotalCents: 10000, lines: [{ description, quantity: 2, taxable: true, lineTotalCents: 10000 }], taxes: [{ code: 'TPS', amountCents: 500 }, { code: 'TVQ', amountCents: 998 }], totalCents: 11498 }];
   const evidence = [{ invoiceId: 'a', type: 'PAYMENT_RECEIVED', amountCents: 5000, date: '2026-11-20', verified: true }];
   const args = { from: '2026-10-01', to: '2026-12-31', asOf: '2026-12-10' };
-  return { tax: taxReport({ invoices, ...args }), receivables: receivablesAging({ invoices, evidence, asOf: args.asOf }), cashFlow: cashFlow({ evidence, ...args }), salesByClient: salesByClient({ invoices, evidence, ...args }), salesByProduct: salesByProduct({ invoices, ...args }), revenueProposals: revenueEntryProposals({ invoices, ...args }), readOnly: true };
+  return { tax: taxReport({ invoices, ...args }), receivables: receivablesAging({ invoices, evidence, asOf: args.asOf }), cashFlow: cashFlow({ evidence, ...args }), salesByClient: salesByClient({ invoices, evidence, ...args }), salesByProduct: salesByProduct({ invoices, ...args }), revenueProposals: revenueEntryProposals({ invoices, ...args }), statements: customerStatements({ invoices, evidence, ...args }), readOnly: true };
 }
 
 test('cells: integer cents as decimals, formulas neutralised, quotes and newlines escaped', () => {
@@ -107,4 +107,12 @@ test('route: CSV is OWNER-only, GET-only, strict query, no-store attachment', as
   await withServer({ role: 'STAFF' }, async (base) => {
     assert.equal((await request(base, '/internal/reports.csv?report=tax', { headers: cookie })).status, 403);
   });
+});
+
+test('statements CSV: opening row then dated lines with running balance', () => {
+  const csv = buildCsv('statements', sample());
+  assert.match(csv, /client,date,type,invoice_number,debit,credit,balance/);
+  assert.match(csv, /Client Alpha,2026-10-01,OPENING,,0\.00,0\.00,0\.00/);
+  assert.match(csv, /Client Alpha,2026-11-01,INVOICE,F-0001,114\.98,0\.00,114\.98/);
+  assert.match(csv, /Client Alpha,2026-11-20,PAYMENT,F-0001,0\.00,50\.00,64\.98/);
 });

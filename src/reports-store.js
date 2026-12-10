@@ -5,7 +5,7 @@
 // change, issue, send or charge anything. Tenant-scoped on every query; fails closed (no
 // silent truncation) when a tenant has more rows than a report can safely load.
 const crypto = require('node:crypto');
-const { taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals, ReportError, dayNumber } = require('./sales-reports');
+const { taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals, customerStatements, ReportError, dayNumber } = require('./sales-reports');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -81,6 +81,7 @@ function createReportsStore({ pool, businessId } = {}) {
           cashFlow: cashFlow({ evidence, bankTransactions, from, to }),
           salesByClient: salesByClient({ invoices, evidence, from, to }),
           salesByProduct: salesByProduct({ invoices, from, to }),
+          statements: customerStatements({ invoices, evidence, from, to }),
           revenueProposals: revenueEntryProposals({ invoices, from, to }),
           readOnly: true,
         });

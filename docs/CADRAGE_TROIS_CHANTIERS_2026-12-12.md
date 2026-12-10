@@ -97,3 +97,6 @@ Préparation indépendante des décisions de Matt : `tests/tenant-scope-static.t
 
 ## Suivi — garde statique d’accessibilité / mobile (12 décembre 2026)
 `tests/accessibility-static.test.js` (sans base, sans réseau) vérifie, pour chacune des pages HTML produites par `app.js`/`src/` (23 modules) : `lang` sur chaque `<html>`, `viewport` et `<title>`, un repère `<main>`, zoom non bloqué (`user-scalable`/`maximum-scale`), aucun `tabindex` positif, `alt` sur toute image, et un libellé (`<label>` englobant, `for=`/`id` ou `aria-label`) pour chaque contrôle visible. Exception écrite : les 3 pages-refus d’une phrase (banque, grand livre, revue des reçus) n’exigent pas de viewport. Détecteur testé non vacueux. **Ne remplace pas** la revue accessibilité/mobile en staging (item 20, toujours BLOQUÉ) ni un audit WCAG : contrastes, ordre de focus réel, lecteurs d’écran et rendu mobile ne sont pas prouvés.
+
+## Suivi — liste de revue #265–#271 et essai combiné (12 décembre 2026)
+`docs/REVUE_BROUILLONS_265_271_2026-12-12.md` décrit la pile #265 → #271 (nature, effet nul à l’exécution, ce qui est prouvé ou non, conflits attendus). Essai de fusion combinée de #255–#271 sur `main` d3a4647 : 669 tests, 668 réussis, 0 échec, 1 ignoré, migrations 001–060 PASS. Documentation seulement ; rien fusionné, rien vérifié en production.

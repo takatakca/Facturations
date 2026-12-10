@@ -36,7 +36,7 @@ function createStripeCheckout({ secretKey, businessId, publicOrigin, summaryStor
   let origin;
   try {
     const url = new URL(publicOrigin);
-    if (url.protocol !== 'https:' || url.pathname !== '/' || url.search || url.hash || url.username) throw new Error('x');
+    if (url.protocol !== 'https:' || url.pathname !== '/' || url.search || url.hash || url.username || url.password) throw new Error('x');
     origin = url.origin;
   } catch { throw new TypeError('HTTPS public origin required'); }
   const tenant = businessId.trim();
@@ -46,6 +46,10 @@ function createStripeCheckout({ secretKey, businessId, publicOrigin, summaryStor
     if (typeof invoiceLabel !== 'string' || !/^[A-Za-z0-9 ._#-]{1,40}$/.test(invoiceLabel)) throw new StripeCheckoutError('INVALID_INVOICE_LABEL');
     const invoiceId = issuedInvoiceId.toLowerCase();
     const summary = await summaryStore.getByIssuedInvoice({ issuedInvoiceId: invoiceId });
+    if (!summary || summary.issuedInvoiceId !== invoiceId ||
+        (livemode && !['NONE', 'VERIFIED_PROVIDER_PRESENT'].includes(summary.proofScope))) {
+      throw new StripeCheckoutError('INVOICE_SUMMARY_UNSAFE', 409);
+    }
     if (!PAYABLE.has(summary.financialState)) throw new StripeCheckoutError('INVOICE_NOT_PAYABLE', 409);
     const amount = summary.balanceCents;
     if (!Number.isSafeInteger(amount) || amount < 1 || amount > MAX_CENTS) throw new StripeCheckoutError('INVALID_BALANCE', 409);
@@ -83,9 +87,11 @@ function createStripeCheckout({ secretKey, businessId, publicOrigin, summaryStor
     let sessionUrl = null;
     try { sessionUrl = new URL(session && session.url); } catch { /* checked below */ }
     if (!session || session.object !== 'checkout.session' || typeof session.id !== 'string' || !/^cs_[A-Za-z0-9_]+$/.test(session.id) ||
-        !sessionUrl || sessionUrl.protocol !== 'https:' || sessionUrl.hostname !== 'checkout.stripe.com' ||
+        !sessionUrl || sessionUrl.protocol !== 'https:' || sessionUrl.origin !== 'https://checkout.stripe.com' || sessionUrl.username || sessionUrl.password ||
+        session.metadata?.facturations_business_id !== tenant ||
+        session.metadata?.facturations_issued_invoice_id !== invoiceId ||
         session.livemode !== livemode || session.amount_total !== amount || session.currency !== 'cad' ||
-        session.mode !== 'payment' || session.payment_status === 'paid') {
+        session.mode !== 'payment' || session.status !== 'open' || session.payment_status !== 'unpaid') {
       throw new StripeCheckoutError('STRIPE_RESPONSE_MISMATCH', 502);
     }
     return Object.freeze({ sessionId: session.id, url: sessionUrl.href, amountCents: amount, currency: 'CAD', livemode });

@@ -86,4 +86,12 @@ La projection financière passe alors à `proofScope=VERIFIED_PROVIDER_PRESENT`,
 Module implémenté et testé avec un client HTTP simulé (aucun appel réseau réel, aucun débit). Il crée une Checkout Session pour le **solde exact** d'une facture émise (état NO_EVIDENCE/UNPAID/PARTIALLY_PAID seulement), CAD, cents entiers, avec les métadonnées attendues par le webhook ci-dessus et une clé d'idempotence dérivée (entreprise + facture + solde). La réponse de Stripe n'est pas crue : montant, devise, mode, hôte `checkout.stripe.com`, `livemode` et état non payé sont revérifiés. Un paiement ne compte qu'après le webhook signé.
 
 - Variable privée optionnelle `FACTURATIONS_STRIPE_SECRET_KEY` (clé **restreinte** `rk_…`, écriture Checkout Sessions seulement; jamais de nouvelle clé créée par un agent). Exige le secret de webhook; une clé `*_test_` exige `FACTURATIONS_STRIPE_ALLOW_TEST_MODE=1` et est refusée en production.
-- **Non fait** : route HTTP OWNER qui appelle ce module, page de retour `/pay/return`, bouton dans le portail client, envoi du lien par courriel. Aucun essai contre Stripe (test ou live) : preuve live en attente de la clé et de l'hébergement.
+- **Non fait** : route HTTP OWNER qui appelle ce module, bouton dans le portail client, envoi du lien par courriel. Aucun essai contre Stripe (test ou live) : preuve live en attente de la clé et de l'hébergement.
+
+## Retour au portail et validation de la session · 10 décembre 2026
+
+Le portail client sert `GET /pay/return` en français, en anglais et en espagnol. Le retour et l’annulation affichent la même consigne de consultation du solde. La page ignore la valeur financière supposée de l’URL, ne cherche aucune facture et ne modifie ni paiement ni session. Le lien vers la liste repasse par le contrôle de session du portail. Une URL de retour ne constitue jamais une preuve de paiement.
+
+Le module vérifie l’identité de la facture dans le résumé avant de préparer la requête. Avec une clé de production, il refuse les résumés de provenance inconnue ou exclusivement synthétique. La session retournée doit être ouverte, impayée et liée à la même entreprise et à la même facture. Seule l’origine HTTPS exacte de Checkout est acceptée, sans identifiants dans l’URL.
+
+Les tests utilisent uniquement des réponses simulées. Le module de création reste déconnecté du portail et aucune clé réelle n’est requise pour ces tests.

@@ -8,10 +8,11 @@ const { loadConfig } = require('../src/config');
 const KEY_TEST = 'sk_test_' + 'a'.repeat(24);
 const KEY_LIVE = 'rk_live_' + 'b'.repeat(24);
 const ID = '11111111-1111-4111-8111-111111111111';
-const store = (over = {}) => ({ getByIssuedInvoice: async () => ({ financialState: 'UNPAID', balanceCents: 114975, ...over }) });
+const store = (over = {}) => ({ getByIssuedInvoice: async () => ({ issuedInvoiceId: ID, financialState: 'UNPAID', proofScope: 'VERIFIED_PROVIDER_PRESENT', balanceCents: 114975, ...over }) });
 const reply = (over = {}, status = 200) => async () => ({ status, json: async () => ({ object: 'checkout.session',
   id: 'cs_test_abc123', url: 'https://checkout.stripe.com/c/pay/cs_test_abc123', livemode: false,
-  amount_total: 114975, currency: 'cad', mode: 'payment', payment_status: 'unpaid', ...over }) });
+  amount_total: 114975, currency: 'cad', mode: 'payment', payment_status: 'unpaid', status: 'open',
+  metadata: { facturations_business_id: 'tenant-x', facturations_issued_invoice_id: ID }, ...over }) });
 const make = (extra = {}) => createStripeCheckout({ secretKey: KEY_TEST, businessId: 'tenant-x',
   publicOrigin: 'https://facturations.example.test', summaryStore: store(), fetchImpl: reply(), ...extra });
 const fail = async (promise, code) => assert.rejects(promise, e => e instanceof StripeCheckoutError && e.code === code);
@@ -28,7 +29,8 @@ test('request: exact balance in cents CAD, webhook metadata, idempotency key, no
   assert.equal(body.get('line_items[0][price_data][currency]'), 'cad');
   assert.equal(body.get('metadata[facturations_issued_invoice_id]'), ID);
   assert.equal(body.get('payment_intent_data[metadata][facturations_business_id]'), 'tenant-x');
-  assert.ok(body.get('success_url').startsWith('https://facturations.example.test/'));
+  assert.equal(body.get('success_url'), 'https://facturations.example.test/pay/return?status=success');
+  assert.equal(body.get('cancel_url'), 'https://facturations.example.test/pay/return?status=cancel');
   assert.equal(seen.init.headers.Authorization, `Bearer ${KEY_TEST}`);
   assert.ok(!seen.init.body.includes(KEY_TEST));
   assert.equal(seen.init.redirect, 'error');
@@ -64,6 +66,7 @@ test('construction: live key must be live in production, https origin, valid key
   assert.throws(() => make({ secretKey: 'whsec_xxx' }), TypeError);
   assert.throws(() => make({ publicOrigin: 'http://facturations.example.test' }), TypeError);
   assert.throws(() => make({ publicOrigin: 'https://facturations.example.test/path' }), TypeError);
+  assert.throws(() => make({ publicOrigin: 'https://:word@facturations.example.test' }), TypeError);
   assert.doesNotThrow(() => make({ secretKey: KEY_LIVE, productionMode: true }));
 });
 
@@ -78,4 +81,36 @@ test('config: key needs webhook secret; test key needs staging switch; productio
   assert.throws(() => loadConfig({ ...hook, FACTURATIONS_STRIPE_SECRET_KEY: KEY_TEST, FACTURATIONS_STRIPE_ALLOW_TEST_MODE: '1', NODE_ENV: 'production',
     PORT: '3000', FACTURATIONS_PUBLIC_ORIGIN: 'https://facturations.example.test', FACTURATIONS_TOTP_ENCRYPTION_KEY: 'ab'.repeat(32), FACTURATIONS_TRUST_PROXY: '1' }),
     /Production forbids/);
+});
+
+test('Checkout refuses stale or unbound responses even with an identical balance', async () => {
+  for (const over of [
+    { payment_status: undefined }, { payment_status: 'no_payment_required' }, { status: 'expired' },
+    { status: 'complete' }, { status: null }, { url: 'https://checkout.stripe.com:444/pay' },
+    { url: 'https://user@checkout.stripe.com/pay' }, { url: 'blob:https://checkout.stripe.com/pay' }, { metadata: null },
+    { metadata: { facturations_business_id: 'other', facturations_issued_invoice_id: ID } },
+    { metadata: { facturations_business_id: 'tenant-x', facturations_issued_invoice_id: 'other' } },
+  ]) {
+    await fail(make({ fetchImpl: reply(over) }).createCheckoutLink({ issuedInvoiceId: ID, invoiceLabel: 'F1' }),
+      'STRIPE_RESPONSE_MISMATCH');
+  }
+});
+
+test('a live key cannot use a synthetic, missing or wrong invoice summary', async () => {
+  let calls = 0;
+  for (const over of [{ proofScope: 'SYNTHETIC_ONLY' }, { proofScope: undefined }, { issuedInvoiceId: 'other' }]) {
+    const checkout = make({ secretKey: KEY_LIVE, summaryStore: store(over),
+      fetchImpl: async () => { calls++; throw new Error('Unexpected request'); } });
+    await fail(checkout.createCheckoutLink({ issuedInvoiceId: ID, invoiceLabel: 'F1' }), 'INVOICE_SUMMARY_UNSAFE');
+  }
+  assert.equal(calls, 0);
+});
+
+test('the same invoice binding also accepts an open, unpaid session for an independently verified balance', async () => {
+  const checkout = make({ secretKey: KEY_LIVE, productionMode: true,
+    summaryStore: store({ financialState: 'PARTIALLY_PAID', proofScope: 'VERIFIED_PROVIDER_PRESENT' }),
+    fetchImpl: reply({ livemode: true, id: 'cs_live_synthetic', url: 'https://checkout.stripe.com/c/pay/cs_live_synthetic' }) });
+  const result = await checkout.createCheckoutLink({ issuedInvoiceId: ID, invoiceLabel: 'F1' });
+  assert.equal(result.amountCents, 114975);
+  assert.equal(result.livemode, true);
 });

@@ -33,6 +33,63 @@ function request(port,{method='GET',path='/',headers={},body=''}={}){
   });
 }
 
+test('Checkout return is multilingual, neutral and never a receipt, redirect or data lookup', async () => {
+  let calls = 0;
+  const unexpected = async () => { calls++; throw new Error('Unexpected read or write'); };
+  const server = http.createServer((req,res) => { res.writeHead(404); res.end(); });
+  attachBrowserClientPortal(server, {
+    origin: ORIGIN, authStore: { redeemAccessLink: unexpected, revokeSession: unexpected },
+    readStore: { listInvoices: unexpected, getInvoice: unexpected, getQualifiedPdf: unexpected },
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  try {
+    const copy = {
+      fr: 'Cette page ne confirme aucun paiement.',
+      en: 'This page does not confirm a payment.',
+      es: 'Esta página no confirma ningún pago.',
+    };
+    for (const lang of Object.keys(copy)) {
+      const variants = [];
+      for (const status of ['success', 'cancel']) {
+        const path = '/pay/return?status=' + status + '&lang=' + lang;
+        const response = await request(port, { path, headers: { Cookie: '__Host-facturations_client_session=' + SESSION_TOKEN } });
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.location, undefined);
+        assert.equal(response.headers['set-cookie'], undefined);
+        assert.match(response.headers['cache-control'], /no-store/);
+        assert.match(response.headers['content-security-policy'], /default-src 'none'/);
+        const html = response.body.toString();
+        assert.ok(html.includes('<html lang="' + lang + '"'));
+        assert.ok(html.includes(copy[lang]));
+        assert.ok(html.includes('href="/portal?lang=' + lang + '"'));
+        for (const other of Object.keys(copy).filter(code => code !== lang)) {
+          assert.ok(html.includes('href="/pay/return?lang=' + other + '"'));
+        }
+        assert.doesNotMatch(html, /<form|<script|https?:|status=|token=|<iframe/i);
+        assert.ok(!html.includes(SESSION_TOKEN));
+        variants.push(html);
+      }
+      assert.equal(variants[0], variants[1]);
+    }
+    const picked = await request(port, { path: '/pay/return?status=success', headers: { 'Accept-Language': 'es-CA' } });
+    assert.match(picked.body.toString(), /<html lang="es"/);
+    assert.equal((await request(port, { path: '/pay/return?lang=en' })).status, 200);
+    for (const query of ['status=paid', 'status=', 'status=success&status=cancel', 'next=https://evil.example.test',
+      'lang=fr&lang=en', 'lang=de', 'token=unsafe', 'status=success&invoice=1']) {
+      const invalid = await request(port, { path: '/pay/return?' + query });
+      assert.equal(invalid.status, 422);
+      assert.doesNotMatch(invalid.body.toString(), /unsafe|evil/);
+    }
+    const path = '/pay/return?status=success';
+    assert.equal((await request(port, { method: 'POST', path })).status, 405);
+    assert.equal((await request(port, { path, headers: { Host: 'other.example.test' } })).status, 403);
+    assert.equal((await request(port, { path, headers: { Authorization: 'Bearer fictitious' } })).status, 401);
+    assert.equal((await request(port, { path, headers: { 'X-Admin-Key': 'fictitious' } })).status, 401);
+    assert.equal(calls, 0);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
 test('client portal browser flow confirms link, uses secure cookie, lists scoped invoices and serves PDF',async()=>{
   let redeemed=0;
   let revoked=0;

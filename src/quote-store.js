@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const { previewDraft } = require('./draft-preview');
 const { computeDraftPreviewHash, verifyPersistedDraftSnapshot } = require('./draft-snapshot-integrity');
 const { assertTransition } = require('./quote-lifecycle');
+const { makePayload } = require('./recurring-invoice-store');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -29,7 +30,7 @@ function realDay(value) {
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
-function createQuoteStore({ pool, businessId, now = () => new Date() } = {}) {
+function createQuoteStore({ pool, businessId, draftStore = null, now = () => new Date() } = {}) {
   if (!pool?.connect || typeof businessId !== 'string' || !businessId.trim()) {
     throw new TypeError('Dedicated PostgreSQL and tenant required');
   }
@@ -117,24 +118,63 @@ function createQuoteStore({ pool, businessId, now = () => new Date() } = {}) {
     });
   }
 
+
+  // Converts an INTERNALLY_APPROVED quote into a DRAFT invoice (invoice_drafts). It does not
+  // fake a customer acceptance, change the quote state, issue, deliver, email or charge anything.
+  // One conversion per quote; repeating returns the same draft.
+  async function convertToDraft({ sessionToken, ownerId, quoteId } = {}) {
+    if (typeof draftStore?.createDraft !== 'function') throw new TypeError('Draft store required');
+    if (!UUID.test(quoteId || '')) throw new QuoteError('INVALID_QUOTE');
+    const id = quoteId.toLowerCase();
+    const loaded = await tx(async (client) => {
+      await requireOwner(client, { sessionToken, ownerId });
+      const quote = (await client.query(
+        `SELECT q.snapshot,q.snapshot_hash,q.expires_on::text AS expires_on,
+                (SELECT state FROM facturations_quote_events e WHERE e.business_id=q.business_id AND e.quote_id=q.id
+                  ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS state,
+                (SELECT invoice_draft_id FROM facturations_quote_conversions v WHERE v.business_id=q.business_id AND v.quote_id=q.id) AS draft_id
+           FROM facturations_quotes q WHERE q.business_id=$1 AND q.id=$2`, [tenant, id])).rows[0];
+      if (!quote) throw new QuoteError('QUOTE_NOT_FOUND', 404);
+      return quote;
+    });
+    if (loaded.draft_id) return { quoteId: id, draftId: loaded.draft_id, status: 'DRAFT', alreadyConverted: true, issued: false, emailed: false };
+    if (loaded.state !== 'INTERNALLY_APPROVED') throw new QuoteError('QUOTE_NOT_APPROVED', 409);
+    if (loaded.expires_on < now().toISOString().slice(0, 10)) throw new QuoteError('QUOTE_EXPIRED', 409);
+    if (loaded.snapshot?.status !== 'PREVIEW_ONLY' ||
+        !verifyPersistedDraftSnapshot({ ...loaded.snapshot, status: 'DRAFT', persisted: true }, loaded.snapshot_hash)) {
+      throw new QuoteError('SNAPSHOT_INTEGRITY', 503);
+    }
+    const key = crypto.createHash('sha256').update(`${tenant}:quote:${id}:rev:1`).digest('hex');
+    const draft = await draftStore.createDraft(makePayload(loaded.snapshot, now().toISOString().slice(0, 10)), `quote_${key.slice(0, 56)}`);
+    const draftId = await tx(async (client) => {
+      await requireOwner(client, { sessionToken, ownerId });
+      await client.query(
+        `INSERT INTO facturations_quote_conversions(business_id,quote_id,invoice_draft_id,idempotency_key,converted_by)
+         VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, [tenant, id, draft.id, key, ownerId.toLowerCase()]);
+      return (await client.query('SELECT invoice_draft_id FROM facturations_quote_conversions WHERE business_id=$1 AND quote_id=$2', [tenant, id])).rows[0].invoice_draft_id;
+    });
+    return { quoteId: id, draftId, status: 'DRAFT', alreadyConverted: false, issued: false, emailed: false };
+  }
+
   async function listQuotes({ sessionToken, ownerId } = {}) {
     return tx(async (client) => {
       await requireOwner(client, { sessionToken, ownerId });
       const rows = (await client.query(
         `SELECT q.id,q.expires_on::text AS expires_on,q.snapshot,c.name AS customer_name,
                 (SELECT state FROM facturations_quote_events e WHERE e.business_id=q.business_id AND e.quote_id=q.id
-                  ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS state
+                  ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS state,
+                (SELECT invoice_draft_id FROM facturations_quote_conversions v WHERE v.business_id=q.business_id AND v.quote_id=q.id) AS draft_id
            FROM facturations_quotes q JOIN invoice_customers c ON c.business_id=q.business_id AND c.id=q.customer_id
           WHERE q.business_id=$1 ORDER BY q.created_at DESC,q.id DESC LIMIT 100`, [tenant])).rows;
       return rows.map(row => ({
-        id: row.id, state: row.state, expiresOn: row.expires_on, customerName: row.customer_name,
+        id: row.id, state: row.state, converted: row.draft_id !== null, expiresOn: row.expires_on, customerName: row.customer_name,
         totalCents: row.snapshot?.totalCents ?? null,
         description: Array.isArray(row.snapshot?.lines) && row.snapshot.lines[0] ? row.snapshot.lines[0].description : '',
       }));
     });
   }
 
-  return Object.freeze({ createQuote, approveInternally, listQuotes });
+  return Object.freeze({ createQuote, approveInternally, convertToDraft, listQuotes });
 }
 
 module.exports = { createQuoteStore, QuoteError };

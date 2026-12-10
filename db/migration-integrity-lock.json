@@ -1,7 +1,7 @@
 {
   "version": 1,
   "algorithm": "git-blob-sha1",
-  "lockedThrough": 58,
+  "lockedThrough": 59,
   "migrations": [
     {
       "file": "001_draft_storage.sql",
@@ -292,6 +292,11 @@
       "file": "058_quotes.sql",
       "gitBlobSha1": "2864296de7c377e29e775233d38aae3e3b8de0dc",
       "bytes": 1995
+    },
+    {
+      "file": "059_quote_conversions.sql",
+      "gitBlobSha1": "ed0de4db7b85834bb4e426bcb9021053d822cce6",
+      "bytes": 1091
     }
   ]
 }

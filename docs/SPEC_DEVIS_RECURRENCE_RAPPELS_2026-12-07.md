@@ -65,3 +65,7 @@ Analyse faite avant d'écrire une migration; rien n'a été construit pour les r
 5. **Envoi** : toujours derrière l'autorisation SMTP et le « oui » de Matt par item; la file de rappels préparés ne doit jamais appeler le transport.
 
 Dès que 1 et 2 sont tranchés : migration 059 (rappels préparés + événements append-only, clé d'idempotence `reminder:<facture>:d<N>`), store OWNER lisant la vue de preuves, page OWNER « préparer / écarter », sans envoi.
+
+## Conversion devis → brouillon de facture (10 décembre 2026)
+
+Migration 059 : un devis INTERNALLY_APPROVED, non expiré et à snapshot intact peut être converti par l’OWNER en brouillon `invoice_drafts` (une seule fois, idempotent). La conversion ne change pas l’état du devis et ne simule aucune acceptation client : la transition ACCEPTED→CONVERTED du module pur reste réservée à une future acceptation authentifiée. Le brouillon obtenu doit encore passer par l’approbation d’émission puis l’autorisation d’envoi distinctes.

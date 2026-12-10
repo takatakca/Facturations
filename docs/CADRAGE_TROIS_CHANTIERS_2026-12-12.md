@@ -60,3 +60,6 @@ Option A du point 3, partiellement : `scripts/browser-smoke-readonly-pages.js` (
 
 ## Suivi — garde statique de portée entreprise (12 décembre 2026)
 Préparation indépendante des décisions de Matt : `tests/tenant-scope-static.test.js` vérifie, sans base, que tout littéral SQL de `src/` qui nomme une table à `business_id` mentionne aussi `business_id` (58 tables détectées dans `db/`; une exception revue, la sonde de readiness). Utile si l’option B (sélecteur dans l’instance) est retenue : le filet empêche d’ajouter une requête non filtrée. Limite : heuristique sur littéraux, sans portée sur le SQL concaténé; ne remplace pas les tests d’isolation par store. Aucun changement d’exécution.
+
+## Suivi — garde « rien ne sort » des modules lecture seule (12 décembre 2026)
+`tests/readonly-modules-static.test.js` (sans base) vérifie que les modules de rapports, d’aperçu et d’import OFX (`sales-reports`, `reports-store`, `report-csv`, `browser-reports`, `overview`, `browser-overview`, `bank-ofx-import`) ne contiennent aucune écriture SQL, envoi de courriel, fournisseur de paiement ni accès réseau, et n’importent, même indirectement, aucun module d’envoi, de rappel, de paiement ou de grand livre. Heuristique sur le texte; complète les tests de comportement. Aucun changement d’exécution.

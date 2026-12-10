@@ -30,6 +30,8 @@ const { createLoginAttemptLimit } = require('./src/login-attempt-limit');
 const { createCustomerDirectory } = require('./src/customer-directory');
 const { createCatalogStore } = require('./src/product-catalog-store');
 const { attachBrowserProductCatalog } = require('./src/browser-product-catalog');
+const { createIncidentStore } = require('./src/incident-register-store');
+const { attachBrowserIncidentRegister } = require('./src/browser-incident-register');
 const { createCustomerContactStore } = require('./src/customer-contact-store');
 const { createApprovalLedger } = require('./src/approval-ledger');
 const { createClientPortalAuthStore } = require('./src/client-portal-auth-store');
@@ -60,6 +62,7 @@ if (require.main === module) {
   let attemptLimit = null;
   let customerDirectory = null;
   let productCatalog = null;
+  let incidentStore = null;
   let customerContactStore = null;
   let approvalLedger = null;
   let clientPortalAuthStore = null;
@@ -104,6 +107,7 @@ if (require.main === module) {
     }
     customerDirectory = createCustomerDirectory({ pool, businessId: config.businessId });
     if (config.browserOrigin) productCatalog = createCatalogStore({ pool, businessId: config.businessId });
+    if (config.browserOrigin) incidentStore = createIncidentStore({ pool, businessId: config.businessId });
     if (config.browserOrigin && config.receiptVault) {
       receiptStore = createReceiptFileStore({ pool, businessId: config.businessId });
       receiptVault = createReceiptVault(config.receiptVault);
@@ -154,6 +158,10 @@ if (require.main === module) {
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, contactStore: customerContactStore });
     attachBrowserProductCatalog(server, { origin: config.browserOrigin, businessId: config.businessId,
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, catalogStore: productCatalog });
+    if (incidentStore) attachBrowserIncidentRegister(server, {
+      origin: config.browserOrigin, businessId: config.businessId,
+      encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, incidentStore,
+    });
     if (receiptStore && receiptVault) attachBrowserReceiptIntake(server, {
       origin: config.browserOrigin, businessId: config.businessId,
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, receiptStore, vault: receiptVault,

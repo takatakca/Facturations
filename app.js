@@ -33,6 +33,7 @@ const { attachBrowserProductCatalog } = require('./src/browser-product-catalog')
 const { createIncidentStore } = require('./src/incident-register-store');
 const { attachBrowserIncidentRegister } = require('./src/browser-incident-register');
 const { createRecurringInvoiceStore } = require('./src/recurring-invoice-store');
+const { createRecurringScheduler } = require('./src/recurring-scheduler');
 const { attachBrowserRecurringInvoices } = require('./src/browser-recurring-invoices');
 const { createQuoteStore } = require('./src/quote-store');
 const { attachBrowserQuotes } = require('./src/browser-quotes');
@@ -213,6 +214,13 @@ if (require.main === module) {
       origin: config.browserOrigin,
       enforceProxy: config.productionMode && config.trustProxy,
     });
+  }
+  // Opt-in, draft-only: FACTURATIONS_RECURRING_SCHEDULER=1 plans drafts from OWNER-approved templates.
+  let recurringScheduler = null;
+  if (recurringStore && process.env.FACTURATIONS_RECURRING_SCHEDULER === '1') {
+    recurringScheduler = createRecurringScheduler({ store: recurringStore });
+    recurringScheduler.start();
+    server.once('close', () => recurringScheduler.stop());
   }
   installGracefulShutdown({ server, pool, readinessProbe });
   server.listen(config.port, () => {

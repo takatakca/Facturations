@@ -31,7 +31,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
    npm run ops:prepare-db -- --confirm=APPLY_FACTURATIONS_MIGRATIONS
    npm run check:runtime-db
    ```
-   Le script refuse les tables étrangères, une migration déjà altérée, une base non reconnue et l'utilisation de la même URL de migration/runtime. Le total attendu sur `main` (2027c92 et suivants) est **59 migrations** (001–059, verrou `db/migration-integrity-lock.json`); `npm run check:migrations` doit afficher « verified 001-059 » avant d'appliquer. Une base restée à 48 ou 49 n’a pas 049 (SMTP) ni 050/051 (renommage FACTURATIONS, gardes `SECURITY DEFINER` de l'émission sous le rôle runtime) : relancer `ops:prepare-db`, jamais renuméroter ni réécrire une migration verrouillée.
+   Le script refuse les tables étrangères, une migration déjà altérée, une base non reconnue et l'utilisation de la même URL de migration/runtime. Le total attendu sur `main` (2027c92 et suivants) est **60 migrations** (001–060, verrou `db/migration-integrity-lock.json`); `npm run check:migrations` doit afficher « verified 001-060 » avant d'appliquer. Une base restée à 48 ou 49 n’a pas 049 (SMTP) ni 050/051 (renommage FACTURATIONS, gardes `SECURITY DEFINER` de l'émission sous le rôle runtime) : relancer `ops:prepare-db`, jamais renuméroter ni réécrire une migration verrouillée.
 6. Redémarrer le conteneur, installer/renouveler un certificat public valide pour **facturations.bolon.ca**, vérifier le routage du proxy, bloquer l'exposition directe du port Node, puis exécuter :
    ```bash
    npm run ops:verify-production
@@ -46,8 +46,8 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
 | # | Étape | Preuve attendue | Statut au 2026-12-07 |
 |---|---|---|---|
 | 1 | Révision déployée | l'image Coolify porte le SHA de `main` voulu (≥ 9e63d5a), relevé dans l'interface Coolify ; `/health` n'expose pas le SHA, donc `releaseShaVerified` reste `false` | non relevé |
-| 2 | `check:migrations` | « verified 001-059 » | vérifié en CI seulement |
-| 3 | `ops:prepare-db` | 59/59 appliquées sur la base dédiée, nom de base contrôlé avant | non fait |
+| 2 | `check:migrations` | « verified 001-060 » | vérifié en CI seulement |
+| 3 | `ops:prepare-db` | 60/60 appliquées sur la base dédiée, nom de base contrôlé avant | non fait |
 | 4 | `check:runtime-db` | matrice de privilèges du rôle runtime conforme | non fait |
 | 5 | `ops:verify-production` / workflow `production-readonly-proof` | `/health` et `/ready` 200, TLS de confiance | **200 / 200 observés** (runs 47718444415 et 47720071826), SHA non prouvé |
 | 6 | `ops:bootstrap-owner` + login OWNER FR/EN avec MFA | session valide, refus inter-locataires | non fait |
@@ -61,7 +61,7 @@ Ne déclarer « LIVE » qu'après les lignes 1 à 7 prouvées ; la ligne 5 seule
 - **GitHub** : #178, #181, #183 et #186 fusionnées; `main` `6c60095a493a0ae5ef7bd2cf5cc7a625a84ce148`; CI de ce commit 5/5 réussie.
 - **Coolify** : aucun accès opérateur connecté dans la session GPT-6; environnement, variables, migrations et statut du conteneur **non lus et non modifiés**.
 - **HTTPS externe** : ni certificat public valide ni réponses applicatives 200 confirmés pendant cette session; la résolution DNS depuis l'environnement d'exécution a échoué. Le contrôleur ajouté doit fournir un résultat indépendant depuis GitHub Actions.
-- **Base dédiée** : ledger réel et nombre de migrations appliquées **inconnus**; 59/59 n'est pas démontré.
+- **Base dédiée** : ledger réel et nombre de migrations appliquées **inconnus**; 60/60 n'est pas démontré.
 - **Stripe Checkout LIVE, émission native et SMTP métier** : non homologués; aucun paiement, aucune facture ni aucun courriel réel envoyé. PR #186 ne fournit qu'un précontrôle local des justificatifs.
 
 Cette procédure n'active ni émission, ni livraison, ni paiement, ni migration par un simple `git push`. Les interventions réelles doivent utiliser le compte d'hébergement et la base exclusivement dédiés à Facturations.
@@ -69,6 +69,6 @@ Cette procédure n'active ni émission, ni livraison, ni paiement, ni migration 
 
 ## Reprise de preuve — 8 décembre 2026, 03:35 EST
 
-Dernier workflow public planifié trouvé : run 47966537385, lancé 2026-12-08T01:55:02Z sur le commit source fe6233cf699c7291c5d990bc274a8851d7a4f540. Le log de `public-https-and-readiness` confirme 2026-12-08T01:55:16Z : certificat TLS autorisé (expiration 2027-03-06T20:06:13Z), `/health` HTTP 200, `/ready` HTTP 200. La preuve indique `releaseShaVerified:false`. Elle est antérieure à la reprise 03:35 EST et ne démontre pas le SHA servi, le ledger 59/59, les privilèges runtime, le backup/restore réel, OWNER/MFA ou SMTP.
+Dernier workflow public planifié trouvé : run 47966537385, lancé 2026-12-08T01:55:02Z sur le commit source fe6233cf699c7291c5d990bc274a8851d7a4f540. Le log de `public-https-and-readiness` confirme 2026-12-08T01:55:16Z : certificat TLS autorisé (expiration 2027-03-06T20:06:13Z), `/health` HTTP 200, `/ready` HTTP 200. La preuve indique `releaseShaVerified:false`. Elle est antérieure à la reprise 03:35 EST et ne démontre pas le SHA servi, le ledger 60/60, les privilèges runtime, le backup/restore réel, OWNER/MFA ou SMTP.
 
 À 03:35 EST, l'Opera Browser Connector répond `Browser not connected`; les ouvertures externes actuelles de /health et /ready sont inaccessibles depuis l'environnement courant. Coolify, volume, clés et base dédiée ne sont pas accessibles. Statut : preuve HTTP/TLS historique seulement, aucun GO LIVE.

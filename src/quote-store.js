@@ -4,7 +4,7 @@
 // A quote is an immutable validated snapshot plus an append-only event history.
 // This module never issues an invoice, never contacts the customer, never emails,
 // and never takes a payment. Only DRAFT and INTERNALLY_APPROVED are reachable here:
-// customer delivery/acceptance/conversion need features that do not exist yet.
+// customer delivery/acceptance need features that do not exist yet (only a never-sent delivery DRAFT is recorded).
 const crypto = require('node:crypto');
 const { previewDraft } = require('./draft-preview');
 const { computeDraftPreviewHash, verifyPersistedDraftSnapshot } = require('./draft-snapshot-integrity');
@@ -156,6 +156,37 @@ function createQuoteStore({ pool, businessId, draftStore = null, now = () => new
     return { quoteId: id, draftId, status: 'DRAFT', alreadyConverted: false, issued: false, emailed: false };
   }
 
+  // Prepares (records) the customer delivery of an INTERNALLY_APPROVED quote as a DRAFT.
+  // It stores recipient + snapshot fingerprint only. It does not send, e-mail, expose a portal
+  // page, change the quote state or simulate an acceptance. Repeating returns the same record.
+  async function prepareDelivery({ sessionToken, ownerId, quoteId } = {}) {
+    if (!UUID.test(quoteId || '')) throw new QuoteError('INVALID_QUOTE');
+    const id = quoteId.toLowerCase();
+    return tx(async (client) => {
+      await requireOwner(client, { sessionToken, ownerId });
+      const quote = (await client.query(
+        `SELECT q.snapshot,q.snapshot_hash,q.expires_on::text AS expires_on,c.email_normalized,
+                (SELECT state FROM facturations_quote_events e WHERE e.business_id=q.business_id AND e.quote_id=q.id
+                  ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS state
+           FROM facturations_quotes q JOIN invoice_customers c ON c.business_id=q.business_id AND c.id=q.customer_id
+          WHERE q.business_id=$1 AND q.id=$2`, [tenant, id])).rows[0];
+      if (!quote) throw new QuoteError('QUOTE_NOT_FOUND', 404);
+      const existing = (await client.query(
+        'SELECT created_at FROM facturations_quote_delivery_drafts WHERE business_id=$1 AND quote_id=$2', [tenant, id])).rows[0];
+      if (existing) return { quoteId: id, prepared: true, alreadyPrepared: true, sent: false, quoteState: quote.state };
+      if (quote.state !== 'INTERNALLY_APPROVED') throw new QuoteError('QUOTE_NOT_APPROVED', 409);
+      if (quote.expires_on < now().toISOString().slice(0, 10)) throw new QuoteError('QUOTE_EXPIRED', 409);
+      if (quote.snapshot?.status !== 'PREVIEW_ONLY' ||
+          !verifyPersistedDraftSnapshot({ ...quote.snapshot, status: 'DRAFT', persisted: true }, quote.snapshot_hash)) {
+        throw new QuoteError('SNAPSHOT_INTEGRITY', 503);
+      }
+      await client.query(
+        `INSERT INTO facturations_quote_delivery_drafts(business_id,quote_id,recipient_email_normalized,snapshot_hash,prepared_by)
+         VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, [tenant, id, quote.email_normalized, quote.snapshot_hash, ownerId.toLowerCase()]);
+      return { quoteId: id, prepared: true, alreadyPrepared: false, sent: false, quoteState: quote.state };
+    });
+  }
+
   async function listQuotes({ sessionToken, ownerId } = {}) {
     return tx(async (client) => {
       await requireOwner(client, { sessionToken, ownerId });
@@ -163,18 +194,19 @@ function createQuoteStore({ pool, businessId, draftStore = null, now = () => new
         `SELECT q.id,q.expires_on::text AS expires_on,q.snapshot,c.name AS customer_name,
                 (SELECT state FROM facturations_quote_events e WHERE e.business_id=q.business_id AND e.quote_id=q.id
                   ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS state,
-                (SELECT invoice_draft_id FROM facturations_quote_conversions v WHERE v.business_id=q.business_id AND v.quote_id=q.id) AS draft_id
+                (SELECT invoice_draft_id FROM facturations_quote_conversions v WHERE v.business_id=q.business_id AND v.quote_id=q.id) AS draft_id,
+                EXISTS(SELECT 1 FROM facturations_quote_delivery_drafts d WHERE d.business_id=q.business_id AND d.quote_id=q.id) AS delivery_prepared
            FROM facturations_quotes q JOIN invoice_customers c ON c.business_id=q.business_id AND c.id=q.customer_id
           WHERE q.business_id=$1 ORDER BY q.created_at DESC,q.id DESC LIMIT 100`, [tenant])).rows;
       return rows.map(row => ({
-        id: row.id, state: row.state, converted: row.draft_id !== null, expiresOn: row.expires_on, customerName: row.customer_name,
+        id: row.id, state: row.state, converted: row.draft_id !== null, deliveryPrepared: row.delivery_prepared === true, expiresOn: row.expires_on, customerName: row.customer_name,
         totalCents: row.snapshot?.totalCents ?? null,
         description: Array.isArray(row.snapshot?.lines) && row.snapshot.lines[0] ? row.snapshot.lines[0].description : '',
       }));
     });
   }
 
-  return Object.freeze({ createQuote, approveInternally, convertToDraft, listQuotes });
+  return Object.freeze({ createQuote, approveInternally, convertToDraft, prepareDelivery, listQuotes });
 }
 
 module.exports = { createQuoteStore, QuoteError };

@@ -102,6 +102,19 @@ test('PostgreSQL: an approved recurring template creates one draft per period ac
       assert.ok(Number.isInteger(listed[0].totalCents));
       const stranger = createRecurringInvoiceStore({ pool, businessId: businessId + '-other', draftStore });
       await assert.rejects(stranger.listTemplates(access), { code: 'OWNER_AUTH_REQUIRED' });
+      // Scheduler path: no session, idempotent against the manual run, stops on PAUSED, tenant-scoped.
+      const auto = await store.planDueDraftsAutomatic({ asOf: '2026-03-31' });
+      assert.deepEqual(auto.map(d => d.scheduledFor), ['2026-01-31', '2026-02-28', '2026-03-31']);
+      assert.deepEqual(auto.slice(0, 2).map(d => d.draftId), first.map(d => d.draftId));
+      assert.ok(auto.every(d => d.status === 'DRAFT' && !d.issued && !d.emailed));
+      const count = async () => (await pool.query('SELECT count(*)::int AS n FROM facturations_recurring_draft_jobs WHERE business_id=$1', [businessId])).rows[0].n;
+      assert.equal(await count(), 3);
+      await store.recordTemplateEvent({ ...access, templateId: template.id, eventType: 'PAUSED' });
+      assert.deepEqual(await store.planDueDraftsAutomatic({ asOf: '2026-04-30' }), []);
+      assert.equal(await count(), 3);
+      assert.deepEqual(await stranger.planDueDraftsAutomatic({ asOf: '2026-04-30' }), []);
+      const issued = await pool.query("SELECT count(*)::int AS n FROM invoice_drafts WHERE business_id=$1 AND status<>'DRAFT'", [businessId]);
+      assert.equal(issued.rows[0].n, 0);
       await staff.revokeSession(session.token);
       await assert.rejects(store.listTemplates(access), { code: 'OWNER_AUTH_REQUIRED' });
       await assert.rejects(plan(), { code: 'OWNER_AUTH_REQUIRED' });

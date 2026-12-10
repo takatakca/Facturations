@@ -15,11 +15,11 @@ const OWNER = '11111111-1111-4111-8111-111111111111';
 const cookie = { Cookie: `__Host-facturations-session=${TOKEN}` };
 
 const sample = () => {
-  const { taxReport, receivablesAging, cashFlow, salesByClient } = require('../src/sales-reports');
-  const invoices = [{ id: 'a', customerId: 'c1', customerName: 'Client <b>Alpha</b>', number: null, invoiceDate: '2026-11-01', dueDate: '2026-11-15', subtotalCents: 10000, taxableSubtotalCents: 10000, taxes: [{ code: 'TPS', amountCents: 500 }, { code: 'TVQ', amountCents: 998 }], totalCents: 11498 }];
+  const { taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals } = require('../src/sales-reports');
+  const invoices = [{ id: 'a', customerId: 'c1', customerName: 'Client <b>Alpha</b>', number: null, invoiceDate: '2026-11-01', dueDate: '2026-11-15', subtotalCents: 10000, taxableSubtotalCents: 10000, lines: [{ description: 'Design <i>web</i>', quantity: 1, taxable: true, lineTotalCents: 10000 }], taxes: [{ code: 'TPS', amountCents: 500 }, { code: 'TVQ', amountCents: 998 }], totalCents: 11498 }];
   const evidence = [{ invoiceId: 'a', type: 'PAYMENT_RECEIVED', amountCents: 5000, date: '2026-11-20', verified: true }, { invoiceId: 'a', type: 'PAYMENT_RECEIVED', amountCents: 1, date: '2026-11-21', verified: false }];
   const args = { from: '2026-10-01', to: '2026-12-31', asOf: '2026-12-10' };
-  return { tax: taxReport({ invoices, ...args }), receivables: receivablesAging({ invoices, evidence, asOf: args.asOf }), cashFlow: cashFlow({ evidence, ...args }), salesByClient: salesByClient({ invoices, evidence, ...args }), readOnly: true };
+  return { tax: taxReport({ invoices, ...args }), receivables: receivablesAging({ invoices, evidence, asOf: args.asOf }), cashFlow: cashFlow({ evidence, ...args }), salesByClient: salesByClient({ invoices, evidence, ...args }), salesByProduct: salesByProduct({ invoices, ...args }), revenueProposals: revenueEntryProposals({ invoices, ...args }), readOnly: true };
 };
 
 test('money formats integer cents only', () => {
@@ -37,10 +37,16 @@ test('page is trilingual, escapes data, is read-only (no form but GET filters) a
     assert.ok(!/method="post"/i.test(html));
     assert.ok(!/name="csrf"/.test(html));
     assert.match(html, /114\.98 \$/);
+    assert.ok(html.includes('Design &lt;i&gt;web'));
+    assert.ok(!html.includes('<i>web</i>'));
+    assert.ok(!/value="(POST|SEND|ISSUE)"/.test(html));
   }
   const en = renderPage({ reports: sample(), lang: 'en', from: '2026-10-01', to: '2026-12-31', asOf: '2026-12-10' });
   assert.match(en, /Read-only/);
   assert.match(en, /does not mean unpaid/);
+  assert.match(en, /nothing is posted/);
+  assert.match(en, /Accounts receivable 114\.98 \$/);
+  assert.match(en, /GST payable 5\.00 \$/);
   assert.match(en, /Test evidence excluded from amounts: \d/);
   assert.match(renderPage({ reports: null, lang: 'en', from: '2026-10-01', to: '2026-12-31', asOf: '2026-12-10', error: 'period' }), /role="alert">Invalid period/);
   assert.throws(() => renderPage({ reports: null, lang: 'de', from: '2026-10-01', to: '2026-12-31', asOf: '2026-12-10' }), TypeError);
@@ -149,7 +155,7 @@ test('PostgreSQL: reports use real rows, exclude test evidence, count only appro
       lines: [{ description: 'S', quantity: 1, unitPriceCents: 10000, discountCents: 0, taxable: true }], taxes: [{ code: 'TPS', label: 'TPS', rateMilliPercent: 5000 }, { code: 'TVQ', label: 'TVQ', rateMilliPercent: 9975 }] }, 'rep_' + crypto.randomBytes(12).toString('hex'));
     const d1 = await mk('Alpha Synthetic', 'alpha@example.test');
     const d2 = await mk('Beta Synthetic', 'beta@example.test');
-    const snap = (name, date, due) => ({ customer: { name }, invoiceDate: date, dueDate: due, subtotalCents: 10000, taxableSubtotalCents: 10000, taxes: [{ code: 'TPS', amountCents: 500 }, { code: 'TVQ', amountCents: 998 }], totalCents: 11498 });
+    const snap = (name, date, due) => ({ customer: { name }, invoiceDate: date, dueDate: due, lines: [{ description: 'Web design', quantity: 1, taxable: true, lineTotalCents: 10000 }], subtotalCents: 10000, taxableSubtotalCents: 10000, taxes: [{ code: 'TPS', amountCents: 500 }, { code: 'TVQ', amountCents: 998 }], totalCents: 11498 });
     const i1 = uid(), i2 = uid();
     const c = await pool.connect();
     try {
@@ -188,6 +194,9 @@ test('PostgreSQL: reports use real rows, exclude test evidence, count only appro
     assert.deepEqual([r.cashFlow.totals.customerReceiptsCents, r.cashFlow.totals.customerRefundsCents, r.cashFlow.totals.bankInflowCents, r.cashFlow.totals.bankOutflowCents, dec.customerRefundsCents], [11498, 1000, 11498, 4000, 1000]);
     assert.deepEqual(r.salesByClient.clients.map((x) => [x.customerName, x.balanceCents]), [['Alpha Synthetic', 1000], ['Beta Synthetic', 11498]]);
 
+    assert.deepEqual(r.salesByProduct.products.map((x) => [x.description, x.quantity, x.salesCents, x.invoiceCount]), [['Web design', 2, 20000, 2]]);
+    assert.deepEqual([r.revenueProposals.proposals.length, r.revenueProposals.totals.debitCents, r.revenueProposals.totals.balanced, r.revenueProposals.posted], [2, 22996, true, false]);
+    assert.equal((await pool.query('SELECT count(*)::int n FROM facturations_journal_entries WHERE business_id=$1', [businessId])).rows[0].n, 0);
     await assert.rejects(createReportsStore({ pool, businessId: businessId + '-other' }).getReports({ ...access, from: '2026-10-01', to: '2026-12-31', asOf: '2026-12-10' }), { code: 'OWNER_AUTH_REQUIRED' });
     const empty = await createReportsStore({ pool, businessId }).getReports({ ...access, from: '2025-01-01', to: '2025-01-31', asOf: '2025-01-31' });
     assert.equal(empty.tax.invoiceCount, 0);

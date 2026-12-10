@@ -151,3 +151,6 @@ Un échec CI intermittent (`tests/recurring-invoice-store.test.js`, erreur 23505
 
 ## Suivi — liste de revue #285–#289 et essai combiné (12 décembre 2026)
 `docs/REVUE_BROUILLONS_285_289_2026-12-12.md` : essai de fusion combinée #255–#289 sur `main` d3a4647 : 696 tests, 695 réussis, 0 échec, 1 ignoré, migrations 001–060 PASS. L’essai a révélé que la garde `process.env` (#288) échouait avec #255 (le module d’identifiant de build de #255) ; corrigé dans cette PR (accès optionnel explicite).
+
+## Suivi — `main` a bougé : #290 fusionnée (12 décembre 2026)
+Le propriétaire a fusionné #290 (portail client) : `main` d800d3b6. Essai combiné de la pile refait sur ce `main` : 701 tests, 700 réussis, 0 échec, 1 ignoré ; aucun conflit de code. `FINALISATION_ETAT` et la liste de revue #285–#289 sont à jour. Rien rebasé ni réécrit.

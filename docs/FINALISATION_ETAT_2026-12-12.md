@@ -46,6 +46,8 @@ Légende : **IMPLÉMENTÉ** (code sur `main`), **TESTÉ** (test automatisé ou C
 | Paiement : lien Stripe Checkout (item 24) | **Branche sans PR**, `claude/stripe-checkout-link-20261210` (commit f7d4b84, autre session) : appel simulé, aucun appel réel ; non examinée ni testée par la présente session | aucune PR ouverte ; aucun débit ni lien client sans le « oui » de Matt |
 | `WAVE_BUSINESS_ID` | **Manquant, à ne pas inventer** : geste réservé à Matt ; non requis au démarrage (`FACTURATIONS_BUSINESS_ID` est l'identifiant courant) | `src/config.js`, `tests/no-wave-startup.test.js` (#266) |
 
+| Portail client : conservation de la facture au changement de langue, mise en page mobile | **FUSIONNÉ sur `main` par le propriétaire** (PR #290, `main` d800d3b6) ; pas un travail de cette pile ; non vérifié en production | #290 ; essai combiné de la pile sur ce nouveau `main` : voir `docs/REVUE_BROUILLONS_285_289_2026-12-12.md` |
+
 **Audit de la liste** : aucun des 28 items n’est passé à « terminé » par ces brouillons ; ils réduisent le risque de régression mais ne prouvent rien en production. Items toujours entièrement BLOQUÉS : 9–13, 16–18, 21–26, 28 (opérateur, Matt, professionnel externe ou autorisation séparée).
 
 ## Décisions réservées à Matt (non tranchées par un agent)

@@ -21,3 +21,6 @@ Sans correctif, la garde de #288 échouait une fois #255 intégré (le module d�
 
 ## Ordre de revue proposé
 #255–#264 (sur `main`), puis la pile #265 → #289 dans l'ordre, chacune après un « oui » explicite de Matt. Rien vérifié en production.
+
+## Mise à jour — `main` a bougé (#290 fusionnée par le propriétaire)
+`main` est passé de d3a4647 à d800d3b6 (PR #290, portail client : facture conservée au changement de langue, mise en page mobile). Les PR de la pile sont donc « en retard » (`behind`) sans conflit de code. Essai de fusion combinée local refait sur le nouveau `main` : `main` d800d3b6 + #255–#264 + pile #265 → #289 : conflits de texte seulement (`WORKLOG.md`, cadrage) ; `npm run check` et `check:project-docs` PASS ; `npm test` PostgreSQL jetable : 701 tests, 700 réussis, 0 échec, 1 ignoré. Aucune branche réécrite ni rebasée ; la mise à jour de chaque base reste à faire à la fusion, PR par PR, après le « oui » de Matt.

@@ -15,11 +15,11 @@ const OWNER = '11111111-1111-4111-8111-111111111111';
 const cookie = { Cookie: `__Host-facturations-session=${TOKEN}` };
 
 const sample = () => {
-  const { taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals } = require('../src/sales-reports');
+  const { taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals, customerStatements } = require('../src/sales-reports');
   const invoices = [{ id: 'a', customerId: 'c1', customerName: 'Client <b>Alpha</b>', number: null, invoiceDate: '2026-11-01', dueDate: '2026-11-15', subtotalCents: 10000, taxableSubtotalCents: 10000, lines: [{ description: 'Design <i>web</i>', quantity: 1, taxable: true, lineTotalCents: 10000 }], taxes: [{ code: 'TPS', amountCents: 500 }, { code: 'TVQ', amountCents: 998 }], totalCents: 11498 }];
   const evidence = [{ invoiceId: 'a', type: 'PAYMENT_RECEIVED', amountCents: 5000, date: '2026-11-20', verified: true }, { invoiceId: 'a', type: 'PAYMENT_RECEIVED', amountCents: 1, date: '2026-11-21', verified: false }];
   const args = { from: '2026-10-01', to: '2026-12-31', asOf: '2026-12-10' };
-  return { tax: taxReport({ invoices, ...args }), receivables: receivablesAging({ invoices, evidence, asOf: args.asOf }), cashFlow: cashFlow({ evidence, ...args }), salesByClient: salesByClient({ invoices, evidence, ...args }), salesByProduct: salesByProduct({ invoices, ...args }), revenueProposals: revenueEntryProposals({ invoices, ...args }), readOnly: true };
+  return { tax: taxReport({ invoices, ...args }), receivables: receivablesAging({ invoices, evidence, asOf: args.asOf }), cashFlow: cashFlow({ evidence, ...args }), salesByClient: salesByClient({ invoices, evidence, ...args }), salesByProduct: salesByProduct({ invoices, ...args }), revenueProposals: revenueEntryProposals({ invoices, ...args }), statements: customerStatements({ invoices, evidence, ...args }), readOnly: true };
 };
 
 test('money formats integer cents only', () => {
@@ -194,6 +194,7 @@ test('PostgreSQL: reports use real rows, exclude test evidence, count only appro
     assert.deepEqual([r.cashFlow.totals.customerReceiptsCents, r.cashFlow.totals.customerRefundsCents, r.cashFlow.totals.bankInflowCents, r.cashFlow.totals.bankOutflowCents, dec.customerRefundsCents], [11498, 1000, 11498, 4000, 1000]);
     assert.deepEqual(r.salesByClient.clients.map((x) => [x.customerName, x.balanceCents]), [['Alpha Synthetic', 1000], ['Beta Synthetic', 11498]]);
 
+    assert.deepEqual(r.statements.statements.map((x) => [x.customerName, x.closingCents]), [['Beta Synthetic', 11498], ['Alpha Synthetic', 1000]]);
     assert.deepEqual(r.salesByProduct.products.map((x) => [x.description, x.quantity, x.salesCents, x.invoiceCount]), [['Web design', 2, 20000, 2]]);
     assert.deepEqual([r.revenueProposals.proposals.length, r.revenueProposals.totals.debitCents, r.revenueProposals.totals.balanced, r.revenueProposals.posted], [2, 22996, true, false]);
     assert.equal((await pool.query('SELECT count(*)::int n FROM facturations_journal_entries WHERE business_id=$1', [businessId])).rows[0].n, 0);

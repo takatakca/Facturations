@@ -12,7 +12,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { once } = require('node:events');
 const { attachBrowserReports } = require('../src/browser-reports');
-const { taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals } = require('../src/sales-reports');
+const { taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals, customerStatements } = require('../src/sales-reports');
 
 const SHOTS = process.env.SMOKE_SCREENSHOT_DIR || null;
 const BUSINESS = 'reports-browser-smoke';
@@ -32,7 +32,7 @@ function synthetic({ from, to, asOf }) {
     { id: 'b', customerId: 'c2', customerName: 'Client Synthetique Beta', number: 'F-0002', invoiceDate: '2026-11-05', dueDate: '2026-12-05', subtotalCents: 20000, taxableSubtotalCents: 20000, lines: [{ description: 'Hébergement', quantity: 4, taxable: true, lineTotalCents: 20000 }], taxes: [{ code: 'TPS', amountCents: 1000 }, { code: 'TVQ', amountCents: 1995 }], totalCents: 22995 },
   ];
   const evidence = [{ invoiceId: 'a', type: 'PAYMENT_RECEIVED', amountCents: 11498, date: '2026-11-20', verified: true }];
-  return { tax: taxReport({ invoices, from, to }), receivables: receivablesAging({ invoices, evidence, asOf }), cashFlow: cashFlow({ evidence, from, to }), salesByClient: salesByClient({ invoices, evidence, from, to }), salesByProduct: salesByProduct({ invoices, from, to }), revenueProposals: revenueEntryProposals({ invoices, from, to }), readOnly: true };
+  return { tax: taxReport({ invoices, from, to }), receivables: receivablesAging({ invoices, evidence, asOf }), cashFlow: cashFlow({ evidence, from, to }), salesByClient: salesByClient({ invoices, evidence, from, to }), salesByProduct: salesByProduct({ invoices, from, to }), revenueProposals: revenueEntryProposals({ invoices, from, to }), statements: customerStatements({ invoices, evidence, from, to }), readOnly: true };
 }
 
 async function main() {

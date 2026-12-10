@@ -252,4 +252,51 @@ function revenueEntryProposals({ invoices, from, to }) {
   });
 }
 
-module.exports = { taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals, ReportError, BUCKETS, dayNumber };
+// Customer account statements: per customer, opening balance before `from`, then chronological
+// invoice (debit), verified payment (credit) and refund (debit) lines with a running balance.
+// Read-only; SYNTHETIC_TEST evidence is excluded and counted. Nothing is sent to the customer.
+function customerStatements({ invoices, evidence, from, to }) {
+  period(from, to);
+  const { rows, excludedSynthetic } = usableEvidence(evidence);
+  const byInvoice = new Map();
+  const numbers = new Map();
+  const groups = new Map();
+  const group = (i) => {
+    const key = i.customerId ?? `name:${(i.customerName ?? '').normalize('NFC').toLowerCase()}`;
+    if (!groups.has(key)) groups.set(key, { customerId: i.customerId ?? null, customerName: i.customerName ?? '', events: [] });
+    return groups.get(key);
+  };
+  for (const raw of invoices) {
+    const i = checkInvoice(raw);
+    const g = group(i);
+    byInvoice.set(i.id, g); numbers.set(i.id, i.number ?? null);
+    g.events.push({ date: i.invoiceDate, kind: 'INVOICE', number: i.number ?? null, debitCents: i.totalCents, creditCents: 0, order: 0 });
+  }
+  for (const e of rows) {
+    const g = byInvoice.get(e.invoiceId);
+    if (!g) continue;
+    g.events.push(e.type === 'PAYMENT_RECEIVED'
+      ? { date: e.date, kind: 'PAYMENT', number: numbers.get(e.invoiceId), debitCents: 0, creditCents: e.amountCents, order: 1 }
+      : { date: e.date, kind: 'REFUND', number: numbers.get(e.invoiceId), debitCents: e.amountCents, creditCents: 0, order: 2 });
+  }
+  const statements = [];
+  for (const g of groups.values()) {
+    g.events.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
+    let balance = 0;
+    const lines = [];
+    let opening = 0;
+    for (const ev of g.events) {
+      const next = add(balance, ev.debitCents - ev.creditCents);
+      if (ev.date < from) { opening = next; balance = next; continue; }
+      if (ev.date > to) break;
+      balance = next;
+      lines.push({ date: ev.date, kind: ev.kind, number: ev.number, debitCents: ev.debitCents, creditCents: ev.creditCents, balanceCents: balance });
+    }
+    if (!lines.length && opening === 0) continue;
+    statements.push({ customerId: g.customerId, customerName: g.customerName, openingCents: opening, closingCents: balance, lines });
+  }
+  statements.sort((a, b) => b.closingCents - a.closingCents || a.customerName.localeCompare(b.customerName));
+  return Object.freeze({ period: { from, to }, statements, excludedSyntheticEvidence: excludedSynthetic, notes: Object.freeze(['INDICATIVE_NOT_SENT_TO_CUSTOMER']) });
+}
+
+module.exports = { customerStatements, taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals, ReportError, BUCKETS, dayNumber };

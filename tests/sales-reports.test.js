@@ -107,3 +107,25 @@ test('revenue proposals: balanced preview with roles only, never posted, refuses
   assert.ok(r.proposals.every(p => p.posted === false && !('accountId' in p)));
   assert.ok(r.notes.includes('PROPOSAL_ONLY_NOTHING_POSTED'));
 });
+
+test('customer statements: opening balance, chronological lines, running balance, synthetic excluded', () => {
+  const { customerStatements } = require('../src/sales-reports');
+  const inv = (id, n, date, total, cid = 'c1', name = 'Alpha') => ({ id, customerId: cid, customerName: name, number: n, invoiceDate: date, dueDate: date, subtotalCents: total, taxableSubtotalCents: total, totalCents: total, taxes: [] });
+  const invoices = [inv('a', 'F-1', '2026-09-15', 10000), inv('b', 'F-2', '2026-11-01', 5000), inv('c', 'F-3', '2026-11-02', 700, 'c2', 'Beta')];
+  const evidence = [
+    { invoiceId: 'a', type: 'PAYMENT_RECEIVED', amountCents: 4000, date: '2026-10-01', verified: true },
+    { invoiceId: 'b', type: 'PAYMENT_RECEIVED', amountCents: 5000, date: '2026-11-10', verified: true },
+    { invoiceId: 'b', type: 'REFUND_ISSUED', amountCents: 500, date: '2026-11-20', verified: true },
+    { invoiceId: 'c', type: 'PAYMENT_RECEIVED', amountCents: 700, date: '2026-11-03', verified: false },
+  ];
+  const r = customerStatements({ invoices, evidence, from: '2026-11-01', to: '2026-11-30' });
+  const alpha = r.statements.find((s) => s.customerName === 'Alpha');
+  assert.equal(alpha.openingCents, 6000);
+  assert.deepEqual(alpha.lines.map((l) => [l.kind, l.balanceCents]), [['INVOICE', 11000], ['PAYMENT', 6000], ['REFUND', 6500]]);
+  assert.equal(alpha.closingCents, 6500);
+  const beta = r.statements.find((s) => s.customerName === 'Beta');
+  assert.equal(beta.closingCents, 700);
+  assert.equal(r.excludedSyntheticEvidence, 1);
+  assert.deepEqual(customerStatements({ invoices, evidence, from: '2025-01-01', to: '2025-01-31' }).statements, []);
+  assert.throws(() => customerStatements({ invoices, evidence, from: '2026-12-01', to: '2026-11-01' }), { code: 'INVALID_PERIOD' });
+});

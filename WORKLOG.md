@@ -1,3 +1,4 @@
+2026-12-12 | Claude | claude/scoping-three-large-items-20261212 → PR | PR ouverte | cadrage écrit (doc seulement) : sélecteur d’entreprise, taxes par défaut par client, navigateur en CI | PR, CI, fusion; décisions à Matt/opérateur
 2026-12-12 | Claude | claude/overview-browser-proof-20261212 → PR | PR ouverte | preuve navigateur Chromium de /internal/overview (route réelle, synthétique) ajoutée à scripts/browser-smoke-reports.js | PR, CI, fusion sur la tête exacte
 2026-12-12 | Claude | claude/wave-owner-overview-20261212 → PR | PR ouverte | /internal/overview OWNER lecture seule : mois en cours, à recevoir/en retard, brouillons à réviser (dont récurrents) = notification dans l’application seulement, aucun envoi | PR, CI, fusion sur la tête exacte
 2026-12-12 | Claude | claude/wave-bank-ofx-import-20261212 → PR | PR ouverte | import bancaire OFX (1.x SGML / 2.x XML, CAD) converti en CSV strict, mêmes contrôles et idempotence | PR, CI, fusion sur la tête exacte

@@ -14,8 +14,8 @@ Page OWNER liste les transactions non rapprochées et les dépenses ayant reçu 
 
 ## Limites
 
-- CSV uniquement, pas d'OFX ni de connexion bancaire automatisée.
+- CSV ou OFX collé (1.x SGML et 2.x XML, CAD seulement; autre devise ou devise absente refusée; converti en CSV strict par `src/bank-ofx-import.js` puis validé par le même parseur; le lot reste enregistré avec `source_format` = CSV car la migration 054 est verrouillée). Pas de connexion bancaire automatisée.
 - Aucun rapprochement automatique et aucun appariement fondé sur le montant seul.
 - Aucun posting dans le grand livre : le rapprochement est une preuve de concordance, pas une écriture comptable.
 - Aucun paiement, facture, remboursement, courriel ou export externe.
-- Les migrations 054/055 sont sur PR #229 seulement, non fusionnées et non appliquées en production.
+- Les migrations 054/055 sont fusionnées (verrou d'intégrité 001-060); leur application en production n'est pas prouvée.

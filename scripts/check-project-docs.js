@@ -23,6 +23,52 @@ const REQUIRED = Object.freeze({
   'docs/DECISIONS.md': ['# Facturations', '## À ne pas considérer comme décidé'],
 });
 
+// Operator-facing documents quote the migration count that `ops:prepare-db`
+// must reach. A stale count sends the operator to verify the wrong number
+// (found 2026-12-10: 53/53 documented while the lock was at 056).
+const MIGRATION_COUNT_DOCS = Object.freeze([
+  '.env.example',
+  'docs/PRODUCTION_STARTUP_NO_WAVE.md',
+  'docs/PRODUCTION-CHECKLIST.md',
+]);
+
+function checkMigrationCounts(root) {
+  const failures = [];
+  let locked;
+  try {
+    locked = JSON.parse(fs.readFileSync(path.join(root, 'db', 'migration-integrity-lock.json'), 'utf8')).lockedThrough;
+  } catch {
+    return failures; // no lock in this tree (e.g. a documentation-only fixture)
+  }
+  if (!Number.isInteger(locked)) return failures;
+  const patterns = [
+    [/(?:migrations?|verified|verrouill\S*)\W{0,6}001[-–](\d{3})\b/gu, match => Number(match[1])],
+    [/\*\*(\d{2,3}) migrations(?: verrouillées)?\*\*/gu, match => Number(match[1])],
+  ];
+  for (const relative of MIGRATION_COUNT_DOCS) {
+    let content;
+    try { content = fs.readFileSync(path.join(root, relative), 'utf8'); } catch { continue; }
+    // "N/N" is a migration count only on lines about applying/verifying them.
+    for (const line of content.split(/\r?\n/u)) {
+      if (!/prepare-db|ledger|appliqu|applied/iu.test(line)) continue;
+      for (const match of line.matchAll(/\b(\d{2,3})\/(\d{2,3})\b/gu)) {
+        if (match[1] === match[2] && Number(match[1]) !== locked) {
+          failures.push(relative + ': migration count ' + match[1] + ' differs from the lock (' + locked + ')');
+        }
+      }
+    }
+    for (const [pattern, extract] of patterns) {
+      for (const match of content.matchAll(pattern)) {
+        const value = extract(match);
+        if (value !== null && value !== locked) {
+          failures.push(relative + ': migration count ' + value + ' differs from the lock (' + locked + ')');
+        }
+      }
+    }
+  }
+  return failures;
+}
+
 function checkProjectDocs(root = path.resolve(__dirname, '..')) {
   const failures = [];
   for (const [relative, headings] of Object.entries(REQUIRED)) {
@@ -58,6 +104,7 @@ function checkProjectDocs(root = path.resolve(__dirname, '..')) {
       }
     }
   }
+  failures.push(...checkMigrationCounts(root));
   return failures;
 }
 
@@ -71,4 +118,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { checkProjectDocs, REQUIRED };
+module.exports = { checkProjectDocs, checkMigrationCounts, REQUIRED };

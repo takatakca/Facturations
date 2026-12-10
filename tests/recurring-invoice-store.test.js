@@ -8,3 +8,96 @@ test('OWNER creates tenant-scoped draft template without issuing or sending',asy
 test('template lifecycle is append-only and rejects invalid transitions',async()=>{const {pool}=fixture(),s=createRecurringInvoiceStore({pool,businessId:'biz-a',draftStore:{createDraft(){}}});for(const eventType of ['APPROVED','PAUSED','APPROVED','STOPPED'])await s.recordTemplateEvent({sessionToken:TOKEN,ownerId:O,templateId:T,eventType});await assert.rejects(()=>s.recordTemplateEvent({sessionToken:TOKEN,ownerId:O,templateId:T,eventType:'APPROVED'}),{code:'INVALID_TRANSITION'});});
 test('requires live OWNER and rejects foreign customer',async()=>{const {pool}=fixture(),s=createRecurringInvoiceStore({pool,businessId:'biz-a',draftStore:{createDraft(){}}});await assert.rejects(()=>s.createTemplate({sessionToken:'bad',ownerId:O,customerId:C,frequency:'MONTHLY',startDate:'2026-01-01',payload}),{code:'OWNER_SESSION_REQUIRED'});await assert.rejects(()=>s.createTemplate({sessionToken:TOKEN,ownerId:O,customerId:'99999999-9999-4999-8999-999999999999',frequency:'MONTHLY',startDate:'2026-01-01',payload}),{code:'CUSTOMER_NOT_FOUND'});});
 test('scheduled payload preserves due-date offset and taxes',()=>{const out=makePayload(payload,'2026-02-28');assert.equal(out.invoiceDate,'2026-02-28');assert.equal(out.dueDate,'2026-03-28');assert.equal(out.taxes[1].rateMilliPercent,9975);});
+
+test('a stored template plans a draft and rejects tampering before any write', async () => {
+  const { pool, calls } = fixture();
+  const drafts = [];
+  const store = createRecurringInvoiceStore({
+    pool,
+    businessId: 'biz-a',
+    draftStore: {
+      async createDraft(input, key) {
+        drafts.push({ input, key });
+        return { id: T };
+      },
+    },
+  });
+  const access = { sessionToken: TOKEN, ownerId: O };
+  await store.createTemplate({
+    ...access, customerId: C, frequency: 'MONTHLY', startDate: '2026-01-31', payload,
+  });
+  const insert = calls.find(({ sql }) => sql.includes('INSERT INTO facturations_recurring_templates'));
+  const row = {
+    id: T, frequency: 'MONTHLY', start_date: '2026-01-31', end_date: null,
+    snapshot: JSON.parse(insert.v[5]), snapshot_hash: insert.v[6],
+  };
+  const connect = pool.connect;
+  pool.connect = async () => {
+    const client = await connect();
+    return {
+      ...client,
+      query: (sql, values) => sql.includes('JOIN LATERAL')
+        ? Promise.resolve({ rows: [row] })
+        : client.query(sql, values),
+    };
+  };
+  const planned = await store.planDueDrafts({ ...access, asOf: '2026-01-31' });
+  assert.deepEqual(planned, [{
+    templateId: T, scheduledFor: '2026-01-31', draftId: T,
+    status: 'DRAFT', issued: false, emailed: false,
+  }]);
+  assert.equal(drafts[0].input.dueDate, '2026-02-28');
+  assert.match(drafts[0].key, /^recur_[a-f0-9]{56}$/);
+  row.snapshot.lines[0].unitPriceCents += 1;
+  await assert.rejects(store.planDueDrafts({ ...access, asOf: '2026-01-31' }), {
+    code: 'SNAPSHOT_INTEGRITY',
+  });
+  assert.equal(drafts.length, 1);
+});
+
+const databaseUrl = process.env.FACTURATIONS_TEST_DATABASE_URL;
+test('PostgreSQL: an approved recurring template creates one draft per period across concurrent retries',
+  { skip: !databaseUrl }, async () => {
+    const url = new URL(databaseUrl);
+    assert.ok(['localhost', '127.0.0.1'].includes(url.hostname));
+    assert.equal(url.pathname, '/facturations_test');
+    const { Pool } = require('pg');
+    const { randomUUID } = require('node:crypto');
+    const { createStaffAuthStore } = require('../src/staff-auth-store');
+    const { createDraftStore } = require('../src/draft-store');
+    const pool = new Pool({ connectionString: databaseUrl });
+    const businessId = 'recurring-test-' + randomUUID();
+    const password = 'fictional-strong-password-2026';
+    const staff = createStaffAuthStore({ pool, businessId });
+    const draftStore = createDraftStore({ pool, businessId });
+    const store = createRecurringInvoiceStore({ pool, businessId, draftStore });
+    try {
+      const email = 'owner@example.test';
+      const owner = await staff.createPendingStaff({ email, password, role: 'OWNER' });
+      await pool.query('UPDATE facturations_staff_users SET email_verified_at=now() WHERE business_id=$1 AND id=$2',
+        [businessId, owner.id]);
+      const session = await staff.authenticate({ email, password });
+      const access = { sessionToken: session.token, ownerId: owner.id };
+      const source = await draftStore.createDraft(payload, 'recurring-test-source');
+      const customer = await pool.query('SELECT customer_id FROM invoice_drafts WHERE business_id=$1 AND id=$2',
+        [businessId, source.id]);
+      const template = await store.createTemplate({
+        ...access, customerId: customer.rows[0].customer_id, frequency: 'MONTHLY',
+        startDate: '2026-01-31', payload,
+      });
+      assert.deepEqual(await store.planDueDrafts({ ...access, asOf: '2026-02-28' }), []);
+      await store.recordTemplateEvent({ ...access, templateId: template.id, eventType: 'APPROVED' });
+      const plan = () => store.planDueDrafts({ ...access, asOf: '2026-02-28' });
+      const [first, repeated] = await Promise.all([plan(), plan()]);
+      assert.deepEqual(first, repeated);
+      assert.deepEqual(first.map(draft => draft.scheduledFor), ['2026-01-31', '2026-02-28']);
+      assert.ok(first.every(draft => draft.status === 'DRAFT' && !draft.issued && !draft.emailed));
+      const jobs = await pool.query('SELECT count(*)::int AS total FROM facturations_recurring_draft_jobs WHERE business_id=$1',
+        [businessId]);
+      assert.equal(jobs.rows[0].total, 2);
+      await staff.revokeSession(session.token);
+      await assert.rejects(plan(), { code: 'OWNER_AUTH_REQUIRED' });
+    } finally {
+      await pool.end();
+    }
+  });

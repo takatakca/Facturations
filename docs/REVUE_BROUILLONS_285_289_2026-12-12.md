@@ -8,10 +8,10 @@ Aucune PR de #255 à #289 n'est fusionnée. Pile : … → #283 → #284 → #28
 | #286 | **correctif `src/`** (une ligne) : `ON CONFLICT DO NOTHING` sur `facturations_recurring_draft_jobs` + test déterministe | brouillons récurrents : plus d'erreur 23505 lors de planifications concurrentes ; aucune migration, aucun effet externe | le test échoue avant, passe après | charge réelle du planificateur |
 | #287 | doc : `FINALISATION_ETAT` jusqu'à #286 ; branche Stripe Checkout sans PR signalée ; `WAVE_BUSINESS_ID` manquant | aucun | état documenté | la branche Stripe (non examinée) |
 | #288 | test statique : `process.env` lu seulement aux endroits autorisés, jamais sérialisé/journalisé, enfant OCR = `PATH` seul | aucun | liste écrite d'accès | production |
-| #289 | cette liste + tolérance de la garde `process.env` pour `src/build-info.js` (#255) | aucun (test et doc) | compatibilité #255 + #288 | production |
+| #289 | cette liste + tolérance de la garde `process.env` pour le module d’identifiant de build de #255 (#255) | aucun (test et doc) | compatibilité #255 + #288 | production |
 
 ## Trouvaille de l'essai combiné
-Sans correctif, la garde de #288 échouait une fois #255 intégré (`src/build-info.js` lit l'environnement pour l'identifiant de build). #289 l'autorise explicitement (optionnel) : un seul fichier, un seul accès.
+Sans correctif, la garde de #288 échouait une fois #255 intégré (le module d’identifiant de build de #255 lit l'environnement pour l'identifiant de build). #289 l'autorise explicitement (optionnel) : un seul fichier, un seul accès.
 
 ## Essai de fusion combinée (local, jetable, rien poussé)
 `main` d3a4647 + #255–#264 + pile #265 → #289 : conflits de texte seulement (`WORKLOG.md`, cadrage) ; aucun conflit de code. `check:project-docs` PASS ; `check:migrations` PASS 001–060 (SHA-256 b75b2cfa…) ; `npm test` PostgreSQL jetable : 696 tests, 695 réussis, 0 échec, 1 ignoré. Remplace l'essai #255–#283 (691/690).

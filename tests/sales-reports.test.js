@@ -76,3 +76,34 @@ test('invalid inputs fail closed', () => {
   assert.throws(() => receivablesAging({ invoices, evidence: [{ ...evidence[0], type: 'GIFT' }], asOf: '2026-12-10' }), { code: 'INVALID_EVIDENCE' });
   assert.throws(() => receivablesAging({ invoices: [{ ...invoices[0], totalCents: Number.MAX_SAFE_INTEGER }, { ...invoices[1], totalCents: Number.MAX_SAFE_INTEGER, id: 'z' }], evidence: [], asOf: '2026-12-10' }), { code: 'AMOUNT_OVERFLOW' });
 });
+
+const { salesByProduct, revenueEntryProposals } = require('../src/sales-reports');
+const line = (description, quantity, lineTotalCents, taxable = true) => ({ description, quantity, taxable, lineTotalCents });
+
+test('sales by product: grouped by normalized description, quantities and taxable share, legacy invoices counted', () => {
+  const withLines = [
+    { ...invoices[0], lines: [line('Web  design', 1, 6000), line('Hosting', 2, 4000, false)] },
+    { ...invoices[1], lines: [line(' web  design'.replace('  ', ' '), 1, 1000), line('Hosting', 1, 19000)] },
+    { ...invoices[2] }, // no lines in snapshot (legacy): counted, never guessed
+  ];
+  const r = salesByProduct({ invoices: withLines, from: '2026-09-01', to: '2026-12-31' });
+  assert.deepEqual(r.products.map(p => [p.description, p.quantity, p.salesCents, p.taxableSalesCents, p.invoiceCount]),
+    [['Hosting', 3, 23000, 19000, 2], ['Web  design', 1, 6000, 6000, 1], ['web design', 1, 1000, 1000, 1]]);
+  assert.equal(r.invoicesWithoutLines, 1);
+  assert.equal(r.totals.salesCents, 30000);
+  assert.throws(() => salesByProduct({ invoices: [{ ...invoices[0], lines: [line('', 1, 5)] }], from: '2026-09-01', to: '2026-12-31' }), { code: 'INVALID_INVOICE' });
+});
+
+test('revenue proposals: balanced preview with roles only, never posted, refuses odd taxes', () => {
+  const odd = { ...invoices[0], id: 'odd', taxes: [{ code: 'GST2', amountCents: 1498 }] };
+  const bad = { ...invoices[1], id: 'bad', totalCents: 1 };
+  const r = revenueEntryProposals({ invoices: [invoices[0], odd, bad], from: '2026-10-01', to: '2026-12-31' });
+  assert.equal(r.posted, false);
+  assert.equal(r.proposals.length, 1);
+  assert.deepEqual(r.proposals[0].debit, [{ role: 'RECEIVABLE', amountCents: 11498 }]);
+  assert.deepEqual(r.proposals[0].credit.map(c => [c.role, c.amountCents]), [['REVENUE', 10000], ['TPS_PAYABLE', 500], ['TVQ_PAYABLE', 998]]);
+  assert.deepEqual(r.totals, { debitCents: 11498, creditCents: 11498, balanced: true });
+  assert.deepEqual(r.refused.map(x => x.reason).sort(), ['UNBALANCED_OR_EMPTY', 'UNSUPPORTED_TAX_CODE']);
+  assert.ok(r.proposals.every(p => p.posted === false && !('accountId' in p)));
+  assert.ok(r.notes.includes('PROPOSAL_ONLY_NOTHING_POSTED'));
+});

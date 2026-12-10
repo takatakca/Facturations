@@ -5,7 +5,7 @@
 // change, issue, send or charge anything. Tenant-scoped on every query; fails closed (no
 // silent truncation) when a tenant has more rows than a report can safely load.
 const crypto = require('node:crypto');
-const { taxReport, receivablesAging, cashFlow, salesByClient, ReportError, dayNumber } = require('./sales-reports');
+const { taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals, ReportError, dayNumber } = require('./sales-reports');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -66,7 +66,7 @@ function createReportsStore({ pool, businessId } = {}) {
         return {
           id: r.id, customerId: r.customer_id ?? null, number: r.official_invoice_number, customerName: String(s.customer?.name ?? ''),
           invoiceDate: s.invoiceDate, dueDate: s.dueDate, subtotalCents: s.subtotalCents, taxableSubtotalCents: s.taxableSubtotalCents,
-          totalCents: s.totalCents, taxes: Array.isArray(s.taxes) ? s.taxes.map((t) => ({ code: String(t.code), amountCents: t.amountCents })) : null,
+          totalCents: s.totalCents, lines: Array.isArray(s.lines) ? s.lines.map((l) => ({ description: l.description, quantity: l.quantity, taxable: l.taxable, lineTotalCents: l.lineTotalCents })) : null, taxes: Array.isArray(s.taxes) ? s.taxes.map((t) => ({ code: String(t.code), amountCents: t.amountCents })) : null,
         };
       });
       const evidence = evi.map((r) => ({ invoiceId: r.issued_invoice_id, type: r.event_type, amountCents: num(r.amount_cents, 'INVALID_EVIDENCE'), date: r.day, verified: r.source_mode === 'VERIFIED_PROVIDER_WEBHOOK' }));
@@ -80,6 +80,8 @@ function createReportsStore({ pool, businessId } = {}) {
           receivables: receivablesAging({ invoices, evidence, asOf }),
           cashFlow: cashFlow({ evidence, bankTransactions, from, to }),
           salesByClient: salesByClient({ invoices, evidence, from, to }),
+          salesByProduct: salesByProduct({ invoices, from, to }),
+          revenueProposals: revenueEntryProposals({ invoices, from, to }),
           readOnly: true,
         });
       } catch (error) {

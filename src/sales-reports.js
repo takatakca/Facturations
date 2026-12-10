@@ -193,4 +193,63 @@ function salesByClient({ invoices, evidence, from, to }) {
   });
 }
 
-module.exports = { taxReport, receivablesAging, cashFlow, salesByClient, ReportError, BUCKETS, dayNumber };
+// Sales by product/service: grouped by the normalized line description of issued invoices
+// (invoice lines carry no catalog id). Read-only; indicative.
+function salesByProduct({ invoices, from, to }) {
+  period(from, to);
+  const groups = new Map(); let withoutLines = 0;
+  for (const raw of invoices) {
+    const i = checkInvoice(raw);
+    if (!inRange(i.invoiceDate, from, to)) continue;
+    if (!Array.isArray(i.lines)) { withoutLines += 1; continue; }
+    for (const l of i.lines) {
+      const description = typeof l.description === 'string' ? l.description.normalize('NFC').trim() : '';
+      if (!description || !Number.isSafeInteger(l.quantity) || l.quantity < 0) throw new ReportError('INVALID_INVOICE');
+      const lineTotal = cents(l.lineTotalCents, 'INVALID_INVOICE');
+      const key = description.toLowerCase();
+      const g = groups.get(key) || { description, lineCount: 0, quantity: 0, salesCents: 0, taxableSalesCents: 0, invoiceIds: new Set() };
+      g.lineCount += 1; g.quantity = add(g.quantity, l.quantity); g.salesCents = add(g.salesCents, lineTotal);
+      if (l.taxable === true) g.taxableSalesCents = add(g.taxableSalesCents, lineTotal);
+      g.invoiceIds.add(i.id);
+      groups.set(key, g);
+    }
+  }
+  const list = [...groups.values()].map(({ invoiceIds, ...g }) => ({ ...g, invoiceCount: invoiceIds.size }))
+    .sort((a, b) => b.salesCents - a.salesCents || a.description.localeCompare(b.description));
+  return Object.freeze({
+    period: { from, to }, products: list, invoicesWithoutLines: withoutLines,
+    totals: { salesCents: list.reduce((a, g) => add(a, g.salesCents), 0), lineCount: list.reduce((a, g) => a + g.lineCount, 0) },
+    notes: Object.freeze(['GROUPED_BY_LINE_DESCRIPTION_NOT_CATALOG_ID']),
+  });
+}
+
+// Revenue journal-entry PROPOSALS for issued invoices. Pure preview: nothing is posted, stored or
+// sent. Roles (RECEIVABLE, REVENUE, TPS_PAYABLE, TVQ_PAYABLE) are NOT account ids: the OWNER/
+// accountant must map them to real accounts and approve the recognition rule before any posting.
+function revenueEntryProposals({ invoices, from, to }) {
+  period(from, to);
+  const proposals = []; const refused = [];
+  let debits = 0, credits = 0;
+  for (const raw of invoices) {
+    const i = checkInvoice(raw);
+    if (!inRange(i.invoiceDate, from, to)) continue;
+    const credit = [{ role: 'REVENUE', amountCents: i.subtotalCents }];
+    let ok = true;
+    for (const t of i.taxes) {
+      if (t.code === 'TPS') credit.push({ role: 'TPS_PAYABLE', amountCents: t.amountCents });
+      else if (t.code === 'TVQ') credit.push({ role: 'TVQ_PAYABLE', amountCents: t.amountCents });
+      else ok = false;
+    }
+    const creditSum = credit.reduce((a, c) => add(a, c.amountCents), 0);
+    if (!ok || creditSum !== i.totalCents || i.totalCents <= 0) { refused.push({ invoiceId: i.id, number: i.number ?? null, reason: ok ? 'UNBALANCED_OR_EMPTY' : 'UNSUPPORTED_TAX_CODE' }); continue; }
+    debits = add(debits, i.totalCents); credits = add(credits, creditSum);
+    proposals.push({ invoiceId: i.id, number: i.number ?? null, date: i.invoiceDate, customerName: i.customerName ?? '', debit: [{ role: 'RECEIVABLE', amountCents: i.totalCents }], credit, posted: false });
+  }
+  return Object.freeze({
+    period: { from, to }, proposals, refused, totals: { debitCents: debits, creditCents: credits, balanced: debits === credits },
+    posted: false,
+    notes: Object.freeze(['PROPOSAL_ONLY_NOTHING_POSTED', 'ACCOUNT_MAPPING_AND_RECOGNITION_RULE_NEED_OWNER_AND_ACCOUNTANT_APPROVAL']),
+  });
+}
+
+module.exports = { taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals, ReportError, BUCKETS, dayNumber };

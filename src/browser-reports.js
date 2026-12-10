@@ -26,6 +26,8 @@ const COPY = Object.freeze({
     cashTitle: 'Flux de trésorerie', cashNote: 'Deux vues séparées à ne pas additionner : paiements clients enregistrés, et mouvements des fichiers bancaires CSV importés.',
     month: 'Mois', receipts: 'Paiements reçus', refunds: 'Remboursements', bankIn: 'Banque : entrées', bankOut: 'Banque : sorties', total: 'Total',
     clientsTitle: 'Ventes par client', count: 'Factures', invoiced: 'Facturé (taxes incl.)', paid: 'Payé (net)',
+    productsTitle: 'Ventes par produit ou service', productsNote: 'Regroupé par description de ligne (les lignes de facture ne portent pas d’identifiant de catalogue).', product: 'Produit / service', qty: 'Quantité', noLines: 'Factures sans détail de lignes (non comptées) :',
+    proposalsTitle: 'Écritures de revenus proposées (aperçu, rien n’est comptabilisé)', proposalsNote: 'Aperçu équilibré par facture émise. Les rôles ci-dessous ne sont pas des comptes : l’association aux comptes et la règle de comptabilisation exigent l’approbation du propriétaire et d’un comptable avant tout posting.', role_RECEIVABLE: 'Comptes clients', role_REVENUE: 'Revenus', role_TPS_PAYABLE: 'TPS à payer', role_TVQ_PAYABLE: 'TVQ à payer', debit: 'Débit', credit: 'Crédit', refused: 'Factures refusées (taxe non prise en charge ou écriture déséquilibrée) :', date: 'Date',
     synthetic: 'Preuves de test exclues des montants :', err_period: 'Période invalide (dates réelles, du ≤ au, 24 mois maximum pour le flux de trésorerie).', err_large: 'Trop de lignes pour ce rapport : réduisez la période ou contactez l’administrateur.',
   },
   en: {
@@ -39,6 +41,8 @@ const COPY = Object.freeze({
     cashTitle: 'Cash flow', cashNote: 'Two separate views, do not add them: recorded customer payments, and movements from imported bank CSV files.',
     month: 'Month', receipts: 'Payments received', refunds: 'Refunds', bankIn: 'Bank: inflows', bankOut: 'Bank: outflows', total: 'Total',
     clientsTitle: 'Sales by client', count: 'Invoices', invoiced: 'Invoiced (tax incl.)', paid: 'Paid (net)',
+    productsTitle: 'Sales by product or service', productsNote: 'Grouped by line description (invoice lines carry no catalog id).', product: 'Product / service', qty: 'Quantity', noLines: 'Invoices without line detail (not counted):',
+    proposalsTitle: 'Proposed revenue entries (preview, nothing is posted)', proposalsNote: 'Balanced preview per issued invoice. The roles below are not accounts: account mapping and the recognition rule need owner and accountant approval before any posting.', role_RECEIVABLE: 'Accounts receivable', role_REVENUE: 'Revenue', role_TPS_PAYABLE: 'GST payable', role_TVQ_PAYABLE: 'QST payable', debit: 'Debit', credit: 'Credit', refused: 'Invoices refused (unsupported tax or unbalanced entry):', date: 'Date',
     synthetic: 'Test evidence excluded from amounts:', err_period: 'Invalid period (real dates, from ≤ to, 24 months maximum for cash flow).', err_large: 'Too many rows for this report: shorten the period or contact the administrator.',
   },
   es: {
@@ -52,6 +56,8 @@ const COPY = Object.freeze({
     cashTitle: 'Flujo de caja', cashNote: 'Dos vistas separadas que no deben sumarse: pagos de clientes registrados y movimientos de archivos bancarios CSV importados.',
     month: 'Mes', receipts: 'Pagos recibidos', refunds: 'Reembolsos', bankIn: 'Banco: entradas', bankOut: 'Banco: salidas', total: 'Total',
     clientsTitle: 'Ventas por cliente', count: 'Facturas', invoiced: 'Facturado (con impuestos)', paid: 'Pagado (neto)',
+    productsTitle: 'Ventas por producto o servicio', productsNote: 'Agrupado por descripción de línea (las líneas de factura no llevan identificador de catálogo).', product: 'Producto / servicio', qty: 'Cantidad', noLines: 'Facturas sin detalle de líneas (no contadas):',
+    proposalsTitle: 'Asientos de ingresos propuestos (vista previa, nada se contabiliza)', proposalsNote: 'Vista previa equilibrada por factura emitida. Los roles siguientes no son cuentas: la asignación de cuentas y la regla de reconocimiento requieren aprobación del propietario y de un contador antes de cualquier registro.', role_RECEIVABLE: 'Cuentas por cobrar', role_REVENUE: 'Ingresos', role_TPS_PAYABLE: 'TPS por pagar', role_TVQ_PAYABLE: 'TVQ por pagar', debit: 'Débito', credit: 'Crédito', refused: 'Facturas rechazadas (impuesto no admitido o asiento desequilibrado):', date: 'Fecha',
     synthetic: 'Pruebas de ensayo excluidas de los importes:', err_period: 'Período no válido (fechas reales, desde ≤ hasta, máximo 24 meses para el flujo de caja).', err_large: 'Demasiadas filas para este informe: acorte el período o contacte al administrador.',
   },
 });
@@ -92,6 +98,13 @@ function renderPage({ reports, lang = 'fr', from, to, asOf, error = null }) {
 <tr class="total"><td><strong>${t.total}</strong></td>${cell(t.receipts, m(cf.totals.customerReceiptsCents))}${cell(t.refunds, m(cf.totals.customerRefundsCents))}${cell(t.bankIn, m(cf.totals.bankInflowCents))}${cell(t.bankOut, m(cf.totals.bankOutflowCents))}</tr></tbody></table></div></section>`;
     const clients = sc.clients.slice(0, 200).map((c) => `<tr>${cell(t.client, escapeHtml(c.customerName))}${cell(t.count, c.invoiceCount)}${cell(t.sales, m(c.salesCents))}${cell(t.invoiced, m(c.invoicedCents))}${cell(t.paid, m(c.netPaidCents))}${cell(t.balance, m(c.balanceCents))}</tr>`).join('');
     body += `<section class="panel"><h2>${t.clientsTitle}</h2><div class="scroll"><table><thead><tr><th>${t.client}</th><th>${t.count}</th><th>${t.sales}</th><th>${t.invoiced}</th><th>${t.paid}</th><th>${t.balance}</th></tr></thead><tbody>${clients || `<tr><td colspan="6">${t.none}</td></tr>`}</tbody></table></div></section>`;
+    const { salesByProduct: sp, revenueProposals: rp } = reports;
+    const products = sp.products.slice(0, 200).map((p) => `<tr>${cell(t.product, escapeHtml(p.description))}${cell(t.qty, p.quantity)}${cell(t.sales, m(p.salesCents))}${cell(t.taxable, m(p.taxableSalesCents))}</tr>`).join('');
+    body += `<section class="panel"><h2>${t.productsTitle}</h2><p class="muted">${t.productsNote}</p><div class="scroll"><table><thead><tr><th>${t.product}</th><th>${t.qty}</th><th>${t.sales}</th><th>${t.taxable}</th></tr></thead><tbody>${products || `<tr><td colspan="4">${t.none}</td></tr>`}</tbody></table></div>${sp.invoicesWithoutLines ? `<p>${t.noLines} ${sp.invoicesWithoutLines}</p>` : ''}</section>`;
+    const side = (list) => list.map((x) => `${escapeHtml(t['role_' + x.role])} ${m(x.amountCents)}`).join('<br>');
+    const props = rp.proposals.slice(0, 100).map((p) => `<tr>${cell(t.date, escapeHtml(p.date))}${cell(t.client, escapeHtml(p.customerName))}${cell(t.debit, side(p.debit))}${cell(t.credit, side(p.credit))}</tr>`).join('');
+    body += `<section class="panel"><h2>${t.proposalsTitle}</h2><p class="muted">${t.proposalsNote}</p><div class="scroll"><table><thead><tr><th>${t.date}</th><th>${t.client}</th><th>${t.debit}</th><th>${t.credit}</th></tr></thead><tbody>${props || `<tr><td colspan="4">${t.none}</td></tr>`}</tbody></table></div>
+<p>${t.debit}: ${m(rp.totals.debitCents)} · ${t.credit}: ${m(rp.totals.creditCents)}</p>${rp.refused.length ? `<p>${t.refused} ${rp.refused.length}</p>` : ''}</section>`;
     if (synth) body += `<p class="notice">${t.synthetic} ${synth}</p>`;
   }
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t.title} — GROUPE TAKATAK</title><style>

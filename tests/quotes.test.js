@@ -47,6 +47,8 @@ test('page escapes data, is trilingual and states that nothing is sent to the cu
   const done = renderPage({ quotes: [{ ...quotes[0], state: 'INTERNALLY_APPROVED', converted: true }], customers, lang: 'en', csrf });
   assert.ok(!done.includes('value="CONVERT"'));
   assert.match(done, /Draft created/);
+  assert.match(renderPage({ quotes: [], customers, lang: 'en', csrf, error: 'expired' }), /role="alert">This quote has expired/);
+  assert.throws(() => renderPage({ quotes: [], customers, lang: 'en', csrf, error: '<x>' }), TypeError);
   assert.throws(() => renderPage({ quotes: [], customers: [], lang: 'de', csrf }), TypeError);
 });
 

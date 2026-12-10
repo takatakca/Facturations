@@ -129,11 +129,13 @@ test('readiness is public, fail-closed without a probe, and never exposes databa
   for (const [check, expectedStatus, expectedOk] of [
     [async () => true, 200, true],
     [async () => false, 503, false],
+    [async () => ({ private: 'database' }), 503, false],
     [async () => { throw new Error('private database detail'); }, 503, false],
   ]) {
     const readyServer = createServer({
       config: { adminKey: key, waveToken: '' },
       readinessCheck: check,
+      buildId: 'c'.repeat(40),
     });
     readyServer.listen(0, '127.0.0.1');
     await once(readyServer, 'listening');
@@ -141,7 +143,7 @@ test('readiness is public, fail-closed without a probe, and never exposes databa
     try {
       const result = await request(readyBase, '/ready');
       assert.equal(result.response.status, expectedStatus);
-      assert.deepEqual(result.payload, { ok: expectedOk, service: 'takatak-wave' });
+      assert.deepEqual(result.payload, { ok: expectedOk, service: 'takatak-wave', ...(expectedOk ? { build: 'c'.repeat(40) } : {}) });
       assert.equal(JSON.stringify(result.payload).includes('database'), false);
     } finally {
       await new Promise(resolve => readyServer.close(resolve));

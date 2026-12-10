@@ -118,8 +118,8 @@ function createServer({ config, fetchImpl = globalThis.fetch, draftStore = null,
         return sendJson(response, 503, { ok: false, service: 'takatak-wave' });
       }
       let ready = false;
-      try { ready = await readinessCheck(); } catch { ready = false; }
-      return sendJson(response, ready ? 200 : 503, { ok: ready, service: 'takatak-wave' });
+      try { ready = (await readinessCheck()) === true; } catch { ready = false; }
+      return sendJson(response, ready ? 200 : 503, { ok: ready, service: 'takatak-wave', ...(ready ? { build } : {}) });
     }
 
     const isPreview = path === '/api/drafts/preview';

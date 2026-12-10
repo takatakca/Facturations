@@ -17,7 +17,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
    - `NODE_ENV=production`
    - `FACTURATIONS_BUSINESS_ID` : identifiant métier **stable de l'entreprise Facturations**, conforme au périmètre des données existantes. Ce n'est **pas** un identifiant Wave. Ne pas en changer après écritures sans migration contrôlée.
    - `FACTURATIONS_DATABASE_URL` : URL du **rôle runtime à privilèges limités** de la base dédiée.
-   - `FACTURATIONS_BUILD_ID` (optionnel et public) contient le SHA Git de la révision déployée. En son absence, le serveur essaie `SOURCE_COMMIT`. Un identifiant abrégé peut être affiché dans `/health`, mais ne peut jamais servir à certifier la révision.
+   - `FACTURATIONS_BUILD_ID` (optionnel et public) contient le SHA Git de la révision déployée. Le serveur accepte aussi `SOURCE_COMMIT` seul. Si les deux valeurs sont renseignées, elles doivent être identiques après normalisation. Une valeur mal formée ou deux valeurs contradictoires donnent `unknown`. Les identifiants abrégés ne servent qu’à l’affichage.
    - `FACTURATIONS_PUBLIC_ORIGIN=https://facturations.bolon.ca`
    - `FACTURATIONS_TOTP_ENCRYPTION_KEY` : clé privée hexadécimale de 32 octets, persistante.
    - `FACTURATIONS_TRUST_PROXY=1`
@@ -25,14 +25,15 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
    Optionnel, **laisser absent tant que le oui de Matt n'est pas donné** (la route d'envoi SMTP répond alors 404) : `FACTURATIONS_SMTP_HOST`, `FACTURATIONS_SMTP_USER`, `FACTURATIONS_SMTP_PASSWORD`, `FACTURATIONS_SMTP_FROM`, `FACTURATIONS_SMTP_PORT` (décision Matt : `smtp.gmail.com:587` avec STARTTLS; le port 465 utilise le TLS implicite). Les cinq se posent ensemble ou pas du tout.
    Aucun de ces secrets ou valeurs de locataire ne doit être committé ou transmis dans les journaux publics.
 3. Déployer le conteneur à partir du SHA autorisé. Si le terminal reste inaccessible lorsque le conteneur est `unhealthy` faute de schéma, utiliser **l'exécution de commande administrative sur le conteneur prévu à cet effet**, plutôt que désactiver les gardes de sécurité. L'application sans base migrée n'est pas `ready`.
-4. Pour préparer **uniquement la base Facturations**, donner au processus opérateur `FACTURATIONS_MIGRATION_DATABASE_URL` (compte migrateur distinct), `FACTURATIONS_RUNTIME_DB_ROLE`, `FACTURATIONS_RUNTIME_DB_PASSWORD`. Sauvegarde et contrôle du nom de base avant tout changement.
-5. Commandes opérateur, uniquement dans la ressource dédiée, après contrôle de l'accès et autorisation :
+4. **Contrôler le registre sans modifier la base.** Identifier la base dédiée et la révision de référence dans Coolify. Sur une console privée de cette même version, définir `FACTURATIONS_MIGRATION_DATABASE_URL` pour le seul processus de contrôle (compte opérateur distinct du rôle applicatif, avec lecture du registre). Sur une connexion distante, le contrôle impose TLS avec vérification du certificat. Le seul paramètre d’URL admis est `sslmode=verify-full`, avec `disable` également accepté en boucle locale. Ne jamais donner au rôle applicatif accès au registre.
    ```bash
    npm run check:migrations
-   npm run ops:prepare-db -- --confirm=APPLY_FACTURATIONS_MIGRATIONS
-   npm run check:runtime-db
+   npm run ops:verify-migrations
    ```
-   Le script refuse les tables étrangères, une migration déjà altérée, une base non reconnue et l'utilisation de la même URL de migration/runtime. Le total attendu sur `main` (2027c92 et suivants) est **60 migrations** (001–060, verrou `db/migration-integrity-lock.json`); `npm run check:migrations` doit afficher « verified 001-060 » avant d'appliquer. Une base restée à 48 ou 49 n’a pas 049 (SMTP) ni 050/051 (renommage FACTURATIONS, gardes `SECURITY DEFINER` de l'émission sous le rôle runtime) : relancer `ops:prepare-db`, jamais renuméroter ni réécrire une migration verrouillée.
+   La première commande vérifie les fichiers locaux. La seconde ouvre une transaction en lecture seule, vérifie les tables et vues publiques attendues, puis compare chaque entrée du registre au fichier verrouillé (ordre, nom, empreinte, état APPLIED et date renseignée). Elle termine par ROLLBACK. Conserver uniquement le total, l’empreinte du verrou, la date et le SHA de la révision contrôlée. Le succès attendu est **60/60**. Cette preuve porte sur le registre et l’inventaire. Vérifier séparément l’identité de la ressource, les droits, les sauvegardes et le comportement applicatif.
+5. Si le registre est complet, passer directement au contrôle du rôle applicatif. En cas d’écart, inspecter en privé la cible et la cause. Ne jamais lancer une migration automatiquement en réponse à un échec du contrôle. Une base neuve ou incomplète requiert une intervention distincte et autorisée, après sauvegarde chiffrée et essai de restauration. Ne jamais réécrire les migrations verrouillées ni supprimer un marqueur STARTED sans réconciliation.
+   - Pour la préparation autorisée uniquement, utiliser le compte migrateur dédié et les variables privées `FACTURATIONS_RUNTIME_DB_ROLE` et `FACTURATIONS_RUNTIME_DB_PASSWORD`. Exécuter `npm run ops:prepare-db -- --confirm=APPLY_FACTURATIONS_MIGRATIONS`, puis répéter `npm run ops:verify-migrations`.
+   - Retirer les identifiants opérateur de la session. Exécuter `npm run check:runtime-db` avec le compte applicatif dans `FACTURATIONS_DATABASE_URL`. Le contrôle vérifie aussi les droits effectifs par colonne, dont les trois mises à jour autorisées sur la table TOTP.
 6. Redémarrer le conteneur, installer/renouveler un certificat public valide pour **facturations.bolon.ca**, vérifier le routage du proxy, bloquer l'exposition directe du port Node, puis exécuter :
    ```bash
    npm run ops:verify-production
@@ -81,8 +82,10 @@ Relever dans Coolify le commit complet du déploiement réussi et vérifier son 
 Exécuter `npm run ops:verify-production` avec `FACTURATIONS_EXPECTED_SHA` défini dans l’environnement de la sonde. Utiliser le SHA attendu, obtenu indépendamment de la réponse HTTP, en 40 caractères hexadécimaux minuscules. N’utiliser aucun secret dans ces deux paramètres publics.
 
 - Une valeur attendue vide, abrégée ou invalide interrompt le contrôle avec `EXPECTED_SHA_INVALID` avant toute requête.
-- Une valeur servie absente, abrégée ou différente provoque `RELEASE_SHA_MISMATCH`. La commande échoue sans publier de preuve positive.
-- Il faut une correspondance exacte et les deux contrôles HTTPS réussis pour obtenir `releaseShaVerified=true`.
-- Sans variable attendue, la commande mesure la disponibilité et conserve `releaseShaVerified=false`, même si le serveur annonce une révision.
+- Sur `/health` comme sur `/ready`, une valeur servie absente, abrégée ou différente du SHA attendu provoque `RELEASE_SHA_MISMATCH`. La commande échoue sans publier de preuve positive.
+- Les deux réponses HTTPS doivent réussir et annoncer exactement le même SHA complet que celui fourni à la sonde pour obtenir `releaseShaVerified=true`.
+- Sans variable attendue, la commande mesure la disponibilité et conserve `releaseShaVerified=false`, même si le serveur annonce une révision. Si les réponses divergent, `servedBuild` vaut `unknown`. Les deux observations restent séparées dans `evidence`.
+
+La tâche GitHub planifiée ne fournit aucun SHA attendu. Pour contrôler une version, utiliser la commande ci-dessus depuis une machine disposant d’un accès HTTPS, avec le SHA du déploiement approuvé. Deux réponses cohérentes ne prouvent pas que toutes les instances ont été remplacées.
 
 Vérifier séparément les migrations, les droits PostgreSQL, la restauration et les parcours authentifiés. Le contrôle public ne déclenche aucune opération de facturation.

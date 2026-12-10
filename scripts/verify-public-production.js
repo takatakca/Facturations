@@ -35,11 +35,11 @@ function checkedResult({ path, status, body, tlsAuthorized, certificate, now = D
       json.ok !== true || json.service !== SERVICE) {
     throw new ProductionProbeError('WRONG_SERVICE_OR_NOT_READY');
   }
-  // Public, non-secret build identifier (a Git SHA) when /health exposes one; anything else is 'unknown'.
-  const build = path === '/health' && typeof json.build === 'string' && /^[0-9a-f]{7,40}$/.test(json.build) ? json.build : 'unknown';
+  // Public, non-secret build identifier (a Git SHA) when the endpoint exposes one; anything else is 'unknown'.
+  const build = typeof json.build === 'string' && /^[0-9a-f]{7,40}$/.test(json.build) ? json.build : 'unknown';
   return Object.freeze({
     path,
-    ...(path === '/health' ? { build } : {}),
+    build,
     httpStatus: status,
     ok: true,
     tlsTrusted: true,
@@ -128,19 +128,24 @@ async function run(options = {}) {
   const checkedAt = new Date().toISOString();
   // Deliberately sequential: /ready is meaningful only after /health.
   const health = await check('/health');
-  const releaseShaVerified = shaMatches(health.build, expectedSha);
-  if (expectedSha !== undefined && !releaseShaVerified) {
+  if (expectedSha !== undefined && !shaMatches(health.build, expectedSha)) {
     throw new ProductionProbeError('RELEASE_SHA_MISMATCH');
   }
   const ready = await check('/ready');
+  // During a rollout these requests can reach different containers.
+  const servedBuild = health.build === ready.build ? health.build : 'unknown';
+  const releaseShaVerified = shaMatches(servedBuild, expectedSha);
+  if (expectedSha !== undefined && !releaseShaVerified) {
+    throw new ProductionProbeError('RELEASE_SHA_MISMATCH');
+  }
   const proof = Object.freeze({
     checkedAt,
     origin: ORIGIN,
     live: true,
     evidence: [health, ready],
-    servedBuild: health.build,
+    servedBuild,
     releaseShaVerified,
-    note: 'Public HTTPS and PostgreSQL readiness. Version verification requires an exact match of two full Git SHAs. Login, migrations and Stripe are not verified.',
+    note: 'Public HTTPS and PostgreSQL readiness. Version verification requires both endpoints to match the full expected Git SHA. Login, migrations and Stripe are not verified.',
   });
   log('PUBLIC_PRODUCTION_HTTPS_PROOF=' + JSON.stringify(proof));
   return proof;

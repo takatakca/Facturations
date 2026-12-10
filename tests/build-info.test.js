@@ -12,13 +12,21 @@ const SHA = 'd3a46476b69afb02f2207b497c34de2fd9927238';
 test('buildIdentifier accepts only a lowercase hex Git SHA; absence or junk is null', () => {
   assert.equal(buildIdentifier({ FACTURATIONS_BUILD_ID: SHA }), SHA);
   assert.equal(buildIdentifier({ SOURCE_COMMIT: ` ${SHA.toUpperCase()} ` }), SHA);
-  assert.equal(buildIdentifier({ FACTURATIONS_BUILD_ID: 'abcdef1', SOURCE_COMMIT: SHA }), 'abcdef1');
-  assert.equal(buildIdentifier({ FACTURATIONS_BUILD_ID: 'not-a-sha', SOURCE_COMMIT: SHA }), SHA);
+  assert.equal(buildIdentifier({ FACTURATIONS_BUILD_ID: 'abcdef1' }), 'abcdef1');
+  assert.equal(buildIdentifier({ FACTURATIONS_BUILD_ID: '', SOURCE_COMMIT: SHA }), SHA);
   for (const bad of ['', 'abc', 'g'.repeat(40), `${SHA}0`, 'secret-token-value', '<script>', 'a'.repeat(41)]) {
     assert.equal(buildIdentifier({ FACTURATIONS_BUILD_ID: bad }), null, bad);
   }
   assert.equal(buildIdentifier({}), null);
   assert.equal(buildIdentifier(undefined) === null || /^[0-9a-f]{7,40}$/.test(buildIdentifier(undefined)), true);
+});
+
+test('contradictory or malformed deployment metadata cannot identify a release', () => {
+  assert.equal(buildIdentifier({ FACTURATIONS_BUILD_ID: SHA, SOURCE_COMMIT: SHA.toUpperCase() }), SHA);
+  for (const other of [SHA.slice(0, 9), SHA.slice(0, -1) + '0', 'not-a-sha']) {
+    assert.equal(buildIdentifier({ FACTURATIONS_BUILD_ID: SHA, SOURCE_COMMIT: other }), null);
+    assert.equal(buildIdentifier({ FACTURATIONS_BUILD_ID: other, SOURCE_COMMIT: SHA }), null);
+  }
 });
 
 async function health(buildId) {
@@ -74,7 +82,10 @@ test('an abbreviated hash never certifies a release, even when identical or shar
 });
 
 test('only an exact release match can emit a verified proof, while health-only mode stays available', async () => {
-  const checks = (build) => async (path) => (path === '/health' ? probe(build) : checkedResult({ path, status: 200, body: Buffer.from('{"ok":true,"service":"takatak-wave"}'), tlsAuthorized: true, certificate: CERT, now: NOW }));
+  const checks = build => async path => path === '/health' ? probe(build) : checkedResult({
+    path, status: 200, body: Buffer.from(JSON.stringify({ ok: true, service: 'takatak-wave', build })),
+    tlsAuthorized: true, certificate: CERT, now: NOW,
+  });
   const out = [];
   const go = (build, expectedSha) => run({ check: checks(build), log: (line) => out.push(line), expectedSha });
   assert.equal((await go(SHA, SHA)).releaseShaVerified, true);

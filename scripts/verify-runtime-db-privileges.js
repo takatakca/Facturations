@@ -121,12 +121,31 @@ async function privilege(pool, objectName, type, privilegeName) {
   return result.rows[0].allowed === true;
 }
 
-async function columnPrivilege(pool, tableName, columnName, privilegeName) {
-  const result = await pool.query(
-    'SELECT has_column_privilege(current_user,$1,$2,$3) AS allowed',
-    ['public.' + tableName, columnName, privilegeName]
-  );
-  return result.rows[0].allowed === true;
+// has_table_privilege does not see grants on individual columns. Check effective
+// access (including PUBLIC) beyond the table/view permissions checked separately. Only
+// the three TOTP state columns may be writable through column grants.
+async function verifyColumnPrivileges(pool, relations) {
+  const result = await pool.query(`
+    SELECT c.relname AS relation, a.attname AS column_name, p.action
+      FROM pg_catalog.pg_attribute a
+      JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('REFERENCES')) AS p(action)
+     WHERE n.nspname = 'public' AND c.relname = ANY($1::text[])
+       AND a.attnum > 0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
+       AND NOT pg_catalog.has_table_privilege(current_user, c.oid, p.action)
+       AND pg_catalog.has_column_privilege(current_user, c.oid, a.attnum, p.action)
+  `, [relations]);
+  const required = ['active', 'activated_at', 'last_used_step'];
+  const writable = new Set();
+  for (const row of result.rows) {
+    invariant(row.relation === 'facturations_staff_totp' && row.action === 'UPDATE' &&
+      required.includes(row.column_name), 'RUNTIME_UNEXPECTED_COLUMN_PRIVILEGE_' + row.relation);
+    writable.add(row.column_name);
+  }
+  for (const column of required) {
+    invariant(writable.has(column), 'RUNTIME_TOTP_COLUMN_UPDATE_REQUIRED_' + column);
+  }
 }
 
 async function verifyRuntimePrivileges({ pool }) {
@@ -184,6 +203,8 @@ async function verifyRuntimePrivileges({ pool }) {
   const views = viewsResult.rows.map(row => row.viewname);
   invariant(sameList(views, EXPECTED_VIEWS), 'RUNTIME_VIEW_INVENTORY_CHANGED');
 
+  await verifyColumnPrivileges(pool, [...tables, ...views]);
+
   for (const table of tables) {
     if (NO_RUNTIME_TABLES.has(table)) {
       for (const denied of ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) {
@@ -214,16 +235,6 @@ async function verifyRuntimePrivileges({ pool }) {
     }
   }
 
-  for (const column of ['active','activated_at','last_used_step']) {
-    invariant(await columnPrivilege(pool, 'facturations_staff_totp', column, 'UPDATE'),
-      'RUNTIME_TOTP_COLUMN_UPDATE_REQUIRED_' + column);
-  }
-  for (const column of [
-    'business_id','user_id','secret_iv','secret_ciphertext','secret_tag','created_at'
-  ]) {
-    invariant(!(await columnPrivilege(pool, 'facturations_staff_totp', column, 'UPDATE')),
-      'RUNTIME_TOTP_SECRET_COLUMN_UPDATE_FORBIDDEN_' + column);
-  }
   for (const view of views) {
     invariant(await privilege(pool, view, 'table', 'SELECT'),
       'RUNTIME_VIEW_SELECT_REQUIRED_' + view);

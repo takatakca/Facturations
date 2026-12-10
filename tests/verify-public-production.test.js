@@ -131,3 +131,24 @@ test('without a requested release the proof covers HTTPS and readiness only', as
   assert.match(logs[0], /^PUBLIC_PRODUCTION_HTTPS_PROOF=/);
   assert.doesNotMatch(logs[0], /token|password|whsec_/i);
 });
+
+test('both successful endpoints must identify the same full release during a rollout', async () => {
+  const sha = 'a'.repeat(40);
+  const checkPair = (readyBuild) => async path => checkedResult({
+    path, status: 200, tlsAuthorized: true, certificate: CERT, now: NOW,
+    body: Buffer.from(JSON.stringify({ ok: true, service: 'takatak-wave', build: path === '/health' ? sha : readyBuild })),
+  });
+  const logs = [];
+  for (const readyBuild of [undefined, 'unknown', 'private value', sha.slice(0, 39), 'b'.repeat(40)]) {
+    await assert.rejects(run({ check: checkPair(readyBuild), expectedSha: sha, log: line => logs.push(line) }),
+      invalid('RELEASE_SHA_MISMATCH'));
+  }
+  assert.deepEqual(logs, []);
+  const mixed = await run({ check: checkPair('b'.repeat(40)), expectedSha: undefined, log: () => {} });
+  assert.equal(mixed.releaseShaVerified, false);
+  assert.equal(mixed.servedBuild, 'unknown');
+  const same = await run({ check: checkPair(sha), expectedSha: sha, log: () => {} });
+  assert.equal(same.releaseShaVerified, true);
+  assert.equal(same.servedBuild, sha);
+  assert.deepEqual(same.evidence.map(item => item.build), [sha, sha]);
+});

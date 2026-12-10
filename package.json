@@ -18,6 +18,7 @@
     "check:project-docs": "node scripts/check-project-docs.js",
     "go-no-go:staging": "node scripts/evaluate-staging-readiness.js",
     "check:runtime-db": "node scripts/postgres-runtime-preflight.js",
+    "ops:verify-migrations": "node scripts/verify-applied-migrations.js",
     "ops:prepare-db": "node scripts/prepare-dedicated-database.js",
     "ops:bootstrap-owner": "node scripts/bootstrap-first-owner.js",
     "ops:verify-production": "node scripts/verify-public-production.js"

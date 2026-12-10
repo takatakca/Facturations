@@ -109,3 +109,6 @@ Préparation indépendante des décisions de Matt : `tests/tenant-scope-static.t
 
 ## Suivi — garde de dérive des références documentaires (12 décembre 2026)
 `tests/docs-references-static.test.js` (sans base, sans réseau) exige que chaque `npm run <script>` cité dans README, AGENTS et `docs/*.md` existe dans `package.json` (12 scripts) et que chaque chemin de fichier cité (`scripts/`, `ops/`, `src/`, `db/`, `tests/`, workflows) existe dans le dépôt (plus de 150 références contrôlées). État constaté : aucune dérive. Une commande fantôme dans un guide d’exploitation ferait échouer un opérateur en direct. Ne vérifie pas que la commande fait ce que la doc affirme.
+
+## Suivi — liste de revue #272–#275 et essai combiné (12 décembre 2026)
+`docs/REVUE_BROUILLONS_272_275_2026-12-12.md` décrit #272–#275 et consigne l’essai de fusion combinée local de #255–#275 sur `main` d3a4647 : 680 tests, 679 réussis, 0 échec, 1 ignoré, migrations 001–060 PASS. Documentation seulement ; rien fusionné, rien vérifié en production.

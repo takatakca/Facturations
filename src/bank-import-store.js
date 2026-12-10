@@ -2,6 +2,7 @@
 
 const crypto=require('node:crypto');
 const {parseBankCsv}=require('./bank-csv-import');
+const {looksLikeOfx,ofxToCsv}=require('./bank-ofx-import');
 const {suggestBankMatch}=require('./expense-draft');
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -43,7 +44,7 @@ function createBankImportStore({pool,businessId}={}){
       throw new BankImportStoreError('INVALID_IMPORT_SIZE');
     }
     let parsed;
-    try{parsed=parseBankCsv({businessId:tenant,text:csv});}
+    try{parsed=parseBankCsv({businessId:tenant,text:looksLikeOfx(csv)?ofxToCsv(csv):csv});}
     catch(error){throw new BankImportStoreError(error.code||'INVALID_BANK_CSV',422);}
     const zeroLines=parsed.lines.filter(line=>line.amountCents===0);
     const acceptedLines=parsed.lines.filter(line=>line.amountCents!==0);

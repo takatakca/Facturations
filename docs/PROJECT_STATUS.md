@@ -404,3 +404,6 @@ Parcours OWNER reçu/dépense disponible dans le code de PR #229. Restent produi
 
 ## Relevés de compte client (2026-12-12)
 - `customerStatements` (pur, `src/sales-reports.js`) : par client, solde d'ouverture avant la période, puis factures (débit), paiements vérifiés (crédit) et remboursements (débit) avec solde courant; preuves SYNTHETIC_TEST exclues et comptées. Affiché dans `/internal/reports` (FR/EN/ES) et exportable (`report=statements`). Lecture seule : aucun relevé n'est envoyé au client (l'envoi exigerait un « oui » de Matt par item). Aucune migration ni nouveau droit SQL.
+
+## Import bancaire OFX (2026-12-12)
+- `src/bank-ofx-import.js` (pur, borné 2 Mio / 5000 lignes) : relevé OFX 1.x SGML ou 2.x XML, CAD seulement, converti en CSV strict puis validé par le parseur existant (centimes entiers, formules neutralisées, empreintes, idempotence, portée entreprise). Ligne invalide comptée comme rejetée. Aucune connexion bancaire, aucun fichier conservé, aucun appariement ni écriture. Tests : `tests/bank-ofx-import.test.js`. Non vérifié sur un vrai fichier de banque.

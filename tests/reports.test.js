@@ -193,5 +193,17 @@ test('PostgreSQL: reports use real rows, exclude test evidence, count only appro
     assert.equal(empty.tax.invoiceCount, 0);
     await staff.revokeSession(session.token);
     await assert.rejects(store.getReports({ ...access, from: '2026-10-01', to: '2026-12-31', asOf: '2026-12-10' }), { code: 'OWNER_AUTH_REQUIRED' });
-  } finally { await pool.end(); }
+  } finally {
+    // The seed deliberately bypassed FKs; remove those orphan rows so the CI backup/restore drill
+    // (which restores this database and validates constraints) never sees them.
+    const c = await pool.connect();
+    try {
+      await c.query('SET session_replication_role = replica');
+      for (const table of ['facturations_payment_evidence', 'facturations_expense_reviews', 'facturations_expense_drafts', 'facturations_issued_invoices', 'facturations_bank_transactions', 'facturations_bank_imports']) {
+        await c.query(`DELETE FROM ${table} WHERE business_id=$1`, [businessId]);
+      }
+      await c.query('SET session_replication_role = origin');
+    } finally { c.release(); }
+    await pool.end();
+  }
 });

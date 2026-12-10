@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 
--- Provision only AFTER the locked Facturations migrations (currently 001-059), using the migration/owner role.
+-- Provision only AFTER the locked Facturations migrations (locked 001-060 at the time of writing; grants are explicit per table, so every new table must be added here), using the migration/owner role.
 -- Required psql variables:
 --   -v runtime_role=facturations_app
 --   -v database_name=facturations

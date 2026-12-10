@@ -142,3 +142,6 @@ Préparation indépendante des décisions de Matt : `tests/tenant-scope-static.t
 
 ## Suivi — course sur les tâches de brouillons récurrents (12 décembre 2026)
 Un échec CI intermittent (`tests/recurring-invoice-store.test.js`, erreur 23505 sur `facturations_recurring_draft__business_id_template_id_sched_key`) était une vraie course : `src/recurring-invoice-store.js` n’absorbait que le conflit sur `(business_id, idempotency_key)`, pas celui sur `(business_id, template_id, scheduled_for)`. Correctif minimal : `ON CONFLICT DO NOTHING` ; aucune migration. Un test déterministe (ligne de tâche préexistante sous une autre clé) échoue avant le correctif avec l’erreur exacte de la CI et passe après. **Change `src/`** : revue de Matt requise comme les autres PR.
+
+## Suivi — état de finalisation à jour jusqu’à #286 (12 décembre 2026)
+`docs/FINALISATION_ETAT_2026-12-12.md` ajoute #286, signale la branche `claude/stripe-checkout-link-20261210` (Stripe Checkout simulé, sans PR, non examinée ici) et rappelle que `WAVE_BUSINESS_ID` reste manquant : aucune valeur n’est inventée, c’est un geste de Matt.

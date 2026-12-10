@@ -33,7 +33,8 @@ test('health is public but leaks no secrets', async () => {
     const { response, payload } = await request(base, '/health');
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
-    assert.deepEqual(payload, { ok: true, service: 'takatak-wave', phase: 3 });
+    assert.deepEqual(payload, { ok: true, service: 'takatak-wave', phase: 3, build: payload.build });
+    assert.match(payload.build, /^(?:unknown|[0-9a-f]{7,40})$/);
     assert.equal(JSON.stringify(payload).includes('hidden-token'), false);
   });
 });

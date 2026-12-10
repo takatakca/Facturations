@@ -17,6 +17,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
    - `NODE_ENV=production`
    - `FACTURATIONS_BUSINESS_ID` : identifiant métier **stable de l'entreprise Facturations**, conforme au périmètre des données existantes. Ce n'est **pas** un identifiant Wave. Ne pas en changer après écritures sans migration contrôlée.
    - `FACTURATIONS_DATABASE_URL` : URL du **rôle runtime à privilèges limités** de la base dédiée.
+   - `FACTURATIONS_BUILD_ID` (optionnel, **non secret**) : SHA Git du build déployé; `/health` l'expose sous `build` (`unknown` si absent). Preuve : `FACTURATIONS_EXPECTED_SHA=<sha> node scripts/verify-public-production.js` met `releaseShaVerified` à vrai seulement si le SHA servi correspond.
    - `FACTURATIONS_PUBLIC_ORIGIN=https://facturations.bolon.ca`
    - `FACTURATIONS_TOTP_ENCRYPTION_KEY` : clé privée hexadécimale de 32 octets, persistante.
    - `FACTURATIONS_TRUST_PROXY=1`

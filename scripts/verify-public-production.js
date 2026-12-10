@@ -35,8 +35,11 @@ function checkedResult({ path, status, body, tlsAuthorized, certificate, now = D
       json.ok !== true || json.service !== SERVICE) {
     throw new ProductionProbeError('WRONG_SERVICE_OR_NOT_READY');
   }
+  // Public, non-secret build identifier (a Git SHA) when /health exposes one; anything else is 'unknown'.
+  const build = path === '/health' && typeof json.build === 'string' && /^[0-9a-f]{7,40}$/.test(json.build) ? json.build : 'unknown';
   return Object.freeze({
     path,
+    ...(path === '/health' ? { build } : {}),
     httpStatus: status,
     ok: true,
     tlsTrusted: true,
@@ -107,7 +110,16 @@ function probeEndpoint(path, { requestImpl = https.request, now = Date.now(), ti
   });
 }
 
-async function run({ check = probeEndpoint, log = console.log } = {}) {
+// True only when the operator supplies the expected SHA and /health reports a build that matches it
+// (equal, or one is the abbreviated form of the other, at least 7 characters).
+function shaMatches(build, expected) {
+  if (typeof build !== 'string' || typeof expected !== 'string') return false;
+  const a = build.toLowerCase(); const b = expected.trim().toLowerCase();
+  if (!/^[0-9a-f]{7,40}$/.test(a) || !/^[0-9a-f]{7,40}$/.test(b)) return false;
+  return a.startsWith(b) || b.startsWith(a);
+}
+
+async function run({ check = probeEndpoint, log = console.log, expectedSha = process.env.FACTURATIONS_EXPECTED_SHA } = {}) {
   const checkedAt = new Date().toISOString();
   // Deliberately sequential: /ready is meaningful only after /health.
   const health = await check('/health');
@@ -117,8 +129,9 @@ async function run({ check = probeEndpoint, log = console.log } = {}) {
     origin: ORIGIN,
     live: true,
     evidence: [health, ready],
-    releaseShaVerified: false,
-    note: 'Public HTTPS and PostgreSQL-readiness only; exact deployed Git SHA, login, migrations and Stripe are not verified.',
+    servedBuild: health.build,
+    releaseShaVerified: shaMatches(health.build, expectedSha),
+    note: 'Public HTTPS and PostgreSQL-readiness; the served build is verified only when FACTURATIONS_EXPECTED_SHA is supplied and matches. Login, migrations and Stripe are not verified.',
   });
   log('PUBLIC_PRODUCTION_HTTPS_PROOF=' + JSON.stringify(proof));
   return proof;
@@ -132,4 +145,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { ORIGIN, SERVICE, ProductionProbeError, checkedResult, probeEndpoint, run };
+module.exports = { ORIGIN, SERVICE, ProductionProbeError, checkedResult, probeEndpoint, run, shaMatches };

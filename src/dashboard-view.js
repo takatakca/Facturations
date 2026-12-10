@@ -13,7 +13,7 @@ const COPY = Object.freeze({
     dueDate: 'Échéance', total: 'Total', status: 'État', empty: 'Aucun brouillon pour le moment.',
     draft: 'Brouillon', logout: 'Se déconnecter', editor: 'Nouveau brouillon de travail',
     savedWorkspaces: 'Mes brouillons enregistrés', review: 'Réviser les brouillons',
-    directory: 'Répertoire clients', products: 'Produits et services', receipts: 'Reçus et dépenses', banking: 'Import bancaire', ledger: 'Grand livre',
+    directory: 'Répertoire clients', products: 'Produits et services', receipts: 'Reçus et dépenses', banking: 'Import bancaire', ledger: 'Grand livre', incidents: 'Incidents de confidentialité',
     footer: 'Lecture seule. Aucune émission, aucun courriel, aucun paiement.',
   }),
   en: Object.freeze({
@@ -25,7 +25,7 @@ const COPY = Object.freeze({
     dueDate: 'Due date', total: 'Total', status: 'Status', empty: 'No drafts yet.',
     draft: 'Draft', logout: 'Sign out', editor: 'New working draft',
     savedWorkspaces: 'My saved drafts', review: 'Review drafts',
-    directory: 'Customer directory', products: 'Products and services', receipts: 'Receipts and expenses', banking: 'Bank import', ledger: 'General ledger',
+    directory: 'Customer directory', products: 'Products and services', receipts: 'Receipts and expenses', banking: 'Bank import', ledger: 'General ledger', incidents: 'Confidentiality incidents',
     footer: 'Read-only. No issuance, email or payment.',
   }),
   es: Object.freeze({
@@ -33,7 +33,7 @@ const COPY = Object.freeze({
     draftOnly: 'Solo borradores · ninguna factura emitida', drafts: 'Borradores', customers: 'Clientes', amount: 'Importe de borradores',
     notice: 'Estos importes no son ingresos ni pagos recibidos.', recent: 'Borradores recientes', customer: 'Cliente', invoiceDate: 'Fecha de factura',
     dueDate: 'Vencimiento', total: 'Total', status: 'Estado', empty: 'No hay borradores todavía.', draft: 'Borrador', logout: 'Cerrar sesión',
-    editor: 'Nuevo borrador', savedWorkspaces: 'Mis borradores guardados', review: 'Revisar borradores', directory: 'Directorio de clientes', products: 'Productos y servicios', receipts: 'Recibos y gastos', banking: 'Importación bancaria', ledger: 'Libro mayor',
+    editor: 'Nuevo borrador', savedWorkspaces: 'Mis borradores guardados', review: 'Revisar borradores', directory: 'Directorio de clientes', products: 'Productos y servicios', receipts: 'Recibos y gastos', banking: 'Importación bancaria', ledger: 'Libro mayor', incidents: 'Incidentes de confidencialidad',
     footer: 'Solo lectura. Sin emisión, correo ni pago.',
   }),
 });
@@ -88,6 +88,7 @@ function renderDashboard({ summary, drafts, language = 'fr', ownerReview = false
   const catalogLink = ownerReview ? `<a class="saved-link" href="/internal/products?lang=${language}">${t.products}</a>` : '';
   const receiptsLink = ownerReview ? `<a class="saved-link" href="/internal/receipts/review?lang=${language}">${t.receipts}</a>` : '';
   const bankingLink = ownerReview ? `<a class="saved-link" href="/internal/banking?lang=${language}">${t.banking}</a>` : '';
+  const incidentsLink = ownerReview ? `<a class="saved-link" href="/internal/incidents?lang=${language}">${t.incidents}</a>` : '';
   const ledgerLink = ownerReview ? `<a class="saved-link" href="/internal/ledger?lang=${language}">${t.ledger}</a>` : ''; 
   // The only form is POST to the existing same-origin, origin-checked logout route.
   // Navigation links contain no tokens or customer data; targets recheck live sessions.
@@ -114,7 +115,7 @@ footer{color:#52647c;font-size:.83rem;padding:24px 0}@media(max-width:700px){.me
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important}}
 ${helpBubbleCss()}
 </style></head><body><main>
-<header><div><p class="brand">GROUPE TAKATAK</p><h1>${t.title}</h1><p class="muted">${t.subtitle}</p></div><div class="actions"><span class="tag">${t.draftOnly}</span><a class="editor-link" href="/internal/editor?lang=${language}">${t.editor}</a><a class="saved-link" href="/internal/recent-workspaces?lang=${language}">${t.savedWorkspaces}</a>${ownerLink}${directoryLink}${catalogLink}${receiptsLink}${bankingLink}${ledgerLink}<form method="post" action="/internal/logout?lang=${language}"><button class="signout" type="submit">${t.logout}</button></form></div></header>
+<header><div><p class="brand">GROUPE TAKATAK</p><h1>${t.title}</h1><p class="muted">${t.subtitle}</p></div><div class="actions"><span class="tag">${t.draftOnly}</span><a class="editor-link" href="/internal/editor?lang=${language}">${t.editor}</a><a class="saved-link" href="/internal/recent-workspaces?lang=${language}">${t.savedWorkspaces}</a>${ownerLink}${directoryLink}${catalogLink}${receiptsLink}${bankingLink}${ledgerLink}${incidentsLink}<form method="post" action="/internal/logout?lang=${language}"><button class="signout" type="submit">${t.logout}</button></form></div></header>
 <section class="metrics" aria-label="${t.title}">
 <div class="metric"><span class="label">${t.drafts}</span><strong>${escapeHtml(count(summary.draftCount))}</strong></div>
 <div class="metric"><span class="label">${t.customers}</span><strong>${escapeHtml(count(summary.customerCount))}</strong></div>

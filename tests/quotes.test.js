@@ -47,6 +47,11 @@ test('page escapes data, is trilingual and states that nothing is sent to the cu
   const done = renderPage({ quotes: [{ ...quotes[0], state: 'INTERNALLY_APPROVED', converted: true }], customers, lang: 'en', csrf });
   assert.ok(!done.includes('value="CONVERT"'));
   assert.match(done, /Draft created/);
+  assert.match(approved, /value="PREPARE_DELIVERY"/);
+  const prepared = renderPage({ quotes: [{ ...quotes[0], state: 'INTERNALLY_APPROVED', converted: false, deliveryPrepared: true }], customers, lang: 'en', csrf });
+  assert.ok(!prepared.includes('value="PREPARE_DELIVERY"'));
+  assert.match(prepared, /Delivery prepared — not sent/);
+  assert.ok(!/value="(SEND|ACCEPT|ISSUE)"/.test(prepared));
   assert.match(renderPage({ quotes: [], customers, lang: 'en', csrf, error: 'expired' }), /role="alert">This quote has expired/);
   assert.throws(() => renderPage({ quotes: [], customers, lang: 'en', csrf, error: '<x>' }), TypeError);
   assert.throws(() => renderPage({ quotes: [], customers: [], lang: 'de', csrf }), TypeError);
@@ -63,6 +68,7 @@ async function withServer({ role = 'OWNER', calls = [] } = {}, run) {
       async createQuote(v) { calls.push(['create', v]); return { id: QUOTE }; },
       async approveInternally(v) { calls.push(['approve', v]); return { id: QUOTE }; },
       async convertToDraft(v) { calls.push(['convert', v]); return { draftId: 'd' }; },
+      async prepareDelivery(v) { calls.push(['prepare', v]); return { prepared: true, sent: false }; },
     },
   });
   server.listen(0, '127.0.0.1');
@@ -116,6 +122,9 @@ test('POST needs same origin and CSRF; create and approve are strict', async () 
     assert.equal((await post(base, new URLSearchParams({ csrf, intent: 'CONVERT', qid: QUOTE }))).status, 303);
     assert.equal(calls[2][0], 'convert');
     assert.equal((await post(base, new URLSearchParams({ csrf, intent: 'CONVERT', qid: QUOTE, extra: '1' }))).status, 422);
+    assert.equal((await post(base, new URLSearchParams({ csrf, intent: 'PREPARE_DELIVERY', qid: QUOTE }))).status, 303);
+    assert.equal(calls[3][0], 'prepare');
+    assert.equal((await post(base, new URLSearchParams({ csrf, intent: 'PREPARE_DELIVERY', qid: QUOTE, to: 'x@example.test' }))).status, 422);
     for (const intent of ['SEND', 'ACCEPT', 'ISSUE']) {
       assert.equal((await post(base, new URLSearchParams({ csrf, intent, qid: QUOTE }))).status, 422);
     }
@@ -170,6 +179,19 @@ test('PostgreSQL: quotes are immutable, OWNER-only, tenant-scoped and approve on
     assert.equal(listed.find(q => q.id === quote.id).converted, true);
     assert.equal(listed.find(q => q.id === quote.id).state, 'INTERNALLY_APPROVED');
     await assert.rejects(pool.query('DELETE FROM facturations_quote_conversions WHERE business_id=$1', [businessId]), /immutable/);
+    // Delivery DRAFT: recorded once, never sent, no state change, refused for unapproved/expired quotes.
+    await assert.rejects(store.prepareDelivery({ ...access, quoteId: second.id }), { code: 'QUOTE_NOT_APPROVED' });
+    const [p1, p2] = await Promise.all([store.prepareDelivery({ ...access, quoteId: quote.id }), store.prepareDelivery({ ...access, quoteId: quote.id })]);
+    assert.deepEqual([p1.prepared, p1.sent, p2.sent, p1.quoteState], [true, false, false, 'INTERNALLY_APPROVED']);
+    assert.equal((await pool.query('SELECT count(*)::int n FROM facturations_quote_delivery_drafts WHERE business_id=$1', [businessId])).rows[0].n, 1);
+    assert.equal((await store.listQuotes(access)).find(q => q.id === quote.id).deliveryPrepared, true);
+    assert.equal((await store.listQuotes(access)).find(q => q.id === quote.id).state, 'INTERNALLY_APPROVED');
+    await assert.rejects(pool.query('UPDATE facturations_quote_delivery_drafts SET snapshot_hash=snapshot_hash WHERE business_id=$1', [businessId]), /immutable/);
+    await assert.rejects(pool.query('DELETE FROM facturations_quote_delivery_drafts WHERE business_id=$1', [businessId]), /immutable/);
+    await assert.rejects(createQuoteStore({ pool, businessId: businessId + '-other' }).prepareDelivery({ ...access, quoteId: quote.id }), QuoteError);
+    const lateQuote = await store.createQuote({ ...access, customerId, expiresOn: '2027-03-01', payload });
+    await store.approveInternally({ ...access, quoteId: lateQuote.id });
+    await assert.rejects(createQuoteStore({ pool, businessId, draftStore, now: () => new Date('2027-04-01T00:00:00Z') }).prepareDelivery({ ...access, quoteId: lateQuote.id }), { code: 'QUOTE_EXPIRED' });
     const pastDue = createQuoteStore({ pool, businessId, draftStore, now: () => new Date('2027-04-01T00:00:00Z') });
     await assert.rejects(pastDue.approveInternally({ ...access, quoteId: second.id }), { code: 'QUOTE_EXPIRED' });
     await assert.rejects(pool.query('UPDATE facturations_quotes SET expires_on=expires_on WHERE business_id=$1', [businessId]), /immutable/);

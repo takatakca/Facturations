@@ -95,7 +95,15 @@ test('PostgreSQL: an approved recurring template creates one draft per period ac
       const jobs = await pool.query('SELECT count(*)::int AS total FROM facturations_recurring_draft_jobs WHERE business_id=$1',
         [businessId]);
       assert.equal(jobs.rows[0].total, 2);
+      const listed = await store.listTemplates(access);
+      assert.equal(listed.length, 1);
+      assert.deepEqual([listed[0].id, listed[0].status, listed[0].draftsPlanned, listed[0].frequency],
+        [template.id, 'APPROVED', 2, 'MONTHLY']);
+      assert.ok(Number.isInteger(listed[0].totalCents));
+      const stranger = createRecurringInvoiceStore({ pool, businessId: businessId + '-other', draftStore });
+      await assert.rejects(stranger.listTemplates(access), { code: 'OWNER_AUTH_REQUIRED' });
       await staff.revokeSession(session.token);
+      await assert.rejects(store.listTemplates(access), { code: 'OWNER_AUTH_REQUIRED' });
       await assert.rejects(plan(), { code: 'OWNER_AUTH_REQUIRED' });
     } finally {
       await pool.end();

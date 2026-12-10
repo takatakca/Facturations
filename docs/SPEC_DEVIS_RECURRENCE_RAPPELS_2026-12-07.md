@@ -45,3 +45,7 @@ Chaque étape reste en brouillon/lecture seule jusqu'à l'autorisation de Matt p
 - La logique pure `src/recurring-schedule.js` demeure le calcul de dates; le nouveau `src/recurring-invoice-store.js` et migration 057 ajoutent les gabarits persistés, événements OWNER append-only et planification idempotente de brouillons de facture dans la branche dédiée.
 - La planification ne crée que des brouillons `invoice_drafts` via le store existant; aucune émission, livraison, relance, email ou opération de paiement. La migration 057 n'est pas appliquée en production et la CI de la nouvelle branche doit encore être vérifiée.
 - Non fait : interface OWNER pour la récurrence, file visuelle des brouillons planifiés, persistance des propositions/devis (seul `quote-lifecycle.js` pur existe), acceptation authentifiée client, rappels préparés et rapports de suivi.
+
+## Page OWNER branchée (10 décembre 2026)
+
+`/internal/recurring` (OWNER seulement, FR/EN/ES) crée des modèles, les approuve/met en pause/arrête et déclenche la création des brouillons dus. Le résultat est toujours un brouillon : l’émission et l’envoi restent des approbations OWNER distinctes. Limites : une seule ligne par modèle; pas d’exécution planifiée automatique (action manuelle de l’OWNER); aucune certification LIVE.

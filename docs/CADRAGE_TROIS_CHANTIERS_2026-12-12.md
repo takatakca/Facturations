@@ -139,3 +139,6 @@ Préparation indépendante des décisions de Matt : `tests/tenant-scope-static.t
 
 ## Suivi — état de finalisation mis à jour (12 décembre 2026)
 `docs/FINALISATION_ETAT_2026-12-12.md` couvre désormais la pile #270–#284 : preuves PostgreSQL jetables (chaîne `/ready`, audit à ajout seul, immutabilité, périmètre du rôle), gardes statiques, essai combiné 691 tests. Audit : aucun des 28 items n’est « terminé » ; les items 9–13, 16–18, 21–26 et 28 restent bloqués par l’opérateur, Matt, un professionnel externe ou une autorisation séparée.
+
+## Suivi — course sur les tâches de brouillons récurrents (12 décembre 2026)
+Un échec CI intermittent (`tests/recurring-invoice-store.test.js`, erreur 23505 sur `facturations_recurring_draft__business_id_template_id_sched_key`) était une vraie course : `src/recurring-invoice-store.js` n’absorbait que le conflit sur `(business_id, idempotency_key)`, pas celui sur `(business_id, template_id, scheduled_for)`. Correctif minimal : `ON CONFLICT DO NOTHING` ; aucune migration. Un test déterministe (ligne de tâche préexistante sous une autre clé) échoue avant le correctif avec l’erreur exacte de la CI et passe après. **Change `src/`** : revue de Matt requise comme les autres PR.

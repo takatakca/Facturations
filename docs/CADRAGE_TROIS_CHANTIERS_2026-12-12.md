@@ -145,3 +145,6 @@ Un échec CI intermittent (`tests/recurring-invoice-store.test.js`, erreur 23505
 
 ## Suivi — état de finalisation à jour jusqu’à #286 (12 décembre 2026)
 `docs/FINALISATION_ETAT_2026-12-12.md` ajoute #286, signale la branche `claude/stripe-checkout-link-20261210` (Stripe Checkout simulé, sans PR, non examinée ici) et rappelle que `WAVE_BUSINESS_ID` reste manquant : aucune valeur n’est inventée, c’est un geste de Matt.
+
+## Suivi — accès à l’environnement (12 décembre 2026)
+`tests/env-access-static.test.js` : `app.js` et `src/` ne lisent `process.env` qu’aux 7 endroits connus (`config.js` ×3, `postgres-runtime-security.js`, `receipt-ocr.js`, `app.js` ×2) ; aucun `JSON.stringify`/`console.*`/spread/`Object.keys` de `process.env`, et le processus enfant de l’OCR ne reçoit que `PATH`. Un nouvel accès exige de mettre à jour la liste écrite (revue). Statique seulement ; `WAVE_BUSINESS_ID` n’est lu nulle part comme exigence de démarrage et aucune valeur n’est inventée.

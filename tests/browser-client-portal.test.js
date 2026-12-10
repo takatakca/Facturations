@@ -321,3 +321,66 @@ test('ES portal renders Spanish copy, three-way selector keeps the one-time toke
   assert.match(renderSignedOut('es'),/Se requiere acceso seguro/);
   assert.throws(()=>renderAccess('de',token));
 });
+
+test('invoice language links reopen only the same authorized invoice, with a localized way back', async () => {
+  const languages = ['fr', 'en', 'es'];
+  const invoicePath = '/portal/invoices/' + INVOICE_ID;
+  const cookie = '__Host-facturations_client_session=' + SESSION_TOKEN;
+  const item = {
+    issuedInvoiceId: INVOICE_ID, qualifiedDocumentId: DOCUMENT_ID,
+    officialInvoiceNumber: 'FAC-<em>42</em>', totalCents: 12345,
+    payment: { financialState: 'NO_EVIDENCE', proofScope: 'NONE' },
+  };
+  let allowed = true;
+  let reads = 0;
+  const server = http.createServer((req,res) => { res.writeHead(404); res.end(); });
+  attachBrowserClientPortal(server, {
+    origin: ORIGIN,
+    authStore: { async redeemAccessLink() { assert.fail(); }, async revokeSession() { assert.fail(); } },
+    readStore: {
+      async listInvoices() { return [item]; },
+      async getQualifiedPdf() { assert.fail(); },
+      async getInvoice(input) {
+        assert.deepEqual(input, { sessionToken: SESSION_TOKEN, issuedInvoiceId: INVOICE_ID });
+        reads++;
+        if (!allowed) throw Object.assign(new Error('Unavailable'), { statusCode: 404 });
+        return item;
+      },
+    },
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const get = (path, headers = { Cookie: cookie }) => request(server.address().port, { path, headers });
+  try {
+    for (const from of languages) {
+      const response = await get(invoicePath + '?lang=' + from);
+      assert.equal(response.status, 200);
+      const html = response.body.toString();
+      const nav = html.match(/<nav\b[^>]*>([\s\S]*?)<\/nav>/)[1];
+      assert.ok(nav.includes('lang="' + from + '" aria-current="true"'));
+      const links = [...nav.matchAll(/href="([^"]+)"/g)].map(m => m[1]);
+      assert.deepEqual(links, languages.filter(to => to !== from).map(to => invoicePath + '?lang=' + to));
+      assert.ok(html.includes('href="/portal?lang=' + from + '"'));
+      assert.ok(html.includes('href="/portal/documents/' + DOCUMENT_ID + '.pdf"'));
+      assert.ok(!html.includes(SESSION_TOKEN) && !html.includes('token='));
+      for (const link of links) {
+        const target = await get(link);
+        assert.equal(target.status, 200);
+        assert.ok(target.body.toString().includes('<html lang="' + link.slice(-2) + '"'));
+        assert.match(target.body.toString(), /FAC-&lt;em&gt;42&lt;\/em&gt;/);
+      }
+    }
+    assert.equal(reads, 9);
+    const path = invoicePath + '?lang=es';
+    assert.equal((await get(path, {})).status, 401);
+    assert.equal((await get(path + '&lang=en')).status, 422);
+    assert.equal((await get(path + '&token=' + ACCESS_TOKEN)).status, 422);
+    assert.equal(reads, 9);
+    allowed = false;
+    const revoked = await get(path);
+    assert.equal(revoked.status, 404);
+    assert.doesNotMatch(revoked.body.toString(), /FAC-|\/portal\/documents/);
+    assert.equal(reads, 10);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});

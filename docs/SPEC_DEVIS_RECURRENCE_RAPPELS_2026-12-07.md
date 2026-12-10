@@ -53,3 +53,15 @@ Chaque étape reste en brouillon/lecture seule jusqu'à l'autorisation de Matt p
 ## Devis persistés (10 décembre 2026)
 
 Migration 058 (`facturations_quotes`, `facturations_quote_events`, immuables) et page OWNER `/internal/quotes`. Seuls DRAFT et INTERNALLY_APPROVED sont atteignables. Envoi au client, acceptation authentifiée et conversion en brouillon de facture ne sont PAS construits et exigeront une autorisation distincte par devis.
+
+## Rappels de paiement : points bloquants avant persistance (10 décembre 2026)
+
+Analyse faite avant d'écrire une migration; rien n'a été construit pour les rappels afin de ne pas livrer une fonction qui ne préparerait jamais rien ou qui relancerait un client qui a déjà payé.
+
+1. **Facture jamais payée = `NO_EVIDENCE`, pas `UNPAID`.** La vue `facturations_payment_evidence_summary` (migration 024) renvoie `NO_EVIDENCE` quand aucune preuve de paiement n'existe; `src/payment-reminders.js` n'accepte que `UNPAID` et `PARTIALLY_PAID` (états qui n'apparaissent qu'après une preuve de paiement partiel ou un remboursement). Telle quelle, une facture réellement impayée n'est donc jamais rappelable. **Décision de Matt** : traiter `NO_EVIDENCE` comme rappelable (risque : relancer un client qui a payé hors système, d'où l'approbation OWNER obligatoire avant tout envoi) ou exiger un geste OWNER « confirmer impayée » consigné.
+2. **Aucune langue du client en base.** Aucun champ de langue dans `invoice_customers` ni dans `issued_snapshot`; le module refuse `UNKNOWN_LANGUAGE`. **Décision** : ajouter une langue de correspondance par client (FR/EN/ES), explicitement choisie par l'OWNER.
+3. **Échéance** : lue dans `issued_snapshot.dueDate` (aucune colonne dédiée) : à valider avec la forme réelle des snapshots émis.
+4. **Textes de rappel** : modèles FR/EN/ES à valider par Matt; mention légale des frais de retard déjà fournie par `src/late-fees.js` (revue juridique).
+5. **Envoi** : toujours derrière l'autorisation SMTP et le « oui » de Matt par item; la file de rappels préparés ne doit jamais appeler le transport.
+
+Dès que 1 et 2 sont tranchés : migration 059 (rappels préparés + événements append-only, clé d'idempotence `reminder:<facture>:d<N>`), store OWNER lisant la vue de preuves, page OWNER « préparer / écarter », sans envoi.

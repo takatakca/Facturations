@@ -1,3 +1,4 @@
+2026-12-12 | Claude | claude/finalisation-etat-update-20261212 → PR brouillon (empilée après #284) | PR ouverte | mise à jour de docs/FINALISATION_ETAT (pile #270–#284, audit des 28 items) ; doc seulement | PR, CI, revue de Matt PR par PR
 2026-12-12 | Claude | claude/review-list-283-20261212 → PR brouillon (empilée après #283) | PR ouverte | liste de revue #283 + essai de fusion combinée #255–#283 (691 tests/690 pass) ; doc seulement | PR, CI, revue de Matt PR par PR
 2026-12-12 | Claude | claude/gitignore-guard-20261212 → PR brouillon (empilée après #282) | PR ouverte | garde statique Dockerfile/.dockerignore/.gitignore : COPY explicite, USER node, aucun secret en ENV/ARG, exclusions de secrets ; ne prouve pas l image construite | PR, CI, revue de Matt PR par PR
 2026-12-12 | Claude | claude/review-list-280-281-20261212 → PR brouillon (empilée après #281) | PR ouverte | liste de revue #280–#281 ; doc seulement | PR, CI, revue de Matt PR par PR

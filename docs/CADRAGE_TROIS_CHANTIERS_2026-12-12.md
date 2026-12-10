@@ -136,3 +136,6 @@ Préparation indépendante des décisions de Matt : `tests/tenant-scope-static.t
 
 ## Suivi — liste de revue #283 et essai combiné (12 décembre 2026)
 `docs/REVUE_BROUILLONS_283_2026-12-12.md` décrit #283 et consigne l’essai de fusion combinée local de #255–#283 sur `main` d3a4647 : 691 tests, 690 réussis, 0 échec, 1 ignoré, migrations 001–060 PASS ; conflits de texte seulement. Aucune PR fusionnée.
+
+## Suivi — état de finalisation mis à jour (12 décembre 2026)
+`docs/FINALISATION_ETAT_2026-12-12.md` couvre désormais la pile #270–#284 : preuves PostgreSQL jetables (chaîne `/ready`, audit à ajout seul, immutabilité, périmètre du rôle), gardes statiques, essai combiné 691 tests. Audit : aucun des 28 items n’est « terminé » ; les items 9–13, 16–18, 21–26 et 28 restent bloqués par l’opérateur, Matt, un professionnel externe ou une autorisation séparée.

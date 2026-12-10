@@ -12,6 +12,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { once } = require('node:events');
 const { attachBrowserReports } = require('../src/browser-reports');
+const { attachBrowserOverview } = require('../src/browser-overview');
 const { taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals, customerStatements } = require('../src/sales-reports');
 
 const SHOTS = process.env.SMOKE_SCREENSHOT_DIR || null;
@@ -52,6 +53,14 @@ async function main() {
       reportsStore: { async getReports(v) { reads.push(v); return synthetic(v); } },
     });
 
+    attachBrowserOverview(server, {
+      origin, businessId: BUSINESS, now: () => new Date('2026-12-10T15:00:00Z'),
+      staffAuthStore: { async getSession(token) { return token === TOKEN ? { id: '33333333-3333-4333-8333-333333333333', businessId: BUSINESS, role: 'OWNER' } : null; } },
+      reportsStore: { async getReports(v) { reads.push(v); return synthetic(v); } },
+      recurringStore: { async listTemplates() { return [{ status: 'APPROVED', drafts: 2 }]; } },
+      dashboardStore: { async getSummary() { return { draftCount: '3' }; } },
+    });
+
     browser = await chromium.launch();
     const anonymous = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage();
     assert.equal((await anonymous.goto(`${origin}/internal/reports`)).status(), 401);
@@ -88,11 +97,21 @@ async function main() {
     assert.ok(!/(^|,|\r\n)=Client/.test(body));
     await shot('02-apres-filtre');
 
+    // Overview page: real route, month-to-date period, review notices, no form, no horizontal scroll.
+    await page.goto(`${origin}/internal/overview?lang=fr`);
+    assert.match(await page.textContent('h1'), /Vue d’ensemble/);
+    assert.equal(reads.at(-1).from, '2026-12-01');
+    assert.match(await page.textContent('.notices'), /rien n’a été émis ni envoyé/);
+    assert.equal(await page.locator('form').count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'overview: no horizontal scroll at 420px');
+    await shot('03-vue-ensemble');
+    assert.equal((await anonymous.goto(`${origin}/internal/overview`)).status(), 401);
+
     // English view, and the CSV route refuses an unauthenticated browser.
     await page.goto(`${origin}/internal/reports?lang=en`);
     assert.match(await page.textContent('h1'), /Reports/);
     assert.equal((await anonymous.goto(`${origin}/internal/reports.csv?report=tax`)).status(), 401);
-    console.log('PASS: /internal/reports browser journey (401 anonymous, render at 420 px, escaping, period filter, CSV download with formula neutralisation, EN view)');
+    console.log('PASS: /internal/reports browser journey (401 anonymous, render at 420 px, escaping, period filter, CSV download with formula neutralisation, OVERVIEW page, EN view)');
   } finally {
     if (browser) await browser.close();
     if (server) server.close();

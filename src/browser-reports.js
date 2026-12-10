@@ -10,6 +10,7 @@ const { shared } = require('./browser-recurring-invoices');
 const { torontoDate } = require('./recurring-scheduler');
 const { ReportsStoreError } = require('./reports-store');
 const { dayNumber } = require('./sales-reports');
+const { buildCsv, REPORTS: CSV_REPORTS } = require('./report-csv');
 
 const { HEADERS } = shared;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -28,6 +29,7 @@ const COPY = Object.freeze({
     clientsTitle: 'Ventes par client', count: 'Factures', invoiced: 'Facturé (taxes incl.)', paid: 'Payé (net)',
     productsTitle: 'Ventes par produit ou service', productsNote: 'Regroupé par description de ligne (les lignes de facture ne portent pas d’identifiant de catalogue).', product: 'Produit / service', qty: 'Quantité', noLines: 'Factures sans détail de lignes (non comptées) :',
     proposalsTitle: 'Écritures de revenus proposées (aperçu, rien n’est comptabilisé)', proposalsNote: 'Aperçu équilibré par facture émise. Les rôles ci-dessous ne sont pas des comptes : l’association aux comptes et la règle de comptabilisation exigent l’approbation du propriétaire et d’un comptable avant tout posting.', role_RECEIVABLE: 'Comptes clients', role_REVENUE: 'Revenus', role_TPS_PAYABLE: 'TPS à payer', role_TVQ_PAYABLE: 'TVQ à payer', debit: 'Débit', credit: 'Crédit', refused: 'Factures refusées (taxe non prise en charge ou écriture déséquilibrée) :', date: 'Date',
+    csv: 'Exporter (CSV)', csv_tax: 'TPS/TVQ', csv_receivables: 'À recevoir', csv_cashflow: 'Flux de trésorerie', csv_clients: 'Clients', csv_products: 'Produits', csv_proposals: 'Écritures proposées',
     synthetic: 'Preuves de test exclues des montants :', err_period: 'Période invalide (dates réelles, du ≤ au, 24 mois maximum pour le flux de trésorerie).', err_large: 'Trop de lignes pour ce rapport : réduisez la période ou contactez l’administrateur.',
   },
   en: {
@@ -43,6 +45,7 @@ const COPY = Object.freeze({
     clientsTitle: 'Sales by client', count: 'Invoices', invoiced: 'Invoiced (tax incl.)', paid: 'Paid (net)',
     productsTitle: 'Sales by product or service', productsNote: 'Grouped by line description (invoice lines carry no catalog id).', product: 'Product / service', qty: 'Quantity', noLines: 'Invoices without line detail (not counted):',
     proposalsTitle: 'Proposed revenue entries (preview, nothing is posted)', proposalsNote: 'Balanced preview per issued invoice. The roles below are not accounts: account mapping and the recognition rule need owner and accountant approval before any posting.', role_RECEIVABLE: 'Accounts receivable', role_REVENUE: 'Revenue', role_TPS_PAYABLE: 'GST payable', role_TVQ_PAYABLE: 'QST payable', debit: 'Debit', credit: 'Credit', refused: 'Invoices refused (unsupported tax or unbalanced entry):', date: 'Date',
+    csv: 'Export (CSV)', csv_tax: 'TPS/TVQ', csv_receivables: 'Receivables', csv_cashflow: 'Cash flow', csv_clients: 'Clients', csv_products: 'Products', csv_proposals: 'Proposed entries',
     synthetic: 'Test evidence excluded from amounts:', err_period: 'Invalid period (real dates, from ≤ to, 24 months maximum for cash flow).', err_large: 'Too many rows for this report: shorten the period or contact the administrator.',
   },
   es: {
@@ -58,6 +61,7 @@ const COPY = Object.freeze({
     clientsTitle: 'Ventas por cliente', count: 'Facturas', invoiced: 'Facturado (con impuestos)', paid: 'Pagado (neto)',
     productsTitle: 'Ventas por producto o servicio', productsNote: 'Agrupado por descripción de línea (las líneas de factura no llevan identificador de catálogo).', product: 'Producto / servicio', qty: 'Cantidad', noLines: 'Facturas sin detalle de líneas (no contadas):',
     proposalsTitle: 'Asientos de ingresos propuestos (vista previa, nada se contabiliza)', proposalsNote: 'Vista previa equilibrada por factura emitida. Los roles siguientes no son cuentas: la asignación de cuentas y la regla de reconocimiento requieren aprobación del propietario y de un contador antes de cualquier registro.', role_RECEIVABLE: 'Cuentas por cobrar', role_REVENUE: 'Ingresos', role_TPS_PAYABLE: 'TPS por pagar', role_TVQ_PAYABLE: 'TVQ por pagar', debit: 'Débito', credit: 'Crédito', refused: 'Facturas rechazadas (impuesto no admitido o asiento desequilibrado):', date: 'Fecha',
+    csv: 'Exportar (CSV)', csv_tax: 'TPS/TVQ', csv_receivables: 'Por cobrar', csv_cashflow: 'Flujo de caja', csv_clients: 'Clientes', csv_products: 'Productos', csv_proposals: 'Asientos propuestos',
     synthetic: 'Pruebas de ensayo excluidas de los importes:', err_period: 'Período no válido (fechas reales, desde ≤ hasta, máximo 24 meses para el flujo de caja).', err_large: 'Demasiadas filas para este informe: acorte el período o contacte al administrador.',
   },
 });
@@ -77,6 +81,7 @@ function renderPage({ reports, lang = 'fr', from, to, asOf, error = null }) {
   const form = `<form method="get" action="/internal/reports" class="filters"><input type="hidden" name="lang" value="${lang}">
 <label>${t.from}<input type="date" name="from" value="${from}" required></label><label>${t.to}<input type="date" name="to" value="${to}" required></label>
 <label>${t.asOf}<input type="date" name="asOf" value="${asOf}" required></label><button type="submit">${t.apply}</button></form>`;
+  const exportLinks = reports ? `<p class="exports">${t.csv} : ${CSV_REPORTS.map((r) => `<a href="/internal/reports.csv?report=${r}&amp;from=${from}&amp;to=${to}&amp;asOf=${asOf}">${t['csv_' + r]}</a>`).join(' · ')}</p>` : '';
   let body = '';
   if (reports) {
     const { tax, receivables: ar, cashFlow: cf, salesByClient: sc } = reports;
@@ -110,12 +115,12 @@ function renderPage({ reports, lang = 'fr', from, to, asOf, error = null }) {
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t.title} — GROUPE TAKATAK</title><style>
 :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#192a44;background:#f3f6fa}*{box-sizing:border-box}body{margin:0}main{max-width:1080px;margin:auto;padding:clamp(18px,4vw,50px)}header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px}.brand{font-weight:800;color:#164b9b;letter-spacing:.1em}nav{display:flex;gap:18px}a{color:#164b9b;font-weight:700}h1{font-size:clamp(1.6rem,4vw,2.3rem)}.panel{background:#fff;border:1px solid #dce5ef;border-radius:14px;padding:18px;margin:16px 0}.notice{background:#eaf1ff;padding:14px;border-left:4px solid #3567b7}.notice.err{background:#fdeaea;border-color:#b3261e}.muted{color:#52647c}.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end}label{font-weight:650}input{display:block;padding:9px;border:1px solid #b3c2d6;border-radius:8px;font:inherit}button{background:#164b9b;color:#fff;border:0;border-radius:8px;padding:11px 16px;font:inherit;font-weight:700}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px;border-top:1px solid #e5ebf2}.scroll{overflow-x:auto}.total td{font-weight:700}
 @media(max-width:640px){table,thead,tbody,tr,th,td{display:block}thead{position:absolute;left:-9999px}tr{border-top:2px solid #dce5ef;padding:6px 0}td,th{border:0;padding:3px 0}td[data-l]::before{content:attr(data-l) " : ";font-weight:700;color:#52647c}}
-</style></head><body><main><header><div class="brand">GROUPE TAKATAK</div><nav><a href="/internal/dashboard?lang=${lang}">${t.dashboard}</a>${languageNav('/internal/reports', lang, null)}</nav></header><h1>${t.title}</h1><p class="notice">${t.notice}</p>${error ? `<p class="notice err" role="alert">${escapeHtml(t['err_' + error])}</p>` : ''}<section class="panel">${form}</section>${body}</main></body></html>`;
+</style></head><body><main><header><div class="brand">GROUPE TAKATAK</div><nav><a href="/internal/dashboard?lang=${lang}">${t.dashboard}</a>${languageNav('/internal/reports', lang, null)}</nav></header><h1>${t.title}</h1><p class="notice">${t.notice}</p>${error ? `<p class="notice err" role="alert">${escapeHtml(t['err_' + error])}</p>` : ''}<section class="panel">${form}${exportLinks}</section>${body}</main></body></html>`;
 }
 
-function reply(res, status, type, body) {
+function reply(res, status, type, body, extra = {}) {
   if (res.headersSent || res.destroyed) return;
-  res.writeHead(status, { ...HEADERS, 'Content-Type': type });
+  res.writeHead(status, { ...HEADERS, ...extra, 'Content-Type': type });
   res.end(body);
 }
 const deny = (res, status) => reply(res, status, 'text/plain; charset=utf-8', 'Reports unavailable');
@@ -138,9 +143,12 @@ function attachBrowserReports(server, { origin, businessId, staffAuthStore, repo
   server.on('request', async (req, res) => {
     let url;
     try { url = new URL(req.url, 'http://localhost'); } catch { return previous(req, res); }
-    if (url.pathname !== '/internal/reports') return previous(req, res);
+    const isCsv = url.pathname === '/internal/reports.csv';
+    if (url.pathname !== '/internal/reports' && !isCsv) return previous(req, res);
     if (req.method !== 'GET') return deny(res, 405);
-    if (url.hash || [...url.searchParams.keys()].some((k) => !['lang', 'from', 'to', 'asOf'].includes(k) || url.searchParams.getAll(k).length !== 1)) return deny(res, 422);
+    const allowed = isCsv ? ['report', 'from', 'to', 'asOf'] : ['lang', 'from', 'to', 'asOf'];
+    if (url.hash || [...url.searchParams.keys()].some((k) => !allowed.includes(k) || url.searchParams.getAll(k).length !== 1)) return deny(res, 422);
+    if (isCsv && !CSV_REPORTS.includes(url.searchParams.get('report'))) return deny(res, 422);
     const lang = url.searchParams.get('lang') || 'fr';
     if (!Object.hasOwn(COPY, lang)) return deny(res, 422);
     if (req.headers.authorization !== undefined || req.headers['x-admin-key'] !== undefined) return deny(res, 401);
@@ -152,13 +160,19 @@ function attachBrowserReports(server, { origin, businessId, staffAuthStore, repo
       const owner = await staffAuthStore.getSession(token);
       if (!owner || owner.businessId !== businessId) return deny(res, 401);
       if (owner.role !== 'OWNER') return deny(res, 403);
+      if (isCsv && (!DAY.test(range.from) || !DAY.test(range.to) || !DAY.test(range.asOf))) return deny(res, 422);
       if (!DAY.test(range.from) || !DAY.test(range.to) || !DAY.test(range.asOf)) {
         return reply(res, 422, 'text/html; charset=utf-8', renderPage({ reports: null, lang, ...d, error: 'period' }));
       }
       try {
         const reports = await reportsStore.getReports({ sessionToken: token, ownerId: owner.id, ...range });
+        if (isCsv) {
+          const report = url.searchParams.get('report');
+          return reply(res, 200, 'text/csv; charset=utf-8', buildCsv(report, reports), { 'Content-Disposition': `attachment; filename="facturations-${report}-${range.to}.csv"` });
+        }
         return reply(res, 200, 'text/html; charset=utf-8', renderPage({ reports, lang, ...range }));
       } catch (error) {
+        if (isCsv && error instanceof ReportsStoreError) return deny(res, [401, 403, 422].includes(error.statusCode) ? error.statusCode : 503);
         if (error instanceof ReportsStoreError && error.statusCode === 422) {
           return reply(res, 422, 'text/html; charset=utf-8', renderPage({ reports: null, lang, ...range, error: 'period' }));
         }

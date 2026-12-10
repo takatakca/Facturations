@@ -397,3 +397,7 @@ Parcours OWNER reçu/dépense disponible dans le code de PR #229. Restent produi
 
 - HEAD initial `02859e916409c8a44c0974585995f91c9e407377` : `npm run check`, migration integrity check, docs check, Chromium smoke, MFA/PostgreSQL and runtime privilege checks passed. Node20/22 `npm test` failed 2 tests: migration-integrity.test.js still expected 56 migrations after lock 057; recurring-invoice-store test fake DB returned a customer for any ID, so the foreign-customer rejection assertion was invalid.
 - Correctifs dans le commit suivant : expected migration count updated to 57; fixture returns a customer only for the expected tenant customer UUID. Rerun CI exact HEAD required; do not reuse earlier failures or any other SHA's results.
+
+## Rapports : export CSV et preuve navigateur (2026-12-12)
+- `GET /internal/reports.csv?report=tax|receivables|cashflow|clients|products|proposals&from&to&asOf` : mêmes garde-fous que la page (OWNER, GET seulement, requête stricte, pas de clé admin, no-store, pièce jointe). Montants en décimales issues de cents entiers; noms/descriptions neutralisés contre l'injection de formules tableur (`=`, `+`, `-`, `@`). Lecture seule : rien n'est émis, envoyé ni comptabilisé. Tests : `tests/report-csv.test.js`.
+- Preuve navigateur `scripts/browser-smoke-reports.js` (Chromium local, route réelle, données synthétiques, sans base): 401 anonyme, rendu à 420 px sans défilement horizontal, échappement HTML, filtre de période, téléchargement CSV, vue EN. Lancée à la main (Playwright n'est pas dans le dépôt); pas une preuve de production.

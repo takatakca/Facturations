@@ -50,7 +50,7 @@ test('base vide → 503 ; après ops:prepare-db → /ready accepte avec le rôle
     const target = new URL(urlFor(name));
     const grants = spawnSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-v', `runtime_role=${role}`, '-v', `database_name=${name}`,
       '-h', target.hostname, '-p', target.port || '5432', '-U', decodeURIComponent(target.username), '-d', name,
-      '-f', path.join(__dirname, '..', 'ops', 'runtime-db-grants.sql')], { encoding: 'utf8' });
+      '-f', path.join(__dirname, '..', 'ops', 'runtime-db-grants.sql')], { encoding: 'utf8', env: { ...process.env, PGPASSWORD: decodeURIComponent(target.password) } });
     assert.equal(grants.status, 0, 'psql grants');
 
     // 3. Sonde connectée comme le rôle d'exécution : 200 côté application.

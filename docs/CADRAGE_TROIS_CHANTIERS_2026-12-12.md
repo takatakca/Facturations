@@ -1,0 +1,56 @@
+# Cadrage de trois chantiers (12 décembre 2026) — document seulement
+
+Aucun code applicatif n'accompagne ce document. Il décrit des options et des recommandations; **les décisions de produit, de fiscalité et d'infrastructure restent à Matt** (et à un comptable pour les taxes). Les faits ci-dessous viennent de la lecture de `src/`, `db/` et `.github/workflows/` sur `main`; rien n'est vérifié en production.
+
+## 1. Sélecteur d'entreprise (multi-entreprises, ligne 9 de l'audit de parité)
+
+**État réel.** Une instance = une entreprise : `FACTURATIONS_BUSINESS_ID` (config) fixe le locataire; chaque store reçoit `businessId` à la création et chaque requête SQL filtre dessus (≈ 435 mentions de `business_id` dans `db/`, 35 fichiers de migration). Les sessions OWNER sont liées à `business_id`; les routes refusent une session d'une autre entreprise (`owner.businessId !== businessId`). Il n'existe ni table d'entreprises, ni lien utilisateur ↔ plusieurs entreprises, ni sélecteur.
+
+**Pourquoi c'est risqué.** Le modèle actuel est une garantie d'isolation forte (une valeur fixée au démarrage, impossible à changer par une requête). Un sélecteur transforme cette valeur en donnée dépendante de la session : toute faute d'oubli de filtre devient une fuite inter-entreprises. Les migrations déjà verrouillées (≤ 060) ne peuvent pas être réécrites.
+
+**Options.**
+- A. *Statu quo + une instance par entreprise* (recommandé tant qu'une seule entreprise est exploitée). Coût : un déploiement et une base par entreprise; aucun risque nouveau. Wave-parité « multi-entreprises » reste partielle, assumée.
+- B. *Sélecteur dans une même instance.* Prérequis : table `facturations_businesses`, table d'appartenance (utilisateur, entreprise, rôle), session portant l'entreprise active, `businessId` résolu **par requête** (plus par processus), nouvelle matrice de tests de refus inter-entreprises sur chaque route, revue de sécurité, migration 061+ avec droits runtime. Gros chantier, à découper en PR minuscules.
+- C. *Portail agrégé en lecture seule* au-dessus de plusieurs instances. Hors périmètre actuel.
+
+**Décision demandée à Matt.** Combien d'entreprises seront réellement exploitées, et dans quel délai ? Si une seule : A. Si plusieurs sous le même propriétaire : B, après validation du modèle de rôles.
+
+**Critères de réussite si B est choisi** : tests de refus croisés pour chaque store et chaque route; aucune route ne lit un identifiant d'entreprise fourni par le client; preuve que la session OWNER d'une entreprise reçoit 403/404 sur les données d'une autre; `check:runtime-db` à jour.
+
+## 2. Taxes par défaut par fiche client
+
+**État réel.** `invoice_customers` (migration 001) ne porte que nom, courriel, adresse. Les taxes sont décidées **par ligne** (`taxable` booléen) et par brouillon (`taxes`: au plus 3 entrées). `src/quebec-sales-taxes.js` impose le taux légal si une taxe se nomme TPS/TVQ (5 % / 9,975 %); les pages devis/récurrent appliquent TPS+TVQ via une case « taxable » cochée par défaut. Seul le droit québécois TPS/TVQ est supporté (règle du projet).
+
+**Besoin possible.** Clients exonérés ou hors Québec (ex. exportation, fournisseurs de services désignés) où TPS/TVQ ne s'appliquent pas ou diffèrent.
+
+**Options.**
+- A. *Ne rien stocker; l'OWNER décoche « taxable » par ligne* (état actuel). Aucun risque, mais erreur humaine possible et pas d'historique du motif.
+- B. *Drapeau de fiche client* « exonéré / à vérifier » qui **pré-décoche** la case taxable dans l'éditeur, devis et récurrence, sans jamais décider seul. Nouvelle migration (colonne ou table append-only `facturations_customer_tax_profiles` avec motif libre et date de revue), grants runtime, tests.
+- C. *Règles par province / statut d'inscription.* Hors périmètre : exige une validation fiscale par un comptable et dépasse le droit supporté.
+
+**Recommandation.** B limité à un **pré-remplissage avec confirmation humaine visible**, jamais une exemption automatique, et seulement après que Matt/un comptable ait confirmé quels statuts existent réellement dans sa clientèle. Les factures émises restent des instantanés immuables : un changement de fiche n'affecte jamais l'existant.
+
+**Décision demandée.** Existe-t-il aujourd'hui des clients exonérés ou hors Québec ? Qui valide le motif d'exonération ? (décision fiscale, pas technique.)
+
+**Critères de réussite si B.** Migration append-only; la case taxable reste modifiable et le résultat visible avant approbation; test qu'aucun brouillon n'est émis ni modifié par un changement de fiche; arrondi TPS/TVQ inchangé (10000 ¢ → 500 + 998).
+
+## 3. Navigateur réel dans la CI
+
+**Constat corrigé.** La CI exécute **déjà** des parcours Chromium réels, sans Playwright : `browser-smoke.yml` (4 scripts) et `browser-mfa-postgres.yml` (3 scripts, avec PostgreSQL) localisent `google-chrome`/`chromium` sur le runner (échec franc s'il manque, jamais de saut silencieux) et pilotent le navigateur via un pilote intégré aux scripts (`scripts/browser-smoke*.js`). Les scripts ajoutés récemment (`browser-smoke-quotes.js`, `browser-smoke-reports.js`) utilisent au contraire `require('playwright')`, installé à part dans mon environnement, **non déclaré** dans `package.json` (seule devDependency : `smtp-server`). Ils sont donc lancés à la main et ne sont pas dans la CI.
+
+**Options.**
+- A. *Réécrire ces deux scripts avec le pilote existant* (même style que `browser-smoke-mfa-postgres.js`) et les ajouter aux workflows existants : **aucune nouvelle dépendance**, cohérent avec la politique « pas de dépendance spéculative ». Coût : travail de réécriture (pilote plus bas niveau que Playwright).
+- B. *Ajouter `playwright` (ou `playwright-core`) en devDependency* et lancer les scripts avec `executablePath: CHROME_BIN`. Plus simple à écrire, mais nouvelle dépendance de développement à auditer (`npm audit` est exécuté en CI avec `--omit=dev`), mise à jour du lockfile, taille d'installation; à autoriser explicitement.
+- C. *Statu quo* : preuves manuelles documentées comme « non CI ».
+
+**Recommandation.** A. Conserver Playwright hors dépôt tant que l'équipe ne l'autorise pas. B seulement sur décision explicite de Matt/opérateur.
+
+**Critères de réussite.** Le workflow échoue si Chrome manque; les scripts n'utilisent que des données synthétiques `example.test`; la base est jetable (`facturations_test`, port local); aucun secret ni accès réseau externe.
+
+## Ordre proposé (si Matt valide)
+1. Navigateur en CI (option A) : sans effet sur le produit, utile à tout le reste.
+2. Taxes par défaut (option B) **après** réponse fiscale.
+3. Sélecteur d'entreprise : seulement si plusieurs entreprises sont confirmées.
+
+## Ce que ce document ne fait pas
+Il ne décide rien, ne crée aucune migration, ne modifie aucun workflow, n'ajoute aucune dépendance, et ne dit rien sur l'état de production.

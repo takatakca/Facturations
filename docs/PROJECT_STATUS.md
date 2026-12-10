@@ -413,3 +413,6 @@ Parcours OWNER reçu/dépense disponible dans le code de PR #229. Restent produi
 
 ## Preuve navigateur de la vue d'ensemble (2026-12-12)
 - `scripts/browser-smoke-reports.js` couvre aussi `/internal/overview` sur la route réelle (Chromium, 420 px, données synthétiques, sans base) : 401 anonyme, titre, période du mois en cours, avis « rien n'a été émis ni envoyé », aucun formulaire, aucun défilement horizontal. Lancé à la main (Playwright hors CI); pas une preuve de production.
+
+## Cadrage de trois chantiers (2026-12-12)
+- `docs/CADRAGE_TROIS_CHANTIERS_2026-12-12.md` : options et recommandations pour le sélecteur d'entreprise, les taxes par défaut par fiche client et le navigateur réel en CI (constat : la CI exécute déjà des parcours Chromium sans Playwright; les smokes devis/rapports/vue d'ensemble utilisent Playwright non déclaré et restent manuels). Document seulement; décisions à Matt.

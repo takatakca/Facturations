@@ -63,3 +63,6 @@ Préparation indépendante des décisions de Matt : `tests/tenant-scope-static.t
 
 ## Suivi — garde « rien ne sort » des modules lecture seule (12 décembre 2026)
 `tests/readonly-modules-static.test.js` (sans base) vérifie que les modules de rapports, d’aperçu et d’import OFX (`sales-reports`, `reports-store`, `report-csv`, `browser-reports`, `overview`, `browser-overview`, `bank-ofx-import`) ne contiennent aucune écriture SQL, envoi de courriel, fournisseur de paiement ni accès réseau, et n’importent, même indirectement, aucun module d’envoi, de rappel, de paiement ou de grand livre. Heuristique sur le texte; complète les tests de comportement. Aucun changement d’exécution.
+
+## Suivi — garde « pas de clé admin dans le navigateur » (12 décembre 2026)
+`tests/browser-session-auth-static.test.js` (sans base) vérifie que chaque module `src/browser-*.js` qui lit le cookie de session du personnel refuse aussi les en-têtes `Authorization` et `X-Admin-Key`, et qu’aucun module navigateur n’utilise la clé admin comme identifiant. Heuristique textuelle; les tests de comportement de chaque route restent la preuve. Aucun changement d’exécution.

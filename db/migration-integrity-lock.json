@@ -1,7 +1,7 @@
 {
   "version": 1,
   "algorithm": "git-blob-sha1",
-  "lockedThrough": 57,
+  "lockedThrough": 58,
   "migrations": [
     {
       "file": "001_draft_storage.sql",
@@ -287,6 +287,11 @@
       "file": "057_recurring_invoice_templates.sql",
       "gitBlobSha1": "c62a2f7f3cc1428012779116c94b35f69c56cea7",
       "bytes": 2745
+    },
+    {
+      "file": "058_quotes.sql",
+      "gitBlobSha1": "2864296de7c377e29e775233d38aae3e3b8de0dc",
+      "bytes": 1995
     }
   ]
 }

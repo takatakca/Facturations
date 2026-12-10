@@ -41,3 +41,5 @@ jobs:
         run: node scripts/browser-smoke-workspace-search.js
       - name: Automatic draft save in real Chromium without a manual save click
         run: node scripts/browser-smoke-autosave.js
+      - name: Real Chrome renders the OWNER read-only reports and overview pages (synthetic data, no database)
+        run: node scripts/browser-smoke-readonly-pages.js

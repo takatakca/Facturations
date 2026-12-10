@@ -54,3 +54,6 @@ Aucun code applicatif n'accompagne ce document. Il décrit des options et des re
 
 ## Ce que ce document ne fait pas
 Il ne décide rien, ne crée aucune migration, ne modifie aucun workflow, n'ajoute aucune dépendance, et ne dit rien sur l'état de production.
+
+## Suivi — première tranche exécutée (12 décembre 2026)
+Option A du point 3, partiellement : `scripts/browser-smoke-readonly-pages.js` (sans Playwright, sans base, sans nouvelle dépendance) pilote le Chrome du runner en `--dump-dom`; une route de test pose le cookie de session puis redirige vers la page réelle. Il prouve dans la CI le rendu de `/internal/reports` et `/internal/overview` pour un OWNER connecté (échappement du DOM réel, lecture seule, FR/EN, refus anonyme) et est branché dans `browser-smoke.yml`. **Limites** : ce mode ne clique pas et ne télécharge pas; le parcours devis (formulaires, PostgreSQL) et le téléchargement CSV restent hors CI (CSV couvert par `tests/report-csv.test.js`; devis par `scripts/browser-smoke-quotes.js` manuel). Un pilote interactif demanderait un script embarqué comme `scripts/owner-review-chrome-drivers.js` : à décider avec Matt.

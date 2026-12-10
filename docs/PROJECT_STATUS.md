@@ -416,3 +416,6 @@ Parcours OWNER reçu/dépense disponible dans le code de PR #229. Restent produi
 
 ## Cadrage de trois chantiers (2026-12-12)
 - `docs/CADRAGE_TROIS_CHANTIERS_2026-12-12.md` : options et recommandations pour le sélecteur d'entreprise, les taxes par défaut par fiche client et le navigateur réel en CI (constat : la CI exécute déjà des parcours Chromium sans Playwright; les smokes devis/rapports/vue d'ensemble utilisent Playwright non déclaré et restent manuels). Document seulement; décisions à Matt.
+
+## Smoke Chrome en CI des pages lecture seule (2026-12-12)
+- `scripts/browser-smoke-readonly-pages.js` + étape dans `.github/workflows/browser-smoke.yml` : le Chrome du runner (`--dump-dom`, échec franc s'il manque) rend `/internal/reports` et `/internal/overview` pour un OWNER synthétique connecté (cookie posé par une route de test), vérifie l'échappement, l'absence de formulaire, FR/EN et le refus anonyme. Aucune dépendance ajoutée, aucune base. Ne couvre ni clics ni téléchargements; devis et CSV restent couverts autrement (voir cadrage).

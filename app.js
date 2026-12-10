@@ -114,7 +114,7 @@ if (require.main === module) {
     customerDirectory = createCustomerDirectory({ pool, businessId: config.businessId });
     if (config.browserOrigin) productCatalog = createCatalogStore({ pool, businessId: config.businessId });
     if (config.browserOrigin) incidentStore = createIncidentStore({ pool, businessId: config.businessId });
-    if (config.browserOrigin) quoteStore = createQuoteStore({ pool, businessId: config.businessId });
+    if (config.browserOrigin) quoteStore = createQuoteStore({ pool, businessId: config.businessId, draftStore });
     if (config.browserOrigin) recurringStore = createRecurringInvoiceStore({ pool, businessId: config.businessId, draftStore });
     if (config.browserOrigin && config.receiptVault) {
       receiptStore = createReceiptFileStore({ pool, businessId: config.businessId });

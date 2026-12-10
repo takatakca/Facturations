@@ -41,8 +41,12 @@ test('page escapes data, is trilingual and states that nothing is sent to the cu
     assert.ok(!html.includes('<script>x') && !html.includes('<b>d</b>'));
     assert.match(html, /value="APPROVE"/);
   }
-  const approved = renderPage({ quotes: [{ ...quotes[0], state: 'INTERNALLY_APPROVED' }], customers, lang: 'en', csrf });
+  const approved = renderPage({ quotes: [{ ...quotes[0], state: 'INTERNALLY_APPROVED', converted: false }], customers, lang: 'en', csrf });
   assert.ok(!approved.includes('value="APPROVE"'));
+  assert.match(approved, /value="CONVERT"/);
+  const done = renderPage({ quotes: [{ ...quotes[0], state: 'INTERNALLY_APPROVED', converted: true }], customers, lang: 'en', csrf });
+  assert.ok(!done.includes('value="CONVERT"'));
+  assert.match(done, /Draft created/);
   assert.throws(() => renderPage({ quotes: [], customers: [], lang: 'de', csrf }), TypeError);
 });
 
@@ -56,6 +60,7 @@ async function withServer({ role = 'OWNER', calls = [] } = {}, run) {
       async listQuotes() { calls.push('list'); return []; },
       async createQuote(v) { calls.push(['create', v]); return { id: QUOTE }; },
       async approveInternally(v) { calls.push(['approve', v]); return { id: QUOTE }; },
+      async convertToDraft(v) { calls.push(['convert', v]); return { draftId: 'd' }; },
     },
   });
   server.listen(0, '127.0.0.1');
@@ -106,7 +111,10 @@ test('POST needs same origin and CSRF; create and approve are strict', async () 
     assert.equal((await post(base, new URLSearchParams({ csrf, intent: 'APPROVE', qid: QUOTE }))).status, 303);
     assert.equal(calls[1][1].quoteId, QUOTE);
     assert.equal((await post(base, new URLSearchParams({ csrf, intent: 'APPROVE', qid: QUOTE, extra: '1' }))).status, 422);
-    for (const intent of ['SEND', 'ACCEPT', 'CONVERT']) {
+    assert.equal((await post(base, new URLSearchParams({ csrf, intent: 'CONVERT', qid: QUOTE }))).status, 303);
+    assert.equal(calls[2][0], 'convert');
+    assert.equal((await post(base, new URLSearchParams({ csrf, intent: 'CONVERT', qid: QUOTE, extra: '1' }))).status, 422);
+    for (const intent of ['SEND', 'ACCEPT', 'ISSUE']) {
       assert.equal((await post(base, new URLSearchParams({ csrf, intent, qid: QUOTE }))).status, 422);
     }
   });
@@ -122,7 +130,7 @@ test('PostgreSQL: quotes are immutable, OWNER-only, tenant-scoped and approve on
   const businessId = 'quote-test-' + crypto.randomUUID();
   const staff = createStaffAuthStore({ pool, businessId });
   const draftStore = createDraftStore({ pool, businessId });
-  const store = createQuoteStore({ pool, businessId, now: () => new Date('2027-02-01T12:00:00Z') });
+  const store = createQuoteStore({ pool, businessId, draftStore, now: () => new Date('2027-02-01T12:00:00Z') });
   const payload = { currency: 'CAD', customer: { name: 'Client Synthetic', email: 'quote-client@example.test', address: null },
     invoiceDate: '2027-02-01', dueDate: '2027-02-01', notes: null,
     lines: [{ description: 'Service', quantity: 2, unitPriceCents: 5000, discountCents: 0, taxable: true }],
@@ -145,6 +153,23 @@ test('PostgreSQL: quotes are immutable, OWNER-only, tenant-scoped and approve on
     assert.ok([a, b].some(r => r.status === 'rejected' && r.reason.code === 'INVALID_TRANSITION'));
     listed = await store.listQuotes(access);
     assert.equal(listed[0].state, 'INTERNALLY_APPROVED');
+    // Conversion: only an approved quote, once, into a DRAFT invoice; nothing is issued or emailed.
+    const second = await store.createQuote({ ...access, customerId, expiresOn: '2027-03-01', payload });
+    await assert.rejects(store.convertToDraft({ ...access, quoteId: second.id }), { code: 'QUOTE_NOT_APPROVED' });
+    const converted = await store.convertToDraft({ ...access, quoteId: quote.id });
+    assert.deepEqual([converted.status, converted.issued, converted.emailed, converted.alreadyConverted], ['DRAFT', false, false, false]);
+    const [c1, c2] = await Promise.all([store.convertToDraft({ ...access, quoteId: quote.id }), store.convertToDraft({ ...access, quoteId: quote.id })]);
+    assert.equal(c1.draftId, converted.draftId);
+    assert.equal(c2.draftId, converted.draftId);
+    assert.equal((await pool.query('SELECT count(*)::int n FROM facturations_quote_conversions WHERE business_id=$1', [businessId])).rows[0].n, 1);
+    assert.equal((await pool.query('SELECT count(*)::int n FROM invoice_drafts WHERE business_id=$1 AND id=$2', [businessId, converted.draftId])).rows[0].n, 1);
+    assert.equal((await pool.query('SELECT count(*)::int n FROM facturations_issued_invoices WHERE business_id=$1', [businessId])).rows[0].n, 0);
+    listed = await store.listQuotes(access);
+    assert.equal(listed.find(q => q.id === quote.id).converted, true);
+    assert.equal(listed.find(q => q.id === quote.id).state, 'INTERNALLY_APPROVED');
+    await assert.rejects(pool.query('DELETE FROM facturations_quote_conversions WHERE business_id=$1', [businessId]), /immutable/);
+    const pastDue = createQuoteStore({ pool, businessId, draftStore, now: () => new Date('2027-04-01T00:00:00Z') });
+    await assert.rejects(pastDue.approveInternally({ ...access, quoteId: second.id }), { code: 'QUOTE_EXPIRED' });
     await assert.rejects(pool.query('UPDATE facturations_quotes SET expires_on=expires_on WHERE business_id=$1', [businessId]), /immutable/);
     await assert.rejects(pool.query('DELETE FROM facturations_quote_events WHERE business_id=$1', [businessId]), /immutable/);
     const other = createQuoteStore({ pool, businessId: businessId + '-other' });

@@ -23,7 +23,7 @@ const COPY = Object.freeze({
     notice: 'Un devis ici est un document interne : l’approbation interne n’envoie rien au client, n’émet aucune facture et ne prélève rien. L’envoi d’un devis et son acceptation par le client ne sont pas encore disponibles et exigeront votre autorisation distincte pour chaque devis.',
     new: 'Nouveau devis', customer: 'Client', expires: 'Valide jusqu’au', description: 'Description de la ligne', quantity: 'Quantité',
     price: 'Prix unitaire ($ CAD)', taxable: 'Appliquer TPS 5 % et TVQ 9,975 %', notes: 'Notes (facultatif)', save: 'Enregistrer le devis (brouillon)',
-    list: 'Devis enregistrés', none: 'Aucun devis.', total: 'Total', status: 'État', approve: 'Approuver en interne', noCustomer: 'Aucun client : créez-en un dans le répertoire clients.',
+    list: 'Devis enregistrés', none: 'Aucun devis.', total: 'Total', status: 'État', approve: 'Approuver en interne', convert: 'Créer un brouillon de facture', converted: 'Brouillon créé', noCustomer: 'Aucun client : créez-en un dans le répertoire clients.',
     oneLine: 'Une seule ligne par devis dans cette version.',
     DRAFT: 'Brouillon', INTERNALLY_APPROVED: 'Approuvé en interne', ISSUED_AS_QUOTE: 'Envoyé', ACCEPTED: 'Accepté', REFUSED: 'Refusé', EXPIRED: 'Expiré', CONVERTED: 'Converti',
   },
@@ -32,7 +32,7 @@ const COPY = Object.freeze({
     notice: 'A quote here is an internal document: internal approval sends nothing to the customer, issues no invoice and charges nothing. Sending a quote and customer acceptance are not available yet and will need your separate authorization for each quote.',
     new: 'New quote', customer: 'Customer', expires: 'Valid until', description: 'Line description', quantity: 'Quantity',
     price: 'Unit price (CAD $)', taxable: 'Apply GST 5% and QST 9.975%', notes: 'Notes (optional)', save: 'Save quote (draft)',
-    list: 'Saved quotes', none: 'No quote.', total: 'Total', status: 'Status', approve: 'Approve internally', noCustomer: 'No customer: create one in the customer directory.',
+    list: 'Saved quotes', none: 'No quote.', total: 'Total', status: 'Status', approve: 'Approve internally', convert: 'Create an invoice draft', converted: 'Draft created', noCustomer: 'No customer: create one in the customer directory.',
     oneLine: 'One line per quote in this version.',
     DRAFT: 'Draft', INTERNALLY_APPROVED: 'Internally approved', ISSUED_AS_QUOTE: 'Sent', ACCEPTED: 'Accepted', REFUSED: 'Refused', EXPIRED: 'Expired', CONVERTED: 'Converted',
   },
@@ -41,7 +41,7 @@ const COPY = Object.freeze({
     notice: 'Un presupuesto aquí es un documento interno: la aprobación interna no envía nada al cliente, no emite facturas y no cobra. El envío del presupuesto y su aceptación por el cliente aún no están disponibles y requerirán su autorización distinta para cada presupuesto.',
     new: 'Nuevo presupuesto', customer: 'Cliente', expires: 'Válido hasta', description: 'Descripción de la línea', quantity: 'Cantidad',
     price: 'Precio unitario ($ CAD)', taxable: 'Aplicar TPS 5 % y TVQ 9,975 %', notes: 'Notas (opcional)', save: 'Guardar presupuesto (borrador)',
-    list: 'Presupuestos guardados', none: 'Ningún presupuesto.', total: 'Total', status: 'Estado', approve: 'Aprobar internamente', noCustomer: 'Sin clientes: cree uno en el directorio de clientes.',
+    list: 'Presupuestos guardados', none: 'Ningún presupuesto.', total: 'Total', status: 'Estado', approve: 'Aprobar internamente', convert: 'Crear un borrador de factura', converted: 'Borrador creado', noCustomer: 'Sin clientes: cree uno en el directorio de clientes.',
     oneLine: 'Una sola línea por presupuesto en esta versión.',
     DRAFT: 'Borrador', INTERNALLY_APPROVED: 'Aprobado internamente', ISSUED_AS_QUOTE: 'Enviado', ACCEPTED: 'Aceptado', REFUSED: 'Rechazado', EXPIRED: 'Vencido', CONVERTED: 'Convertido',
   },
@@ -63,8 +63,10 @@ function renderPage({ quotes, customers, lang = 'fr', csrf }) {
   const t = COPY[lang];
   const rows = quotes.map((q) => {
     if (!UUID.test(q.id) || !STATES.includes(q.state)) throw new TypeError('Invalid quote row');
-    const action = q.state === 'DRAFT' ? `<form method="post" action="/internal/quotes?lang=${lang}" class="inline">
-<input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="intent" value="APPROVE"><input type="hidden" name="qid" value="${q.id}"><button type="submit" class="small">${t.approve}</button></form>` : '';
+    const convertAction = q.state === 'INTERNALLY_APPROVED' && !q.converted ? `<form method="post" action="/internal/quotes?lang=${lang}" class="inline">
+<input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="intent" value="CONVERT"><input type="hidden" name="qid" value="${q.id}"><button type="submit" class="small">${t.convert}</button></form>` : (q.converted ? t.converted : '');
+    const action = convertAction || (q.state === 'DRAFT' ? `<form method="post" action="/internal/quotes?lang=${lang}" class="inline">
+<input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="intent" value="APPROVE"><input type="hidden" name="qid" value="${q.id}"><button type="submit" class="small">${t.approve}</button></form>` : '');
     return `<tr><td>${escapeHtml(q.customerName)}</td><td>${escapeHtml(q.description)}</td><td>${escapeHtml(q.expiresOn)}</td><td>${q.totalCents === null ? '—' : `${(q.totalCents / 100).toFixed(2)} $`}</td><td>${t[q.state]}</td><td>${action}</td></tr>`;
   }).join('');
   const options = customers.map((c) => {
@@ -115,7 +117,7 @@ function attachBrowserQuotes(server, { origin, businessId, encryptionKeyHex, sta
   if (!server || typeof server.listeners !== 'function' || server.listeners('request').length !== 1 || !valid ||
       !businessId || !(/^[a-f0-9]{64}$/i).test(encryptionKeyHex || '') ||
       !staffAuthStore || typeof staffAuthStore.getSession !== 'function' ||
-      !quoteStore || !['listQuotes', 'createQuote', 'approveInternally'].every(x => typeof quoteStore[x] === 'function') ||
+      !quoteStore || !['listQuotes', 'createQuote', 'approveInternally', 'convertToDraft'].every(x => typeof quoteStore[x] === 'function') ||
       !customerDirectory || typeof customerDirectory.listCustomers !== 'function') {
     throw new TypeError('Quotes require dedicated owner and DB configuration');
   }
@@ -161,6 +163,12 @@ function attachBrowserQuotes(server, { origin, businessId, encryptionKeyHex, sta
         strictForm(params, ['csrf', 'intent', 'qid']);
         if (!UUID.test(params.get('qid'))) return deny(res, 422);
         await quoteStore.approveInternally({ ...access, quoteId: params.get('qid') });
+        return back();
+      }
+      if (intent === 'CONVERT') {
+        strictForm(params, ['csrf', 'intent', 'qid']);
+        if (!UUID.test(params.get('qid'))) return deny(res, 422);
+        await quoteStore.convertToDraft({ ...access, quoteId: params.get('qid') });
         return back();
       }
       return deny(res, 422);

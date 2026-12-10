@@ -15,7 +15,7 @@ Légende : **Fait** = code + tests CI; **Partiel** = socle présent, écart nomm
 | 3 | Clients et produits/services | Fait (usage interne) | `customer-directory.js`, `browser-customer-directory.js`, `product-catalog-store.js` (047) | Historique client consolidé et taxes par défaut par fiche : non vérifiés |
 | 4 | Comptabilité double entrée | Partiel | 056 `general-ledger-store.js`, `/internal/ledger` : plan comptable, écritures **de dépenses approuvées**, balance, résultats, bilan | Pas d'écritures de revenus/factures/paiements, pas d'écriture manuelle libre, pas de clôture, pas d'écritures d'ouverture |
 | 5 | Reçus et dépenses | Partiel | 053, `receipt-vault.js`, `receipt-ocr.js`, `browser-receipt-intake.js`, `browser-expense-review.js` | Coffre privé et clé : état opérateur non prouvé; OCR non validé sur des reçus réels |
-| 6 | Rapports | Partiel | Balance de vérification, état des résultats, bilan (`general-ledger-store.js`) | **Absents** : flux de trésorerie, rapport TPS/TVQ (taxes de vente), ventes par client/produit, comptes à recevoir avec vieillissement |
+| 6 | Rapports | Partiel | Balance de vérification, état des résultats, bilan (`general-ledger-store.js`); **ajoutés le 11 déc.** (lecture seule, `/internal/reports`, `src/sales-reports.js`, `src/reports-store.js`) : TPS/TVQ facturées vs payées sur dépenses approuvées, comptes à recevoir (vieillissement), flux de trésorerie mensuel, ventes par client | Ventes par **produit** absentes; rapports indicatifs (aucune validation fiscale; remboursements non déduits des taxes; admissibilité aux crédits non évaluée); flux de trésorerie = deux vues séparées (paiements clients enregistrés / fichiers bancaires CSV importés), pas un flux comptable |
 | 7 | Banque | Partiel | 054/055 import CSV + rapprochement approuvé (`bank-csv-import.js`, `browser-bank-import.js`) | OFX absent (`docs/bank-import.md`); connexions automatiques = phase ultérieure décidée à part |
 | 8 | Tableau de bord | Partiel | `dashboard-store.js`, `dashboard-view.js`, `dashboard-api.md` | `dashboard-store.js` ne lit que `invoice_drafts` et `invoice_customers` (aucune lecture du grand livre ni des paiements) : pas de revenus, dépenses, soldes à recevoir ni flux de trésorerie |
 | 9 | Multi-entreprises | Partiel | `FACTURATIONS_BUSINESS_ID` = locataire; `business_id` partout, tests de refus inter-locataires | Une instance = une entreprise; pas de sélecteur d'entreprise ni de rôles par entreprise |
@@ -23,12 +23,12 @@ Légende : **Fait** = code + tests CI; **Partiel** = socle présent, écart nomm
 
 ## Écarts classés (hors décisions de Matt)
 Priorité à la plus utile pour atteindre la parité de base, sans achat, envoi ni émission :
-1. **Rapport TPS/TVQ et comptes à recevoir (vieillissement)** — lecture seule à partir des factures émises et des preuves de paiement; aucune dépendance externe. *Prochaine tranche recommandée.* Les montants perçus/payés exigent une validation fiscale humaine avant tout usage de déclaration.
+1. ~~Rapport TPS/TVQ et comptes à recevoir (vieillissement)~~ — **fait le 11 décembre** (lecture seule, indicatif; validation fiscale humaine toujours requise avant toute déclaration).
 2. **Écritures de revenus** (facture émise → écriture au grand livre) — demande une décision comptable (date de comptabilisation, comptes par défaut) : à faire valider.
-3. **Flux de trésorerie** — dépend de 2 et du rapprochement bancaire.
+3. ~~Flux de trésorerie~~ — version à deux vues faite le 11 décembre; un flux comptable dépend de 2 et du rapprochement bancaire.
 4. **Création de session Stripe Checkout** — action financière externe : exige le « oui » de Matt par item, jamais préparée sans lui.
 5. **Livraison/acceptation de devis** — l'envoi exige un « oui » par devis; l'acceptation exige le portail client publié (`docs/client-portal-publication-gate.md`).
-6. **Vente par client/produit, OFX, multi-devises, sélecteur d'entreprise** — après ce qui précède.
+6. **Ventes par produit (client : fait), OFX, multi-devises, sélecteur d'entreprise** — après ce qui précède.
 
 ## Ce que cet audit ne dit pas
 - Pas de test d'une instance réelle, pas de comparaison avec une version courante de Wave (les articles Wave cités dans `RECEIPT_EVIDENCE_AND_WAVE_COMPARISON_2026-12-06.md` datent du 6 décembre).

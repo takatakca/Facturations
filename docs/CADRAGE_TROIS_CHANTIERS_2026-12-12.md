@@ -94,3 +94,6 @@ Préparation indépendante des décisions de Matt : `tests/tenant-scope-static.t
 
 ## Suivi — état de la liste de finalisation (12 décembre 2026)
 `docs/FINALISATION_ETAT_2026-12-12.md` remet à jour les 28 items de `docs/FINALISATION.md` (verrou 001–060, « WAVE_BUSINESS_ID manquant » périmé, preuves par brouillon #255–#269) et sépare IMPLÉMENTÉ / TESTÉ / NON TESTÉ / BLOQUÉ. Documentation seulement : aucun code d’exécution modifié, rien vérifié en production.
+
+## Suivi — garde statique d’accessibilité / mobile (12 décembre 2026)
+`tests/accessibility-static.test.js` (sans base, sans réseau) vérifie, pour chacune des pages HTML produites par `app.js`/`src/` (23 modules) : `lang` sur chaque `<html>`, `viewport` et `<title>`, un repère `<main>`, zoom non bloqué (`user-scalable`/`maximum-scale`), aucun `tabindex` positif, `alt` sur toute image, et un libellé (`<label>` englobant, `for=`/`id` ou `aria-label`) pour chaque contrôle visible. Exception écrite : les 3 pages-refus d’une phrase (banque, grand livre, revue des reçus) n’exigent pas de viewport. Détecteur testé non vacueux. **Ne remplace pas** la revue accessibilité/mobile en staging (item 20, toujours BLOQUÉ) ni un audit WCAG : contrastes, ordre de focus réel, lecteurs d’écran et rendu mobile ne sont pas prouvés.

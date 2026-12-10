@@ -26,7 +26,7 @@ Légende : **IMPLÉMENTÉ** (code sur `main`), **TESTÉ** (test automatisé ou C
 | 14–15 `ops:prepare-db` 60/60, `check:runtime-db` | BLOQUÉ | opérateur (action sur la base isolée, jamais un effet de fusion) |
 | 16, 18 OWNER + MFA, exercice de récupération | BLOQUÉ | Matt présent |
 | 17 Sauvegarde chiffrée + restauration réelle | BLOQUÉ | opérateur (la restauration CI ne prouve pas la production) |
-| 20 Accessibilité / mobile en staging | BLOQUÉ | après le déploiement |
+| 20 Accessibilité / mobile en staging | BLOQUÉ (revue réelle) ; bases HTML gardées en statique par le brouillon #271 | après le déploiement |
 | 21 Revue légale et fiscale (TPS 5 % / TVQ 9,975 % seulement) | BLOQUÉ | professionnel externe ; aucune facture réelle avant |
 | 22 Émission native | IMPLÉMENTÉ côté code (brouillon → approbation → émission) mais **non homologué** ; réconciliation 047/SMTP (issue #182) | Matt |
 | 23–25 Courriel, paiement, intégration TAKATAK | BLOQUÉ | aucun envoi, débit ni remboursement sans le « oui » de Matt par item |

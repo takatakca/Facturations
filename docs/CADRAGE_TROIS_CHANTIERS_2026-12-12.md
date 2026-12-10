@@ -130,3 +130,6 @@ Préparation indépendante des décisions de Matt : `tests/tenant-scope-static.t
 
 ## Suivi — liste de revue #280–#281 (12 décembre 2026)
 `docs/REVUE_BROUILLONS_280_281_2026-12-12.md` décrit #280 (périmètre du rôle d’exécution) et #281 (hygiène du dépôt public), rappelle le constat de courriel réel à trancher par Matt et précise qu’aucun essai de fusion combinée n’a été refait au-delà de #278.
+
+## Suivi — hygiène du conteneur et des exclusions (12 décembre 2026)
+`tests/container-hygiene-static.test.js` : le `Dockerfile` n’embarque que `package.json`, `package-lock.json`, `app.js`, `src`, `db`, `ops`, `scripts` (liste explicite, pas de `COPY . .`), s’exécute sous `USER node`, installe `npm ci --omit=dev`, ne définit aucun `ENV`/`ARG` de type secret ; `.gitignore` et `.dockerignore` excluent `.env*`, clés et certificats. Analyse statique : l’image n’est pas construite ni scannée (hors preuve : build réel, scan de vulnérabilités).

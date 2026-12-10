@@ -133,3 +133,6 @@ Préparation indépendante des décisions de Matt : `tests/tenant-scope-static.t
 
 ## Suivi — hygiène du conteneur et des exclusions (12 décembre 2026)
 `tests/container-hygiene-static.test.js` : le `Dockerfile` n’embarque que `package.json`, `package-lock.json`, `app.js`, `src`, `db`, `ops`, `scripts` (liste explicite, pas de `COPY . .`), s’exécute sous `USER node`, installe `npm ci --omit=dev`, ne définit aucun `ENV`/`ARG` de type secret ; `.gitignore` et `.dockerignore` excluent `.env*`, clés et certificats. Analyse statique : l’image n’est pas construite ni scannée (hors preuve : build réel, scan de vulnérabilités).
+
+## Suivi — liste de revue #283 et essai combiné (12 décembre 2026)
+`docs/REVUE_BROUILLONS_283_2026-12-12.md` décrit #283 et consigne l’essai de fusion combinée local de #255–#283 sur `main` d3a4647 : 691 tests, 690 réussis, 0 échec, 1 ignoré, migrations 001–060 PASS ; conflits de texte seulement. Aucune PR fusionnée.

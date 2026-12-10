@@ -121,3 +121,6 @@ Préparation indépendante des décisions de Matt : `tests/tenant-scope-static.t
 
 ## Suivi — liste de revue #276–#278 et essai combiné (12 décembre 2026)
 `docs/REVUE_BROUILLONS_276_278_2026-12-12.md` décrit #276–#278 et consigne l’essai de fusion combinée local de #255–#278 sur `main` d3a4647 : 682 tests, 681 réussis, 0 échec, 1 ignoré, migrations 001–060 PASS. Documentation seulement ; rien fusionné, rien vérifié en production.
+
+## Suivi — périmètre du rôle d’exécution (12 décembre 2026)
+`tests/runtime-role-scope.integration.test.js` (PostgreSQL jetable, `psql`) : après migrations 001–060 et `ops/runtime-db-grants.sql`, le rôle d’exécution n’est ni superutilisateur, ni créateur de base/rôle, ni réplication, ni contournement RLS ; il n’appartient à aucun rôle (donc ni `pg_execute_server_program` ni lecture de fichiers serveur) ; il a CONNECT et USAGE sur `public` mais ni CREATE (base ou schéma) ni TEMPORARY ; il ne peut pas `SET ROLE`, créer de table temporaire, de schéma ou de rôle, lancer `COPY … TO PROGRAM`, ni lire `pg_authid` ; aucune séquence n’est modifiable par `setval`, et seule la séquence des événements de récupération MFA (cérémonie d’opérateur) lui est inutilisable (exception écrite). **Ne prouve pas** la production ni le rôle propriétaire.

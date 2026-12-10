@@ -11,6 +11,8 @@ const root = path.join(__dirname, '..');
 const files = ['app.js', ...fs.readdirSync(path.join(root, 'src')).filter((f) => f.endsWith('.js')).map((f) => 'src/' + f)];
 // fichier -> nombre exact d'occurrences de `process.env` autorisées
 const ALLOWED = { 'src/config.js': 3, 'src/postgres-runtime-security.js': 1, 'src/receipt-ocr.js': 1, 'app.js': 2 };
+// Optionnel : introduit par le brouillon #255 (identifiant de build dans /health) ; absent de main tant que non fusionné.
+const OPTIONAL = { 'src/build-info.js': 1 };
 const count = (t) => (t.match(/process\.env/g) || []).length;
 const risky = (t) => [
   /JSON\.stringify\(\s*process\.env/, /console\.\w+\([^)]*process\.env/, /\.\.\.\s*process\.env/,
@@ -20,6 +22,7 @@ const risky = (t) => [
 test('process.env n\'est lu que dans les fichiers et les nombres autorisés', () => {
   const found = {};
   for (const f of files) { const n = count(fs.readFileSync(path.join(root, f), 'utf8')); if (n) found[f] = n; }
+  for (const [f, n] of Object.entries(OPTIONAL)) if (found[f] === n) delete found[f];
   assert.deepEqual(found, ALLOWED);
 });
 

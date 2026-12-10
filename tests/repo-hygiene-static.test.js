@@ -10,8 +10,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
+// Ce fichier est exclu de l'analyse : il contient volontairement des échantillons pour le test du détecteur.
 const root = path.join(__dirname, '..');
-const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean).filter((f) => f !== 'package-lock.json');
+const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean).filter((f) => f !== 'package-lock.json' && f !== 'tests/repo-hygiene-static.test.js');
 
 const PATTERNS = {
   'clé privée': /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----/,

@@ -25,6 +25,7 @@ const COPY = Object.freeze({
     price: 'Prix unitaire ($ CAD)', taxable: 'Appliquer TPS 5 % et TVQ 9,975 %', notes: 'Notes (facultatif)', save: 'Enregistrer le devis (brouillon)',
     list: 'Devis enregistrés', none: 'Aucun devis.', total: 'Total', status: 'État', approve: 'Approuver en interne', convert: 'Créer un brouillon de facture', converted: 'Brouillon créé', noCustomer: 'Aucun client : créez-en un dans le répertoire clients.',
     oneLine: 'Une seule ligne par devis dans cette version.',
+    err_expired: 'Ce devis est expiré : aucun brouillon n’a été créé.', err_state: 'Action refusée : l’état du devis ne le permet pas (approbation interne requise, ou déjà traité).', err_integrity: 'Refusé : le contenu enregistré de ce devis ne correspond plus à son empreinte. Aucun brouillon créé; avertir l’administrateur.', err_invalid: 'Devis invalide : vérifiez les champs (dates, montants, client).',
     DRAFT: 'Brouillon', INTERNALLY_APPROVED: 'Approuvé en interne', ISSUED_AS_QUOTE: 'Envoyé', ACCEPTED: 'Accepté', REFUSED: 'Refusé', EXPIRED: 'Expiré', CONVERTED: 'Converti',
   },
   en: {
@@ -34,6 +35,7 @@ const COPY = Object.freeze({
     price: 'Unit price (CAD $)', taxable: 'Apply GST 5% and QST 9.975%', notes: 'Notes (optional)', save: 'Save quote (draft)',
     list: 'Saved quotes', none: 'No quote.', total: 'Total', status: 'Status', approve: 'Approve internally', convert: 'Create an invoice draft', converted: 'Draft created', noCustomer: 'No customer: create one in the customer directory.',
     oneLine: 'One line per quote in this version.',
+    err_expired: 'This quote has expired: no draft was created.', err_state: 'Action refused: the quote state does not allow it (internal approval required, or already handled).', err_integrity: 'Refused: this quote’s stored content no longer matches its fingerprint. No draft created; notify the administrator.', err_invalid: 'Invalid quote: check the fields (dates, amounts, customer).',
     DRAFT: 'Draft', INTERNALLY_APPROVED: 'Internally approved', ISSUED_AS_QUOTE: 'Sent', ACCEPTED: 'Accepted', REFUSED: 'Refused', EXPIRED: 'Expired', CONVERTED: 'Converted',
   },
   es: {
@@ -43,6 +45,7 @@ const COPY = Object.freeze({
     price: 'Precio unitario ($ CAD)', taxable: 'Aplicar TPS 5 % y TVQ 9,975 %', notes: 'Notas (opcional)', save: 'Guardar presupuesto (borrador)',
     list: 'Presupuestos guardados', none: 'Ningún presupuesto.', total: 'Total', status: 'Estado', approve: 'Aprobar internamente', convert: 'Crear un borrador de factura', converted: 'Borrador creado', noCustomer: 'Sin clientes: cree uno en el directorio de clientes.',
     oneLine: 'Una sola línea por presupuesto en esta versión.',
+    err_expired: 'Este presupuesto venció: no se creó ningún borrador.', err_state: 'Acción rechazada: el estado del presupuesto no lo permite (requiere aprobación interna, o ya procesado).', err_integrity: 'Rechazado: el contenido guardado de este presupuesto ya no coincide con su huella. No se creó ningún borrador; avise al administrador.', err_invalid: 'Presupuesto no válido: revise los campos (fechas, importes, cliente).',
     DRAFT: 'Borrador', INTERNALLY_APPROVED: 'Aprobado internamente', ISSUED_AS_QUOTE: 'Enviado', ACCEPTED: 'Aceptado', REFUSED: 'Rechazado', EXPIRED: 'Vencido', CONVERTED: 'Convertido',
   },
 });
@@ -55,8 +58,11 @@ function reply(res, status, type, body, extra = {}) {
 const deny = (res, status) => reply(res, status, 'text/plain; charset=utf-8', 'Quotes unavailable');
 const csrfFor = (key, token) => crypto.createHmac('sha256', key).update('facturations-quotes-v1:').update(token).digest('base64url');
 
-function renderPage({ quotes, customers, lang = 'fr', csrf }) {
-  if (!Object.hasOwn(COPY, lang) || !Array.isArray(quotes) || !Array.isArray(customers) ||
+const ERRORS = Object.freeze({ QUOTE_EXPIRED: 'expired', QUOTE_NOT_APPROVED: 'state', INVALID_TRANSITION: 'state', SNAPSHOT_INTEGRITY: 'integrity' });
+const ERROR_KEYS = Object.freeze(['expired', 'state', 'integrity', 'invalid']);
+
+function renderPage({ quotes, customers, lang = 'fr', csrf, error = null }) {
+  if (!Object.hasOwn(COPY, lang) || (error !== null && !ERROR_KEYS.includes(error)) || !Array.isArray(quotes) || !Array.isArray(customers) ||
       quotes.length > 100 || customers.length > 200 || !CSRF.test(csrf || '')) {
     throw new TypeError('Private quotes page required');
   }
@@ -67,7 +73,7 @@ function renderPage({ quotes, customers, lang = 'fr', csrf }) {
 <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="intent" value="CONVERT"><input type="hidden" name="qid" value="${q.id}"><button type="submit" class="small">${t.convert}</button></form>` : (q.converted ? t.converted : '');
     const action = convertAction || (q.state === 'DRAFT' ? `<form method="post" action="/internal/quotes?lang=${lang}" class="inline">
 <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="intent" value="APPROVE"><input type="hidden" name="qid" value="${q.id}"><button type="submit" class="small">${t.approve}</button></form>` : '');
-    return `<tr><td>${escapeHtml(q.customerName)}</td><td>${escapeHtml(q.description)}</td><td>${escapeHtml(q.expiresOn)}</td><td>${q.totalCents === null ? '—' : `${(q.totalCents / 100).toFixed(2)} $`}</td><td>${t[q.state]}</td><td>${action}</td></tr>`;
+    return `<tr><td data-l="${t.customer}">${escapeHtml(q.customerName)}</td><td data-l="${t.description}">${escapeHtml(q.description)}</td><td data-l="${t.expires}">${escapeHtml(q.expiresOn)}</td><td data-l="${t.total}">${q.totalCents === null ? '—' : `${(q.totalCents / 100).toFixed(2)} $`}</td><td data-l="${t.status}">${t[q.state]}</td><td>${action}</td></tr>`;
   }).join('');
   const options = customers.map((c) => {
     if (!UUID.test(c.id)) throw new TypeError('Invalid customer row');
@@ -85,8 +91,8 @@ function renderPage({ quotes, customers, lang = 'fr', csrf }) {
 <label>${t.notes}<textarea name="notes" maxlength="1000" rows="3"></textarea></label>
 <button type="submit">${t.save}</button></form>`;
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t.title} — GROUPE TAKATAK</title><style>
-:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#192a44;background:#f3f6fa}*{box-sizing:border-box}body{margin:0}main{max-width:1080px;margin:auto;padding:clamp(18px,4vw,50px)}header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px}.brand{font-weight:800;color:#164b9b;letter-spacing:.1em}nav{display:flex;gap:18px}a{color:#164b9b;font-weight:700}h1{font-size:clamp(1.8rem,4vw,2.7rem)}.panel{background:#fff;border:1px solid #dce5ef;border-radius:16px;padding:clamp(18px,3vw,30px);margin:20px 0}.notice{border-left:4px solid #164b9b;background:#eaf1ff;padding:16px;border-radius:8px;line-height:1.5}.muted{color:#5a6b85}label{font-weight:650;display:block;margin-top:16px}.check{font-weight:500}input:not([type=checkbox]),select,textarea{display:block;width:100%;padding:11px;margin-top:5px;border:1px solid #b3c2d6;border-radius:8px;font:inherit}button{background:#164b9b;color:#fff;border:0;border-radius:9px;padding:12px 18px;margin-top:20px;font:inherit;font-weight:700;cursor:pointer}button.small{padding:7px 10px;margin:2px;font-size:.9rem}form.inline{display:inline}a:focus-visible,input:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #3567b7;outline-offset:3px}table{border-collapse:collapse;width:100%;min-width:680px}th,td{text-align:left;border-bottom:1px solid #e2e9f2;padding:12px;vertical-align:middle}.scroll{overflow-x:auto}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}@media(max-width:650px){.grid{grid-template-columns:1fr}}
-</style></head><body><main><header><div class="brand">GROUPE TAKATAK</div><nav><a href="/internal/dashboard?lang=${lang}">${t.dashboard}</a>${languageNav('/internal/quotes', lang, null)}</nav></header><h1>${t.title}</h1><p class="notice">${t.notice}</p>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#192a44;background:#f3f6fa}*{box-sizing:border-box}body{margin:0}main{max-width:1080px;margin:auto;padding:clamp(18px,4vw,50px)}header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px}.brand{font-weight:800;color:#164b9b;letter-spacing:.1em}nav{display:flex;gap:18px}a{color:#164b9b;font-weight:700}h1{font-size:clamp(1.8rem,4vw,2.7rem)}.panel{background:#fff;border:1px solid #dce5ef;border-radius:16px;padding:clamp(18px,3vw,30px);margin:20px 0}.notice{border-left:4px solid #164b9b;background:#eaf1ff;padding:16px;border-radius:8px;line-height:1.5}.muted{color:#5a6b85}.err{border-left-color:#b3261e;background:#fdecea}label{font-weight:650;display:block;margin-top:16px}.check{font-weight:500}input:not([type=checkbox]),select,textarea{display:block;width:100%;padding:11px;margin-top:5px;border:1px solid #b3c2d6;border-radius:8px;font:inherit}button{background:#164b9b;color:#fff;border:0;border-radius:9px;padding:12px 18px;margin-top:20px;font:inherit;font-weight:700;cursor:pointer}button.small{padding:7px 10px;margin:2px;font-size:.9rem}form.inline{display:inline}a:focus-visible,input:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #3567b7;outline-offset:3px}table{border-collapse:collapse;width:100%;min-width:680px}th,td{text-align:left;border-bottom:1px solid #e2e9f2;padding:12px;vertical-align:middle}.scroll{overflow-x:auto}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}@media(max-width:650px){.grid{grid-template-columns:1fr}table{min-width:0}thead{display:none}table,tbody,tr,td{display:block}tr{border-bottom:2px solid #dce5ef;padding:8px 0}td{border:0;padding:4px 0}td[data-l]::before{content:attr(data-l) ' : ';font-weight:700;color:#5a6b85}}
+</style></head><body><main><header><div class="brand">GROUPE TAKATAK</div><nav><a href="/internal/dashboard?lang=${lang}">${t.dashboard}</a>${languageNav('/internal/quotes', lang, null)}</nav></header><h1>${t.title}</h1><p class="notice">${t.notice}</p>${error ? `<p class="notice err" role="alert">${escapeHtml(t['err_' + error])}</p>` : ''}
 <section class="panel"><h2>${t.new}</h2>${form}</section>
 <section class="panel"><h2>${t.list}</h2><div class="scroll"><table><thead><tr><th>${t.customer}</th><th>${t.description}</th><th>${t.expires}</th><th>${t.total}</th><th>${t.status}</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="6">${t.none}</td></tr>`}</tbody></table></div></section></main></body></html>`;
 }
@@ -130,9 +136,10 @@ function attachBrowserQuotes(server, { origin, businessId, encryptionKeyHex, sta
     try { url = new URL(req.url, 'http://localhost'); } catch { return previous(req, res); }
     if (url.pathname !== '/internal/quotes') return previous(req, res);
     if (!['GET', 'POST'].includes(req.method)) return deny(res, 405);
-    if (url.hash || [...url.searchParams.keys()].some(k => k !== 'lang' || url.searchParams.getAll(k).length !== 1)) return deny(res, 422);
+    if (url.hash || [...url.searchParams.keys()].some(k => !['lang', 'err'].includes(k) || url.searchParams.getAll(k).length !== 1)) return deny(res, 422);
     const lang = url.searchParams.get('lang') || 'fr';
-    if (!Object.hasOwn(COPY, lang)) return deny(res, 422);
+    const err = url.searchParams.get('err');
+    if (!Object.hasOwn(COPY, lang) || (err !== null && !ERROR_KEYS.includes(err))) return deny(res, 422);
     if (req.headers.authorization !== undefined || req.headers['x-admin-key'] !== undefined) return deny(res, 401);
     const token = readStaffSessionCookie(req.headers.cookie);
     if (!token) return deny(res, 401);
@@ -148,12 +155,12 @@ function attachBrowserQuotes(server, { origin, businessId, encryptionKeyHex, sta
       const csrf = csrfFor(key, token);
       if (req.method === 'GET') {
         const [quotes, customers] = await Promise.all([quoteStore.listQuotes(access), loadCustomers()]);
-        return reply(res, 200, 'text/html; charset=utf-8', renderPage({ quotes, customers, lang, csrf }));
+        return reply(res, 200, 'text/html; charset=utf-8', renderPage({ quotes, customers, lang, csrf, error: err }));
       }
       const params = await readForm(req);
       const supplied = params.get('csrf');
       if (!CSRF.test(supplied || '') || !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(csrf))) return deny(res, 403);
-      const back = () => reply(res, 303, 'text/plain; charset=utf-8', '', { Location: `/internal/quotes?lang=${lang}` });
+      const back = (error = null) => reply(res, 303, 'text/plain; charset=utf-8', '', { Location: `/internal/quotes?lang=${lang}${error ? `&err=${error}` : ''}` });
       const intent = params.get('intent');
       if (intent === 'CREATE') {
         await quoteStore.createQuote({ ...access, ...buildCreate(params, await loadCustomers(), now().toISOString().slice(0, 10)) });
@@ -173,6 +180,9 @@ function attachBrowserQuotes(server, { origin, businessId, encryptionKeyHex, sta
       }
       return deny(res, 422);
     } catch (error) {
+      if (error instanceof QuoteError && req.method === 'POST' && [409, 422, 503].includes(error.statusCode) && error.code !== 'OWNER_AUTH_REQUIRED') {
+        return reply(res, 303, 'text/plain; charset=utf-8', '', { Location: `/internal/quotes?lang=${lang}&err=${ERRORS[error.code] || 'invalid'}` });
+      }
       if (error instanceof QuoteError && [401, 403, 404, 409, 422].includes(error.statusCode)) return deny(res, error.statusCode);
       if ([400, 413, 422].includes(error)) return deny(res, error);
       return deny(res, 503);

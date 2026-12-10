@@ -1,3 +1,11 @@
+## MISE À JOUR — 10 décembre 2026, après PR #235–#238 (main b916b80)
+
+- Fonctions OWNER ajoutées et fusionnées, **brouillons/usage interne seulement** : `/internal/recurring` (modèles récurrents, migration 057), `/internal/quotes` (devis, migration 058; conversion d'un devis approuvé en brouillon de facture, migration 059), `/internal/incidents` (registre Loi 25, 052). Aucune ne livre, n'émet, n'envoie ni ne facture.
+- Verrou des migrations : **059** (001–059). Aucune de ces migrations n'est appliquée en production : `ops:prepare-db` (59/59) reste une action opérateur sur la base dédiée.
+- Preuve navigateur locale du parcours devis (`scripts/browser-smoke-quotes.js`, Chromium via Playwright, PostgreSQL jetable, données synthétiques) : création, approbation interne, conversion en brouillon, refus si expiré, refus si le contenu enregistré est altéré, requête scriptée bloquée par la CSP. Ce n'est pas une preuve de production ni de CI (Playwright n'est pas une dépendance du dépôt; le script est lancé à la main).
+- Textes de rappel FR/EN/ES : proposés dans `docs/RAPPELS_TEXTES_POUR_VALIDATION_2026-12-10.md`, non branchés. Rappels de paiement NON construits : décisions de Matt requises (facture jamais payée = `NO_EVIDENCE`, langue du client, validation des textes).
+- Toujours NO-GO production : Coolify, SHA servi, base dédiée 59/59, OWNER/MFA réel, sauvegarde/restauration réelle, clé du coffre, SMTP, Loi 25 et validation fiscale.
+
 ## MISE À JOUR — 9 décembre 2026, après fusion PR #229
 
 - Main au merge : `963b8946165e0e5921bc20332bc18cdf7360e7c5`. PR #229 fusionnée. HEAD corrigé `f3f302f371bda5f0d7eeb25e2a527a7b1775f75a` a passé les cinq checks obligatoires du ruleset avec l'application GitHub Actions 15368 : test (20), test (22), runtime-db-privileges, chrome-mfa-postgres, chromium-smoke. Les cinq checks post-merge sur le SHA main `963b894` sont aussi SUCCESS.

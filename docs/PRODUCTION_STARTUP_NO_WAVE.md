@@ -25,6 +25,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
    Aucun de ces secrets ou valeurs de locataire ne doit être committé ou transmis dans les journaux publics.
 3. Déployer le conteneur à partir du SHA autorisé. Si le terminal reste inaccessible lorsque le conteneur est `unhealthy` faute de schéma, utiliser **l'exécution de commande administrative sur le conteneur prévu à cet effet**, plutôt que désactiver les gardes de sécurité. L'application sans base migrée n'est pas `ready`.
 4. Pour préparer **uniquement la base Facturations**, donner au processus opérateur `FACTURATIONS_MIGRATION_DATABASE_URL` (compte migrateur distinct), `FACTURATIONS_RUNTIME_DB_ROLE`, `FACTURATIONS_RUNTIME_DB_PASSWORD`. Sauvegarde et contrôle du nom de base avant tout changement.
+   Pour `npm run check:runtime-db` (contrôle des privilèges, lecture seule), l'opérateur fournit `FACTURATIONS_RUNTIME_DATABASE_URL` : l'URL du **rôle runtime** de la base dédiée (jamais celle du migrateur); le script échoue avec `FACTURATIONS_RUNTIME_DATABASE_URL_REQUIRED` si elle est absente. Valeur privée, jamais committée.
 5. Commandes opérateur, uniquement dans la ressource dédiée, après contrôle de l'accès et autorisation :
    ```bash
    npm run check:migrations

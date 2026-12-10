@@ -127,3 +127,6 @@ Préparation indépendante des décisions de Matt : `tests/tenant-scope-static.t
 
 ## Suivi — hygiène du dépôt public (12 décembre 2026)
 `tests/repo-hygiene-static.test.js` analyse tous les fichiers suivis par git (hors `package-lock.json`) : clés privées, jetons GitHub/Slack/AWS/Stripe live/webhook, Bearer longs, URL PostgreSQL à mot de passe vers un hôte non local/synthétique, courriels hors domaines synthétiques, fichiers `.env`/clés/sauvegardes suivis. Résultat : aucun secret ni jeton. **Constat résiduel, non corrigé** : `docs/CARTE-WAVE-2026-12-04.md` contient une adresse courriel réelle (exception écrite dans le test, unique et vérifiée comme encore nécessaire). Décision de Matt : expurger ou conserver ; la purge de l’historique git est une décision distincte. Heuristique seulement : ne remplace pas une analyse de secrets dédiée.
+
+## Suivi — liste de revue #280–#281 (12 décembre 2026)
+`docs/REVUE_BROUILLONS_280_281_2026-12-12.md` décrit #280 (périmètre du rôle d’exécution) et #281 (hygiène du dépôt public), rappelle le constat de courriel réel à trancher par Matt et précise qu’aucun essai de fusion combinée n’a été refait au-delà de #278.

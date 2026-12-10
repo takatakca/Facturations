@@ -36,6 +36,8 @@ const { createRecurringInvoiceStore } = require('./src/recurring-invoice-store')
 const { createRecurringScheduler } = require('./src/recurring-scheduler');
 const { attachBrowserRecurringInvoices } = require('./src/browser-recurring-invoices');
 const { createQuoteStore } = require('./src/quote-store');
+const { createReportsStore } = require('./src/reports-store');
+const { attachBrowserReports } = require('./src/browser-reports');
 const { attachBrowserQuotes } = require('./src/browser-quotes');
 const { createCustomerContactStore } = require('./src/customer-contact-store');
 const { createApprovalLedger } = require('./src/approval-ledger');
@@ -70,6 +72,7 @@ if (require.main === module) {
   let incidentStore = null;
   let recurringStore = null;
   let quoteStore = null;
+  let reportsStore = null;
   let customerContactStore = null;
   let approvalLedger = null;
   let clientPortalAuthStore = null;
@@ -115,6 +118,7 @@ if (require.main === module) {
     customerDirectory = createCustomerDirectory({ pool, businessId: config.businessId });
     if (config.browserOrigin) productCatalog = createCatalogStore({ pool, businessId: config.businessId });
     if (config.browserOrigin) incidentStore = createIncidentStore({ pool, businessId: config.businessId });
+    if (config.browserOrigin) reportsStore = createReportsStore({ pool, businessId: config.businessId });
     if (config.browserOrigin) quoteStore = createQuoteStore({ pool, businessId: config.businessId, draftStore });
     if (config.browserOrigin) recurringStore = createRecurringInvoiceStore({ pool, businessId: config.businessId, draftStore });
     if (config.browserOrigin && config.receiptVault) {
@@ -167,6 +171,9 @@ if (require.main === module) {
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, contactStore: customerContactStore });
     attachBrowserProductCatalog(server, { origin: config.browserOrigin, businessId: config.businessId,
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, catalogStore: productCatalog });
+    if (reportsStore) attachBrowserReports(server, {
+      origin: config.browserOrigin, businessId: config.businessId, staffAuthStore, reportsStore,
+    });
     if (quoteStore) attachBrowserQuotes(server, {
       origin: config.browserOrigin, businessId: config.businessId,
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, quoteStore, customerDirectory,

@@ -1,0 +1,156 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const crypto = require('node:crypto');
+const { once } = require('node:events');
+const { attachBrowserQuotes, renderPage, csrfFor, buildCreate } = require('../src/browser-quotes');
+const { createQuoteStore, QuoteError } = require('../src/quote-store');
+
+const ORIGIN = 'https://facturations.example.test';
+const BUSINESS = 'fictional-quote-business';
+const TOKEN = 'T'.repeat(43);
+const OWNER = '11111111-1111-4111-8111-111111111111';
+const CUSTOMER = '33333333-3333-4333-8333-333333333333';
+const QUOTE = '44444444-4444-4444-8444-444444444444';
+const KEY_HEX = 'ef'.repeat(32);
+const customers = [{ id: CUSTOMER, name: 'Client <b>Test</b>', email: 'client@example.test', address: null }];
+const csrfKey = crypto.createHmac('sha256', Buffer.from(KEY_HEX, 'hex')).update('facturations-quotes-csrf-key-v1').digest();
+const csrf = csrfFor(csrfKey, TOKEN);
+
+test('buildCreate produces a quote payload with legal taxes only and rejects odd forms', () => {
+  const params = new URLSearchParams({ csrf, intent: 'CREATE', customer: CUSTOMER, expires: '2027-03-01', description: 'Projet synthétique',
+    quantity: '3', price: '100.00', taxable: '1', notes: '' });
+  const built = buildCreate(params, customers, '2027-02-01');
+  assert.equal(built.expiresOn, '2027-03-01');
+  assert.equal(built.payload.lines[0].unitPriceCents, 10000);
+  assert.deepEqual(built.payload.taxes.map(t => [t.code, t.rateMilliPercent]), [['TPS', 5000], ['TVQ', 9975]]);
+  for (const mutate of [p => p.set('customer', '55555555-5555-4555-8555-555555555555'), p => p.set('price', '1.999'),
+    p => p.set('expires', '01/03/2027'), p => p.append('surprise', '1')]) {
+    const bad = new URLSearchParams(params); mutate(bad);
+    assert.throws(() => buildCreate(bad, customers, '2027-02-01'), n => n === 422);
+  }
+});
+
+test('page escapes data, is trilingual and states that nothing is sent to the customer', () => {
+  const quotes = [{ id: QUOTE, state: 'DRAFT', expiresOn: '2027-03-01', customerName: '<script>x</script>', totalCents: 1150, description: '<b>d</b>' }];
+  for (const [lang, rx] of [['fr', /n’envoie rien au client/], ['en', /sends nothing to the customer/], ['es', /no envía nada al cliente/]]) {
+    const html = renderPage({ quotes, customers, lang, csrf });
+    assert.match(html, rx);
+    assert.ok(!html.includes('<script>x') && !html.includes('<b>d</b>'));
+    assert.match(html, /value="APPROVE"/);
+  }
+  const approved = renderPage({ quotes: [{ ...quotes[0], state: 'INTERNALLY_APPROVED' }], customers, lang: 'en', csrf });
+  assert.ok(!approved.includes('value="APPROVE"'));
+  assert.throws(() => renderPage({ quotes: [], customers: [], lang: 'de', csrf }), TypeError);
+});
+
+async function withServer({ role = 'OWNER', calls = [] } = {}, run) {
+  const server = http.createServer((req, res) => { res.writeHead(404); res.end('previous'); });
+  attachBrowserQuotes(server, {
+    origin: ORIGIN, businessId: BUSINESS, encryptionKeyHex: KEY_HEX, now: () => new Date('2027-02-01T12:00:00Z'),
+    staffAuthStore: { async getSession(token) { return token === TOKEN ? { id: OWNER, businessId: BUSINESS, role } : null; } },
+    customerDirectory: { async listCustomers() { return { customers }; } },
+    quoteStore: {
+      async listQuotes() { calls.push('list'); return []; },
+      async createQuote(v) { calls.push(['create', v]); return { id: QUOTE }; },
+      async approveInternally(v) { calls.push(['approve', v]); return { id: QUOTE }; },
+    },
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try { return await run(`http://127.0.0.1:${server.address().port}`, calls); } finally { server.close(); }
+}
+function request(base, path, { method = 'GET', headers = {}, body } = {}) {
+  const url = new URL(base + path);
+  return new Promise((resolve, reject) => {
+    const req = http.request({ hostname: url.hostname, port: url.port, path: url.pathname + url.search, method, headers }, (res) => {
+      res.resume();
+      res.on('end', () => resolve({ status: res.statusCode, headers: { get: n => res.headers[n.toLowerCase()] ?? null } }));
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+const cookie = { Cookie: `__Host-facturations-session=${TOKEN}` };
+const post = (base, body, headers = {}) => request(base, '/internal/quotes?lang=en', {
+  method: 'POST',
+  headers: { ...cookie, Origin: ORIGIN, Host: new URL(ORIGIN).host, 'Content-Type': 'application/x-www-form-urlencoded', ...headers },
+  body: body.toString(),
+});
+
+test('routes deny unauthenticated and non-OWNER access', async () => {
+  await withServer({}, async (base, calls) => {
+    assert.equal((await request(base, '/internal/quotes')).status, 401);
+    assert.equal((await request(base, '/internal/quotes', { headers: { ...cookie, 'X-Admin-Key': 'k' } })).status, 401);
+    assert.equal((await request(base, '/internal/quotes?lang=de', { headers: cookie })).status, 422);
+    assert.equal((await request(base, '/internal/quotes?lang=fr', { headers: cookie })).status, 200);
+    assert.deepEqual(calls, ['list']);
+  });
+  await withServer({ role: 'STAFF' }, async (base) => {
+    assert.equal((await request(base, '/internal/quotes', { headers: cookie })).status, 403);
+  });
+});
+
+test('POST needs same origin and CSRF; create and approve are strict', async () => {
+  await withServer({}, async (base, calls) => {
+    const create = new URLSearchParams({ csrf, intent: 'CREATE', customer: CUSTOMER, expires: '2027-03-01', description: 'Service',
+      quantity: '1', price: '50', taxable: '1', notes: '' });
+    assert.equal((await post(base, create, { Origin: 'https://evil.example.test' })).status, 403);
+    const badCsrf = new URLSearchParams(create); badCsrf.set('csrf', 'B'.repeat(43));
+    assert.equal((await post(base, badCsrf)).status, 403);
+    assert.deepEqual(calls, []);
+    assert.equal((await post(base, create)).status, 303);
+    assert.equal(calls[0][1].payload.invoiceDate, '2027-02-01');
+    assert.equal((await post(base, new URLSearchParams({ csrf, intent: 'APPROVE', qid: QUOTE }))).status, 303);
+    assert.equal(calls[1][1].quoteId, QUOTE);
+    assert.equal((await post(base, new URLSearchParams({ csrf, intent: 'APPROVE', qid: QUOTE, extra: '1' }))).status, 422);
+    for (const intent of ['SEND', 'ACCEPT', 'CONVERT']) {
+      assert.equal((await post(base, new URLSearchParams({ csrf, intent, qid: QUOTE }))).status, 422);
+    }
+  });
+});
+
+const databaseUrl = process.env.FACTURATIONS_TEST_DATABASE_URL;
+test('PostgreSQL: quotes are immutable, OWNER-only, tenant-scoped and approve once', { skip: !databaseUrl }, async () => {
+  const { Pool } = require('pg');
+  const { createStaffAuthStore } = require('../src/staff-auth-store');
+  const { createDraftStore } = require('../src/draft-store');
+  assert.equal(new URL(databaseUrl).pathname, '/facturations_test');
+  const pool = new Pool({ connectionString: databaseUrl });
+  const businessId = 'quote-test-' + crypto.randomUUID();
+  const staff = createStaffAuthStore({ pool, businessId });
+  const draftStore = createDraftStore({ pool, businessId });
+  const store = createQuoteStore({ pool, businessId, now: () => new Date('2027-02-01T12:00:00Z') });
+  const payload = { currency: 'CAD', customer: { name: 'Client Synthetic', email: 'quote-client@example.test', address: null },
+    invoiceDate: '2027-02-01', dueDate: '2027-02-01', notes: null,
+    lines: [{ description: 'Service', quantity: 2, unitPriceCents: 5000, discountCents: 0, taxable: true }],
+    taxes: [{ code: 'TPS', label: 'TPS', rateMilliPercent: 5000 }, { code: 'TVQ', label: 'TVQ', rateMilliPercent: 9975 }] };
+  try {
+    const owner = await staff.createPendingStaff({ email: 'owner@example.test', password: 'fictional-strong-password-2026', role: 'OWNER' });
+    await pool.query('UPDATE facturations_staff_users SET email_verified_at=now() WHERE business_id=$1 AND id=$2', [businessId, owner.id]);
+    const session = await staff.authenticate({ email: 'owner@example.test', password: 'fictional-strong-password-2026' });
+    const access = { sessionToken: session.token, ownerId: owner.id };
+    const source = await draftStore.createDraft(payload, 'quote-test-source');
+    const customerId = (await pool.query('SELECT customer_id FROM invoice_drafts WHERE business_id=$1 AND id=$2', [businessId, source.id])).rows[0].customer_id;
+    await assert.rejects(store.createQuote({ ...access, customerId, expiresOn: '2027-01-01', payload }), { code: 'EXPIRY_BEFORE_QUOTE_DATE' });
+    const quote = await store.createQuote({ ...access, customerId, expiresOn: '2027-03-01', payload });
+    assert.equal(quote.state, 'DRAFT');
+    assert.equal(quote.delivered, false);
+    let listed = await store.listQuotes(access);
+    assert.deepEqual([listed.length, listed[0].state, listed[0].totalCents], [1, 'DRAFT', 11498]);
+    const [a, b] = await Promise.allSettled([store.approveInternally({ ...access, quoteId: quote.id }), store.approveInternally({ ...access, quoteId: quote.id })]);
+    assert.equal([a, b].filter(r => r.status === 'fulfilled').length, 1);
+    assert.ok([a, b].some(r => r.status === 'rejected' && r.reason.code === 'INVALID_TRANSITION'));
+    listed = await store.listQuotes(access);
+    assert.equal(listed[0].state, 'INTERNALLY_APPROVED');
+    await assert.rejects(pool.query('UPDATE facturations_quotes SET expires_on=expires_on WHERE business_id=$1', [businessId]), /immutable/);
+    await assert.rejects(pool.query('DELETE FROM facturations_quote_events WHERE business_id=$1', [businessId]), /immutable/);
+    const other = createQuoteStore({ pool, businessId: businessId + '-other' });
+    await assert.rejects(other.listQuotes(access), { code: 'OWNER_AUTH_REQUIRED' });
+    await assert.rejects(other.approveInternally({ ...access, quoteId: quote.id }), QuoteError);
+    await staff.revokeSession(session.token);
+    await assert.rejects(store.listQuotes(access), { code: 'OWNER_AUTH_REQUIRED' });
+  } finally { await pool.end(); }
+});

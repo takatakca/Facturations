@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 
--- Provision only AFTER the locked Facturations migrations (currently 001-057), using the migration/owner role.
+-- Provision only AFTER the locked Facturations migrations (currently 001-058), using the migration/owner role.
 -- Required psql variables:
 --   -v runtime_role=facturations_app
 --   -v database_name=facturations
@@ -39,6 +39,8 @@ GRANT SELECT ON
   facturations_journal_lines,
   facturations_journal_postings,
   facturations_ledger_accounts,
+  facturations_quote_events,
+  facturations_quotes,
   facturations_recurring_draft_jobs,
   facturations_recurring_template_events,
   facturations_recurring_templates,
@@ -96,6 +98,8 @@ GRANT INSERT ON
   facturations_journal_lines,
   facturations_journal_postings,
   facturations_ledger_accounts,
+  facturations_quote_events,
+  facturations_quotes,
   facturations_recurring_draft_jobs,
   facturations_recurring_template_events,
   facturations_recurring_templates,

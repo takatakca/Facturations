@@ -43,6 +43,8 @@ const EXPECTED_TABLES = Object.freeze([
   'facturations_payment_evidence',
   'facturations_provider_issuance_attempts',
   'facturations_provider_issuance_events',
+  'facturations_quote_events',
+  'facturations_quotes',
   'facturations_recurring_draft_jobs',
   'facturations_recurring_template_events',
   'facturations_recurring_templates',

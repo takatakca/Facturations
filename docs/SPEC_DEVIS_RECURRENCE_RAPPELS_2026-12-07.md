@@ -49,3 +49,7 @@ Chaque étape reste en brouillon/lecture seule jusqu'à l'autorisation de Matt p
 ## Page OWNER branchée (10 décembre 2026)
 
 `/internal/recurring` (OWNER seulement, FR/EN/ES) crée des modèles, les approuve/met en pause/arrête et déclenche la création des brouillons dus. Le résultat est toujours un brouillon : l’émission et l’envoi restent des approbations OWNER distinctes. Limites : une seule ligne par modèle; pas d’exécution planifiée automatique (action manuelle de l’OWNER); aucune certification LIVE.
+
+## Devis persistés (10 décembre 2026)
+
+Migration 058 (`facturations_quotes`, `facturations_quote_events`, immuables) et page OWNER `/internal/quotes`. Seuls DRAFT et INTERNALLY_APPROVED sont atteignables. Envoi au client, acceptation authentifiée et conversion en brouillon de facture ne sont PAS construits et exigeront une autorisation distincte par devis.

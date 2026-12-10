@@ -280,4 +280,4 @@ function attachBrowserRecurringInvoices(server, { origin, businessId, encryption
   return server;
 }
 
-module.exports = { attachBrowserRecurringInvoices, renderPage, csrfFor, buildCreate, parseCents };
+module.exports = { attachBrowserRecurringInvoices, renderPage, csrfFor, buildCreate, parseCents, shared: { HEADERS, TAXES, readForm, sameOrigin, strictForm, addDays } };

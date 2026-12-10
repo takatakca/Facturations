@@ -112,3 +112,6 @@ Préparation indépendante des décisions de Matt : `tests/tenant-scope-static.t
 
 ## Suivi — liste de revue #272–#275 et essai combiné (12 décembre 2026)
 `docs/REVUE_BROUILLONS_272_275_2026-12-12.md` décrit #272–#275 et consigne l’essai de fusion combinée local de #255–#275 sur `main` d3a4647 : 680 tests, 679 réussis, 0 échec, 1 ignoré, migrations 001–060 PASS. Documentation seulement ; rien fusionné, rien vérifié en production.
+
+## Suivi — piste d’audit à ajout seul vue du rôle d’exécution (12 décembre 2026)
+`tests/audit-append-only-privileges.integration.test.js` (PostgreSQL jetable, `psql`) : après migrations 001–060 et `ops/runtime-db-grants.sql`, le rôle d’exécution ne peut ni `UPDATE`, ni `DELETE`, ni `TRUNCATE` aucune des 9 tables d’événements/d’audit (`*_events`, `invoice_audit_events`) ; il peut les lire (garde non vacueuse). Exception écrite : `facturations_mfa_recovery_events` est réservé à l’opérateur — le rôle d’exécution n’a aucun droit dessus. Complète les déclencheurs d’immuabilité des migrations. **Ne prouve pas** la production, ni les droits du rôle propriétaire, ni le contenu réel de l’audit.

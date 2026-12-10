@@ -110,19 +110,28 @@ function probeEndpoint(path, { requestImpl = https.request, now = Date.now(), ti
   });
 }
 
-// True only when the operator supplies the expected SHA and /health reports a build that matches it
-// (equal, or one is the abbreviated form of the other, at least 7 characters).
-function shaMatches(build, expected) {
-  if (typeof build !== 'string' || typeof expected !== 'string') return false;
-  const a = build.toLowerCase(); const b = expected.trim().toLowerCase();
-  if (!/^[0-9a-f]{7,40}$/.test(a) || !/^[0-9a-f]{7,40}$/.test(b)) return false;
-  return a.startsWith(b) || b.startsWith(a);
+// Short hashes are useful for display, but do not uniquely identify a release.
+function isFullSha(value) {
+  return typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
 }
 
-async function run({ check = probeEndpoint, log = console.log, expectedSha = process.env.FACTURATIONS_EXPECTED_SHA } = {}) {
+function shaMatches(build, expected) {
+  return isFullSha(expected) && build === expected;
+}
+
+async function run(options = {}) {
+  const { check = probeEndpoint, log = console.log } = options;
+  const expectedSha = Object.hasOwn(options, 'expectedSha') ? options.expectedSha : process.env.FACTURATIONS_EXPECTED_SHA;
+  if (expectedSha !== undefined && !isFullSha(expectedSha)) {
+    throw new ProductionProbeError('EXPECTED_SHA_INVALID');
+  }
   const checkedAt = new Date().toISOString();
   // Deliberately sequential: /ready is meaningful only after /health.
   const health = await check('/health');
+  const releaseShaVerified = shaMatches(health.build, expectedSha);
+  if (expectedSha !== undefined && !releaseShaVerified) {
+    throw new ProductionProbeError('RELEASE_SHA_MISMATCH');
+  }
   const ready = await check('/ready');
   const proof = Object.freeze({
     checkedAt,
@@ -130,8 +139,8 @@ async function run({ check = probeEndpoint, log = console.log, expectedSha = pro
     live: true,
     evidence: [health, ready],
     servedBuild: health.build,
-    releaseShaVerified: shaMatches(health.build, expectedSha),
-    note: 'Public HTTPS and PostgreSQL-readiness; the served build is verified only when FACTURATIONS_EXPECTED_SHA is supplied and matches. Login, migrations and Stripe are not verified.',
+    releaseShaVerified,
+    note: 'Public HTTPS and PostgreSQL readiness. Version verification requires an exact match of two full Git SHAs. Login, migrations and Stripe are not verified.',
   });
   log('PUBLIC_PRODUCTION_HTTPS_PROOF=' + JSON.stringify(proof));
   return proof;

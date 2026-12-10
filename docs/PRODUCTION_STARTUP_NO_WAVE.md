@@ -17,7 +17,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
    - `NODE_ENV=production`
    - `FACTURATIONS_BUSINESS_ID` : identifiant métier **stable de l'entreprise Facturations**, conforme au périmètre des données existantes. Ce n'est **pas** un identifiant Wave. Ne pas en changer après écritures sans migration contrôlée.
    - `FACTURATIONS_DATABASE_URL` : URL du **rôle runtime à privilèges limités** de la base dédiée.
-   - `FACTURATIONS_BUILD_ID` (optionnel, **non secret**) : SHA Git du build déployé; `/health` l'expose sous `build` (`unknown` si absent). Preuve : `FACTURATIONS_EXPECTED_SHA=<sha> node scripts/verify-public-production.js` met `releaseShaVerified` à vrai seulement si le SHA servi correspond.
+   - `FACTURATIONS_BUILD_ID` (optionnel et public) contient le SHA Git de la révision déployée. En son absence, le serveur essaie `SOURCE_COMMIT`. Un identifiant abrégé peut être affiché dans `/health`, mais ne peut jamais servir à certifier la révision.
    - `FACTURATIONS_PUBLIC_ORIGIN=https://facturations.bolon.ca`
    - `FACTURATIONS_TOTP_ENCRYPTION_KEY` : clé privée hexadécimale de 32 octets, persistante.
    - `FACTURATIONS_TRUST_PROXY=1`
@@ -73,3 +73,16 @@ Cette procédure n'active ni émission, ni livraison, ni paiement, ni migration 
 Dernier workflow public planifié trouvé : run 47966537385, lancé 2026-12-08T01:55:02Z sur le commit source fe6233cf699c7291c5d990bc274a8851d7a4f540. Le log de `public-https-and-readiness` confirme 2026-12-08T01:55:16Z : certificat TLS autorisé (expiration 2027-03-06T20:06:13Z), `/health` HTTP 200, `/ready` HTTP 200. La preuve indique `releaseShaVerified:false`. Elle est antérieure à la reprise 03:35 EST et ne démontre pas le SHA servi, le ledger 60/60, les privilèges runtime, le backup/restore réel, OWNER/MFA ou SMTP.
 
 À 03:35 EST, l'Opera Browser Connector répond `Browser not connected`; les ouvertures externes actuelles de /health et /ready sont inaccessibles depuis l'environnement courant. Coolify, volume, clés et base dédiée ne sont pas accessibles. Statut : preuve HTTP/TLS historique seulement, aucun GO LIVE.
+
+## Vérification de la révision annoncée par le serveur
+
+Relever dans Coolify le commit complet du déploiement réussi et vérifier son association à l’image courante. L’identité déclarée par le serveur dépend des paramètres du déploiement. Elle ne prouve pas à elle seule la provenance du conteneur.
+
+Exécuter `npm run ops:verify-production` avec `FACTURATIONS_EXPECTED_SHA` défini dans l’environnement de la sonde. Utiliser le SHA attendu, obtenu indépendamment de la réponse HTTP, en 40 caractères hexadécimaux minuscules. N’utiliser aucun secret dans ces deux paramètres publics.
+
+- Une valeur attendue vide, abrégée ou invalide interrompt le contrôle avec `EXPECTED_SHA_INVALID` avant toute requête.
+- Une valeur servie absente, abrégée ou différente provoque `RELEASE_SHA_MISMATCH`. La commande échoue sans publier de preuve positive.
+- Il faut une correspondance exacte et les deux contrôles HTTPS réussis pour obtenir `releaseShaVerified=true`.
+- Sans variable attendue, la commande mesure la disponibilité et conserve `releaseShaVerified=false`, même si le serveur annonce une révision.
+
+Vérifier séparément les migrations, les droits PostgreSQL, la restauration et les parcours authentifiés. Le contrôle public ne déclenche aucune opération de facturation.

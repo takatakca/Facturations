@@ -40,6 +40,14 @@ test('/health exposes the build when known and "unknown" when absent, and nothin
   assert.equal(JSON.stringify(known.body).includes('hidden-token'), false);
 });
 
+test('/health applies the public SHA filter even to explicit buildId overrides', async () => {
+  const hostile = { toJSON() { throw new Error('must not serialize injected values'); } };
+  for (const value of ['secret-token-value', '<script>', SHA + '\nprivate', [SHA], hostile, 1234567]) {
+    assert.deepEqual((await health(value)).body, { ok: true, service: 'takatak-wave', phase: 3, build: 'unknown' });
+  }
+  assert.equal((await health(' ABCDEF1 ')).body.build, 'abcdef1');
+});
+
 const CERT = { valid_to: 'Jan 15 00:00:00 2027 GMT' };
 const NOW = Date.parse('2026-12-05T00:00:00Z');
 const healthBody = (extra) => Buffer.from(JSON.stringify({ ok: true, service: 'takatak-wave', phase: 3, ...extra }));
@@ -52,16 +60,31 @@ test('the public probe reports the served build only when it is a valid SHA', ()
   assert.equal(probe('unknown').build, 'unknown');
 });
 
-test('releaseShaVerified is true only when an expected SHA is supplied and matches', async () => {
+test('an abbreviated hash never certifies a release, even when identical or sharing a prefix', () => {
+  assert.equal(shaMatches(SHA, SHA), true);
+  for (const length of [7, 12, 39]) {
+    const prefix = SHA.slice(0, length);
+    assert.equal(shaMatches(prefix, SHA), false);
+    assert.equal(shaMatches(SHA, prefix), false);
+    assert.equal(shaMatches(prefix, prefix), false);
+  }
+  assert.equal(shaMatches(SHA, SHA.slice(0, -1) + '0'), false);
+  assert.equal(shaMatches(null, null), false);
+  assert.equal(shaMatches('z'.repeat(40), 'z'.repeat(40)), false);
+});
+
+test('only an exact release match can emit a verified proof, while health-only mode stays available', async () => {
   const checks = (build) => async (path) => (path === '/health' ? probe(build) : checkedResult({ path, status: 200, body: Buffer.from('{"ok":true,"service":"takatak-wave"}'), tlsAuthorized: true, certificate: CERT, now: NOW }));
   const out = [];
   const go = (build, expectedSha) => run({ check: checks(build), log: (line) => out.push(line), expectedSha });
   assert.equal((await go(SHA, SHA)).releaseShaVerified, true);
-  assert.equal((await go(SHA, SHA.slice(0, 7))).releaseShaVerified, true);
-  assert.equal((await go(SHA, 'a'.repeat(40))).releaseShaVerified, false);
   assert.equal((await go(SHA, undefined)).releaseShaVerified, false);
-  assert.equal((await go(undefined, SHA)).releaseShaVerified, false);
-  assert.equal((await go('abcdef1', 'abc')).releaseShaVerified, false); // expected too short
-  assert.equal(shaMatches(SHA, ''), false);
-  assert.equal((await go(SHA, SHA)).servedBuild, SHA);
+  const short = await go(SHA.slice(0, 7), undefined);
+  assert.equal(short.servedBuild, SHA.slice(0, 7));
+  assert.equal(short.releaseShaVerified, false);
+  out.length = 0;
+  for (const build of [undefined, 'unknown', '<script>', SHA.slice(0, 7), SHA.slice(0, -1) + '0']) {
+    await assert.rejects(go(build, SHA), { code: 'RELEASE_SHA_MISMATCH' });
+  }
+  assert.deepEqual(out, []);
 });

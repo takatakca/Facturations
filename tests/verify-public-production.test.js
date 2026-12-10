@@ -92,7 +92,29 @@ test('read-only probe refuses unexpected paths, oversized bodies and interrupted
   }), invalid('REQUEST_TIMEOUT'));
 });
 
-test('final proof never claims deployed SHA, Stripe or migrations', async () => {
+test('an invalid configured SHA fails before any request without logging its value', async () => {
+  const calls = [];
+  for (const expectedSha of ['', ' ', 'deadbee', 'a'.repeat(39), 'a'.repeat(41), 'a'.repeat(40) + '\n',
+    'A'.repeat(40), 'secret-value\nINJECTED=1', null, ['a'.repeat(40)]]) {
+    await assert.rejects(run({ expectedSha, check: path => calls.push(path), log: line => calls.push(line) }),
+      error => invalid('EXPECTED_SHA_INVALID')(error) && error.message === 'EXPECTED_SHA_INVALID');
+  }
+  assert.deepEqual(calls, []);
+});
+
+test('a failed readiness check still blocks proof when the full SHA matches', async () => {
+  const expectedSha = 'a'.repeat(40);
+  const seen = [], logs = [];
+  await assert.rejects(run({ expectedSha, check: async path => {
+    seen.push(path);
+    if (path === '/health') return { build: expectedSha };
+    throw new ProductionProbeError('HTTP_503');
+  }, log: line => logs.push(line) }), invalid('HTTP_503'));
+  assert.deepEqual(seen, ['/health', '/ready']);
+  assert.deepEqual(logs, []);
+});
+
+test('without a requested release the proof covers HTTPS and readiness only', async () => {
   const seen = [], logs = [];
   const evidence = {
     '/health': checkedResult({ path: '/health', status: 200, body: HEALTH,
@@ -100,7 +122,7 @@ test('final proof never claims deployed SHA, Stripe or migrations', async () => 
     '/ready': checkedResult({ path: '/ready', status: 200, body: READY,
       tlsAuthorized: true, certificate: CERT, now: NOW }),
   };
-  const proof = await run({ check: async path => { seen.push(path); return evidence[path]; },
+  const proof = await run({ expectedSha: undefined, check: async path => { seen.push(path); return evidence[path]; },
     log: line => logs.push(line) });
   assert.deepEqual(seen, ['/health', '/ready']);
   assert.equal(proof.live, true);

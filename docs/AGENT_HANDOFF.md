@@ -211,3 +211,10 @@ Faire homologuer les PR #164 et #166 et réintégrer les correctifs Stripe #169 
 5. Obtenir une revue indépendante de #164 puis la fusion autorisée sur `main`; retargeter ensuite #166 vers `main` et réexécuter les vérifications exactes.
 6. Lire les PR #158 (login réel), #159 (kit staging isolé), #160 (statut d'émission), #163 (Stripe) et #165 (HTTP); ne pas écraser ni dupliquer ces changements. La CI verte ne remplace pas leurs revues.
 7. Ne tenter aucun déploiement ou fournisseur réel sans les gates TLS, staging dédié, fiscalité, revues, privilèges et GO/NO-GO validés.
+
+
+## Update 2026-12-09 — recurring invoice persistence
+
+Main verified at `963b8946165e0e5921bc20332bc18cdf7360e7c5`; PR #229 merged, PR #227 merged, main check-runs 10/10 success. PR #230 remains open and docs-only. Reusable receipts/expenses, bank CSV import/reconciliation and double-entry GL are now integrated in main (migrations 053–056 in source; production application not verified).
+
+A new isolated branch `feat/recurring-invoice-persistence-20261209` proposes migration 057 and an OWNER-only PostgreSQL store for recurring templates, append-only approval/pause/stop events, immutable hashed snapshots, and idempotent scheduled invoice drafts. This work does not issue invoices, send emails/reminders or trigger payments. CI is pending. The UI, quote/proposal persistence/acceptance, prepared reminders and LIVE operation remain outstanding. Never run migration 057 in production without operator backup and explicit authorization.

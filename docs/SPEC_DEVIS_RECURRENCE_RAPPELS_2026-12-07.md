@@ -41,5 +41,7 @@ Chaque étape reste en brouillon/lecture seule jusqu'à l'autorisation de Matt p
 - Périodicités permises, délai et plafond des rappels, ~~existence ou non de frais de retard~~ **frais de retard : décidés le 2026-12-08 (voir §3)**.
 - Numéro de migration après revue du schéma.
 
-## 6. Non fait / non prouvé
-Aucun code, aucun test, aucune migration pour ces fonctions ; rien n'est vérifié contre le comportement réel d'un concurrent au-delà de la revue existante.
+## 6. Mise en œuvre partielle — 9 décembre 2026
+- La logique pure `src/recurring-schedule.js` demeure le calcul de dates; le nouveau `src/recurring-invoice-store.js` et migration 057 ajoutent les gabarits persistés, événements OWNER append-only et planification idempotente de brouillons de facture dans la branche dédiée.
+- La planification ne crée que des brouillons `invoice_drafts` via le store existant; aucune émission, livraison, relance, email ou opération de paiement. La migration 057 n'est pas appliquée en production et la CI de la nouvelle branche doit encore être vérifiée.
+- Non fait : interface OWNER pour la récurrence, file visuelle des brouillons planifiés, persistance des propositions/devis (seul `quote-lifecycle.js` pur existe), acceptation authentifiée client, rappels préparés et rapports de suivi.

@@ -8,7 +8,11 @@ const { loadConfig } = require('../src/config');
 const KEY_TEST = 'sk_test_' + 'a'.repeat(24);
 const KEY_LIVE = 'rk_live_' + 'b'.repeat(24);
 const ID = '11111111-1111-4111-8111-111111111111';
-const store = (over = {}) => ({ getByIssuedInvoice: async () => ({ issuedInvoiceId: ID, financialState: 'UNPAID', proofScope: 'VERIFIED_PROVIDER_PRESENT', balanceCents: 114975, ...over }) });
+const store = (over = {}) => {
+  const read = async () => ({ issuedInvoiceId: ID, financialState: 'UNPAID',
+    proofScope: 'VERIFIED_PROVIDER_PRESENT', balanceCents: 114975, ...over });
+  return { getByIssuedInvoice: read, getForLiveCheckout: read };
+};
 const reply = (over = {}, status = 200) => async () => ({ status, json: async () => ({ object: 'checkout.session',
   id: 'cs_test_abc123', url: 'https://checkout.stripe.com/c/pay/cs_test_abc123', livemode: false,
   amount_total: 114975, currency: 'cad', mode: 'payment', payment_status: 'unpaid', status: 'open',
@@ -113,4 +117,17 @@ test('the same invoice binding also accepts an open, unpaid session for an indep
   const result = await checkout.createCheckoutLink({ issuedInvoiceId: ID, invoiceLabel: 'F1' });
   assert.equal(result.amountCents, 114975);
   assert.equal(result.livemode, true);
+});
+
+test('a live key can never fall back to the ordinary mixed-evidence report', async () => {
+  const ordinaryOnly = { getByIssuedInvoice: async () => assert.fail('ordinary read') };
+  assert.throws(() => make({ secretKey: KEY_LIVE, summaryStore: ordinaryOnly }), /provenance-filtered/);
+  const summaryStore = { ...ordinaryOnly, async getForLiveCheckout(input) {
+    assert.deepEqual(input, { issuedInvoiceId: ID });
+    throw new Error('Mixed evidence');
+  } };
+  let requests = 0;
+  const checkout = make({ secretKey: KEY_LIVE, summaryStore, fetchImpl: async () => { requests++; } });
+  await assert.rejects(checkout.createCheckoutLink({ issuedInvoiceId: ID, invoiceLabel: 'F1' }), /Mixed evidence/);
+  assert.equal(requests, 0);
 });

@@ -32,6 +32,9 @@ function createStripeCheckout({ secretKey, businessId, publicOrigin, summaryStor
     throw new TypeError('Stripe key, business ID, payment summary store and fetch are required');
   }
   const livemode = match[1] === 'live';
+  if (livemode && typeof summaryStore.getForLiveCheckout !== 'function') {
+    throw new TypeError('Live Checkout requires a provenance-filtered summary');
+  }
   if (productionMode && !livemode) throw new TypeError('Production forbids a Stripe test key');
   let origin;
   try {
@@ -45,7 +48,9 @@ function createStripeCheckout({ secretKey, businessId, publicOrigin, summaryStor
     if (typeof issuedInvoiceId !== 'string' || !UUID.test(issuedInvoiceId)) throw new StripeCheckoutError('INVALID_ISSUED_INVOICE_ID');
     if (typeof invoiceLabel !== 'string' || !/^[A-Za-z0-9 ._#-]{1,40}$/.test(invoiceLabel)) throw new StripeCheckoutError('INVALID_INVOICE_LABEL');
     const invoiceId = issuedInvoiceId.toLowerCase();
-    const summary = await summaryStore.getByIssuedInvoice({ issuedInvoiceId: invoiceId });
+    const summary = livemode
+      ? await summaryStore.getForLiveCheckout({ issuedInvoiceId: invoiceId })
+      : await summaryStore.getByIssuedInvoice({ issuedInvoiceId: invoiceId });
     if (!summary || summary.issuedInvoiceId !== invoiceId ||
         (livemode && !['NONE', 'VERIFIED_PROVIDER_PRESENT'].includes(summary.proofScope))) {
       throw new StripeCheckoutError('INVOICE_SUMMARY_UNSAFE', 409);

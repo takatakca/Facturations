@@ -79,3 +79,11 @@ La projection financière passe alors à `proofScope=VERIFIED_PROVIDER_PRESENT`,
 ## Tests
 
 `tests/stripe-payment-webhook.test.js` couvre la signature (secret erroné, body altéré, horodatage hors tolérance, en-têtes malformés, plusieurs `v1`), le mapping, la route HTTP et, avec PostgreSQL jetable, le parcours complet jusqu’à `PAID`/`VERIFIED_PROVIDER_PRESENT`, les remboursements partiel puis total jusqu’à `FULLY_REFUNDED` (dont `refund.updated` idempotent et le remboursement d’un paiement étranger ignoré), le rejeu, la réutilisation de PaymentIntent et les contraintes de provenance. Toutes les données sont synthétiques.
+
+
+## Création d'un lien de paiement (Checkout) — `src/stripe-checkout.js`
+
+Module implémenté et testé avec un client HTTP simulé (aucun appel réseau réel, aucun débit). Il crée une Checkout Session pour le **solde exact** d'une facture émise (état NO_EVIDENCE/UNPAID/PARTIALLY_PAID seulement), CAD, cents entiers, avec les métadonnées attendues par le webhook ci-dessus et une clé d'idempotence dérivée (entreprise + facture + solde). La réponse de Stripe n'est pas crue : montant, devise, mode, hôte `checkout.stripe.com`, `livemode` et état non payé sont revérifiés. Un paiement ne compte qu'après le webhook signé.
+
+- Variable privée optionnelle `FACTURATIONS_STRIPE_SECRET_KEY` (clé **restreinte** `rk_…`, écriture Checkout Sessions seulement; jamais de nouvelle clé créée par un agent). Exige le secret de webhook; une clé `*_test_` exige `FACTURATIONS_STRIPE_ALLOW_TEST_MODE=1` et est refusée en production.
+- **Non fait** : route HTTP OWNER qui appelle ce module, page de retour `/pay/return`, bouton dans le portail client, envoi du lien par courriel. Aucun essai contre Stripe (test ou live) : preuve live en attente de la clé et de l'hébergement.

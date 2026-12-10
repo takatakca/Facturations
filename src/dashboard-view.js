@@ -13,7 +13,7 @@ const COPY = Object.freeze({
     dueDate: 'Échéance', total: 'Total', status: 'État', empty: 'Aucun brouillon pour le moment.',
     draft: 'Brouillon', logout: 'Se déconnecter', editor: 'Nouveau brouillon de travail',
     savedWorkspaces: 'Mes brouillons enregistrés', review: 'Réviser les brouillons',
-    directory: 'Répertoire clients', products: 'Produits et services', receipts: 'Reçus et dépenses', banking: 'Import bancaire', ledger: 'Grand livre', incidents: 'Incidents de confidentialité', recurring: 'Factures récurrentes', quotes: 'Devis', reports: 'Rapports',
+    directory: 'Répertoire clients', products: 'Produits et services', receipts: 'Reçus et dépenses', banking: 'Import bancaire', ledger: 'Grand livre', incidents: 'Incidents de confidentialité', recurring: 'Factures récurrentes', quotes: 'Devis', reports: 'Rapports', overview: 'Vue d’ensemble',
     footer: 'Lecture seule. Aucune émission, aucun courriel, aucun paiement.',
   }),
   en: Object.freeze({
@@ -25,7 +25,7 @@ const COPY = Object.freeze({
     dueDate: 'Due date', total: 'Total', status: 'Status', empty: 'No drafts yet.',
     draft: 'Draft', logout: 'Sign out', editor: 'New working draft',
     savedWorkspaces: 'My saved drafts', review: 'Review drafts',
-    directory: 'Customer directory', products: 'Products and services', receipts: 'Receipts and expenses', banking: 'Bank import', ledger: 'General ledger', incidents: 'Confidentiality incidents', recurring: 'Recurring invoices', quotes: 'Quotes', reports: 'Reports',
+    directory: 'Customer directory', products: 'Products and services', receipts: 'Receipts and expenses', banking: 'Bank import', ledger: 'General ledger', incidents: 'Confidentiality incidents', recurring: 'Recurring invoices', quotes: 'Quotes', reports: 'Reports', overview: 'Overview',
     footer: 'Read-only. No issuance, email or payment.',
   }),
   es: Object.freeze({
@@ -33,7 +33,7 @@ const COPY = Object.freeze({
     draftOnly: 'Solo borradores · ninguna factura emitida', drafts: 'Borradores', customers: 'Clientes', amount: 'Importe de borradores',
     notice: 'Estos importes no son ingresos ni pagos recibidos.', recent: 'Borradores recientes', customer: 'Cliente', invoiceDate: 'Fecha de factura',
     dueDate: 'Vencimiento', total: 'Total', status: 'Estado', empty: 'No hay borradores todavía.', draft: 'Borrador', logout: 'Cerrar sesión',
-    editor: 'Nuevo borrador', savedWorkspaces: 'Mis borradores guardados', review: 'Revisar borradores', directory: 'Directorio de clientes', products: 'Productos y servicios', receipts: 'Recibos y gastos', banking: 'Importación bancaria', ledger: 'Libro mayor', incidents: 'Incidentes de confidencialidad', recurring: 'Facturas recurrentes', quotes: 'Presupuestos', reports: 'Informes',
+    editor: 'Nuevo borrador', savedWorkspaces: 'Mis borradores guardados', review: 'Revisar borradores', directory: 'Directorio de clientes', products: 'Productos y servicios', receipts: 'Recibos y gastos', banking: 'Importación bancaria', ledger: 'Libro mayor', incidents: 'Incidentes de confidencialidad', recurring: 'Facturas recurrentes', quotes: 'Presupuestos', reports: 'Informes', overview: 'Resumen',
     footer: 'Solo lectura. Sin emisión, correo ni pago.',
   }),
 });
@@ -90,7 +90,7 @@ function renderDashboard({ summary, drafts, language = 'fr', ownerReview = false
   const bankingLink = ownerReview ? `<a class="saved-link" href="/internal/banking?lang=${language}">${t.banking}</a>` : '';
   const recurringLink = ownerReview ? `<a class="saved-link" href="/internal/recurring?lang=${language}">${t.recurring}</a>` : '';
   const quotesLink = ownerReview ? `<a class="saved-link" href="/internal/quotes?lang=${language}">${t.quotes}</a>` : '';
-  const reportsLink = ownerReview ? `<a class="saved-link" href="/internal/reports?lang=${language}">${t.reports}</a>` : '';
+  const reportsLink = ownerReview ? `<a class="saved-link" href="/internal/overview?lang=${language}">${t.overview}</a><a class="saved-link" href="/internal/reports?lang=${language}">${t.reports}</a>` : '';
   const incidentsLink = ownerReview ? `<a class="saved-link" href="/internal/incidents?lang=${language}">${t.incidents}</a>` : '';
   const ledgerLink = ownerReview ? `<a class="saved-link" href="/internal/ledger?lang=${language}">${t.ledger}</a>` : ''; 
   // The only form is POST to the existing same-origin, origin-checked logout route.

@@ -1,6 +1,6 @@
 # Liste de finalisation — état au 12 décembre 2026 (remplace les statuts périmés de FINALISATION.md)
 
-Portée : relecture de `docs/FINALISATION.md` (28 items, diagnostic du 2 décembre) face au dépôt actuel. Lecture et tests locaux seulement : aucun accès Coolify, base de production, SMTP ni paiement. **Rien n'est vérifié en production** ; ce document ne vaut pas preuve de déploiement.
+Portée : relecture de `docs/FINALISATION.md` (28 items, diagnostic du 2 décembre) face au dépôt actuel. L'audit de base est local; un contrôle HTTPS public récent (voir l'addendum du 11 décembre plus bas) a néanmoins observé `/health` et `/ready` à 200 et le même SHA servi que `main`. **La certification complète demeure BLOQUÉE** : aucun accès Coolify, aucune preuve du registre ou des droits PostgreSQL de production, pas de backup/restore réel ni de parcours métier/OWNER/MFA homologué.
 
 Légende : **IMPLÉMENTÉ** (code sur `main`), **TESTÉ** (test automatisé ou CI, jamais en production), **NON TESTÉ**, **BLOQUÉ** (attend un tiers). « Brouillon #n » = PR ouverte, non fusionnée, en attente du « oui » de Matt PR par PR.
 

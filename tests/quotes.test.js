@@ -167,11 +167,26 @@ test('PostgreSQL: quotes are immutable, OWNER-only, tenant-scoped and approve on
     // Conversion: only an approved quote, once, into a DRAFT invoice; nothing is issued or emailed.
     const second = await store.createQuote({ ...access, customerId, expiresOn: '2027-03-01', payload });
     await assert.rejects(store.convertToDraft({ ...access, quoteId: second.id }), { code: 'QUOTE_NOT_APPROVED' });
-    const converted = await store.convertToDraft({ ...access, quoteId: quote.id });
-    assert.deepEqual([converted.status, converted.issued, converted.emailed, converted.alreadyConverted], ['DRAFT', false, false, false]);
-    const [c1, c2] = await Promise.all([store.convertToDraft({ ...access, quoteId: quote.id }), store.convertToDraft({ ...access, quoteId: quote.id })]);
-    assert.equal(c1.draftId, converted.draftId);
-    assert.equal(c2.draftId, converted.draftId);
+    // Abort after the real link was inserted. The draft, audit and link must roll back together.
+    const rollbackStore = createQuoteStore({ pool, businessId, now: () => new Date('2027-02-01T12:00:00Z'),
+      draftStore: { createLinkedDraft: (input, key, link) => draftStore.createLinkedDraft(input, key, async (client, row) => {
+        await link(client, row);
+        throw new Error('synthetic pre-commit failure');
+      }) } });
+    await assert.rejects(rollbackStore.convertToDraft({ ...access, quoteId: quote.id }), /synthetic pre-commit failure/);
+    const counts = (await pool.query(`SELECT
+      (SELECT count(*)::int FROM facturations_quote_conversions WHERE business_id=$1) conversions,
+      (SELECT count(*)::int FROM invoice_drafts WHERE business_id=$1) drafts,
+      (SELECT count(*)::int FROM invoice_audit_events WHERE business_id=$1) audits`, [businessId])).rows[0];
+    assert.deepEqual(counts, { conversions: 0, drafts: 1, audits: 1 }); // Only the original fixture remains.
+    const simultaneous = await Promise.all([1, 2].map(() => store.convertToDraft({ ...access, quoteId: quote.id })));
+    assert.deepEqual(simultaneous.map(row => row.alreadyConverted).sort(), [false, true]);
+    const converted = simultaneous[0];
+    assert.deepEqual([converted.status, converted.issued, converted.emailed], ['DRAFT', false, false]);
+    assert.equal(simultaneous[1].draftId, converted.draftId);
+    const nextDay = createQuoteStore({ pool, businessId, draftStore, now: () => new Date('2027-02-02T12:00:00Z') });
+    const replay = await nextDay.convertToDraft({ ...access, quoteId: quote.id });
+    assert.deepEqual([replay.draftId, replay.alreadyConverted], [converted.draftId, true]);
     assert.equal((await pool.query('SELECT count(*)::int n FROM facturations_quote_conversions WHERE business_id=$1', [businessId])).rows[0].n, 1);
     assert.equal((await pool.query('SELECT count(*)::int n FROM invoice_drafts WHERE business_id=$1 AND id=$2', [businessId, converted.draftId])).rows[0].n, 1);
     assert.equal((await pool.query('SELECT count(*)::int n FROM facturations_issued_invoices WHERE business_id=$1', [businessId])).rows[0].n, 0);
@@ -194,6 +209,30 @@ test('PostgreSQL: quotes are immutable, OWNER-only, tenant-scoped and approve on
     await assert.rejects(createQuoteStore({ pool, businessId, draftStore, now: () => new Date('2027-04-01T00:00:00Z') }).prepareDelivery({ ...access, quoteId: lateQuote.id }), { code: 'QUOTE_EXPIRED' });
     const pastDue = createQuoteStore({ pool, businessId, draftStore, now: () => new Date('2027-04-01T00:00:00Z') });
     await assert.rejects(pastDue.approveInternally({ ...access, quoteId: second.id }), { code: 'QUOTE_EXPIRED' });
+    // The old two-transaction writer could leave a committed draft without its quote link.
+    const oldKey = id => 'quote_' + crypto.createHash('sha256').update(`${businessId}:quote:${id}:rev:1`).digest('hex').slice(0, 56);
+    const legacyQuote = await store.createQuote({ ...access, customerId, expiresOn: '2027-03-01', payload });
+    await store.approveInternally({ ...access, quoteId: legacyQuote.id });
+    const legacyDraft = await draftStore.createDraft(payload, oldKey(legacyQuote.id));
+    const recovered = await nextDay.convertToDraft({ ...access, quoteId: legacyQuote.id });
+    assert.deepEqual([recovered.draftId, recovered.alreadyConverted], [legacyDraft.id, false]);
+    // A next-day request can read before yesterday's conversion commits, then hit a different draft hash.
+    const midnightQuote = await store.createQuote({ ...access, customerId, expiresOn: '2027-03-01', payload });
+    await store.approveInternally({ ...access, quoteId: midnightQuote.id });
+    let firstResult;
+    const midnightStore = createQuoteStore({ pool, businessId, now: () => new Date('2027-02-02T00:00:01Z'),
+      draftStore: { async createLinkedDraft(...args) {
+        firstResult = await store.convertToDraft({ ...access, quoteId: midnightQuote.id });
+        return draftStore.createLinkedDraft(...args);
+      } } });
+    const lateResult = await midnightStore.convertToDraft({ ...access, quoteId: midnightQuote.id });
+    assert.deepEqual([lateResult.draftId, lateResult.alreadyConverted], [firstResult.draftId, true]);
+    const mismatchedQuote = await store.createQuote({ ...access, customerId, expiresOn: '2027-03-01', payload });
+    await store.approveInternally({ ...access, quoteId: mismatchedQuote.id });
+    await draftStore.createDraft({ ...payload, notes: 'Unrelated draft' }, oldKey(mismatchedQuote.id));
+    await assert.rejects(nextDay.convertToDraft({ ...access, quoteId: mismatchedQuote.id }), { code: 'QUOTE_DRAFT_MISMATCH' });
+    assert.equal((await pool.query('SELECT id FROM facturations_quote_conversions WHERE business_id=$1 AND quote_id=$2',
+      [businessId, mismatchedQuote.id])).rowCount, 0);
     await assert.rejects(pool.query('UPDATE facturations_quotes SET expires_on=expires_on WHERE business_id=$1', [businessId]), /immutable/);
     await assert.rejects(pool.query('DELETE FROM facturations_quote_events WHERE business_id=$1', [businessId]), /immutable/);
     const other = createQuoteStore({ pool, businessId: businessId + '-other' });

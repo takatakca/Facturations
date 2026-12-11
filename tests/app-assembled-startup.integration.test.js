@@ -25,6 +25,7 @@ test('assembled app boots with dedicated disposable PostgreSQL settings and deni
       cwd: join(__dirname, '..'),
       env: {
         PORT: '0',
+        SOURCE_COMMIT: 'b'.repeat(40),
         FACTURATIONS_DATABASE_URL: DATABASE,
         FACTURATIONS_BUSINESS_ID: 'startup-' + crypto.randomUUID(),
         FACTURATIONS_PUBLIC_ORIGIN: 'https://facturations.example.test',
@@ -61,11 +62,11 @@ test('assembled app boots with dedicated disposable PostgreSQL settings and deni
       const health = await get('/health');
       assert.equal(health.status, 200);
       assert.equal(health.headers.get('cache-control'), 'no-store');
-      assert.deepEqual((await health.json()).ok, true);
+      assert.deepEqual(await health.json(), { ok: true, service: 'takatak-wave', phase: 3, build: 'b'.repeat(40) });
       const ready = await get('/ready');
       assert.equal(ready.status, 200);
       assert.equal(ready.headers.get('cache-control'), 'no-store');
-      assert.deepEqual(await ready.json(), { ok: true, service: 'takatak-wave' });
+      assert.deepEqual(await ready.json(), { ok: true, service: 'takatak-wave', build: 'b'.repeat(40) });
       for (const language of ['fr', 'en']) {
         const login = await get('/internal/login?lang=' + language);
         assert.equal(login.status, 200);

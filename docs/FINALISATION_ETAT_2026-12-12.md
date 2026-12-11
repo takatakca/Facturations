@@ -33,7 +33,7 @@ Légende : **IMPLÉMENTÉ** (code sur `main`), **TESTÉ** (test automatisé ou C
 | 26 GO/NO-GO indépendant | BLOQUÉ | revue humaine + MochaHost |
 | 28 Flux IA / voix | BLOQUÉ | autorisation séparée |
 
-## Mise à jour — brouillons #270–#284 (pile au 12 décembre 2026)
+## Mise à jour — brouillons #270–#286 (pile au 12 décembre 2026)
 | Sujet | État | Preuve |
 | --- | --- | --- |
 | Authentification : limiteur de tentatives, lien client à usage unique | TESTÉ en statique | brouillon #273. **Écart non corrigé** : l’échange du lien d’accès client n’a pas de limiteur par IP (décision de Matt) |
@@ -42,10 +42,16 @@ Légende : **IMPLÉMENTÉ** (code sur `main`), **TESTÉ** (test automatisé ou C
 | Conteneur : `Dockerfile`, `.dockerignore`, `.gitignore` | TESTÉ en statique ; image ni construite ni scannée | brouillon #283 |
 | Essai de fusion combinée local #255–#283 | 691 tests / 690 réussis / 0 échec / 1 ignoré ; migrations 001–060 PASS ; conflits de texte seulement | brouillon #284 |
 
+| Course sur les tâches de brouillons récurrents | Corrigée + test déterministe (échoue avant, passe après) | brouillon #286 (touche `src/`, une ligne, aucune migration) |
+| Paiement : lien Stripe Checkout (item 24) | **Branche sans PR**, `claude/stripe-checkout-link-20261210` (commit f7d4b84, autre session) : appel simulé, aucun appel réel ; non examinée ni testée par la présente session | aucune PR ouverte ; aucun débit ni lien client sans le « oui » de Matt |
+| `WAVE_BUSINESS_ID` | **Manquant, à ne pas inventer** : geste réservé à Matt ; non requis au démarrage (`FACTURATIONS_BUSINESS_ID` est l'identifiant courant) | `src/config.js`, `tests/no-wave-startup.test.js` (#266) |
+
+| Portail client : conservation de la facture au changement de langue, mise en page mobile | **FUSIONNÉ sur `main` par le propriétaire** (PR #290, `main` d800d3b6) ; pas un travail de cette pile ; non vérifié en production | #290 ; essai combiné de la pile sur ce nouveau `main` : voir `docs/REVUE_BROUILLONS_285_289_2026-12-12.md` |
+
 **Audit de la liste** : aucun des 28 items n’est passé à « terminé » par ces brouillons ; ils réduisent le risque de régression mais ne prouvent rien en production. Items toujours entièrement BLOQUÉS : 9–13, 16–18, 21–26, 28 (opérateur, Matt, professionnel externe ou autorisation séparée).
 
 ## Décisions réservées à Matt (non tranchées par un agent)
 Rappels de paiement : décision 1 (NO_EVIDENCE), 2 (langue de correspondance), 3 (textes) ; sélecteur d'entreprise ; taxes par défaut par fiche client ; pilote de navigateur en CI (Playwright ou autre) ; confirmation de l'item WAVE_BUSINESS_ID. Cadrage : `docs/CADRAGE_TROIS_CHANTIERS_2026-12-12.md`.
 
 ## Prochaine étape
-Revue PR par PR par Matt (ordre : #255–#264 sur `main`, puis la pile #265 → #284 dans cet ordre, puis cette PR). Rien n'est fusionné ni déployé tant qu'il n'a pas dit « oui ».
+Revue PR par PR par Matt (ordre : #255–#264 sur `main`, puis la pile #265 → #286 dans cet ordre, puis cette PR). Rien n'est fusionné ni déployé tant qu'il n'a pas dit « oui ».

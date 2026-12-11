@@ -5,7 +5,7 @@ Cette couche branche le navigateur uniquement sur l’authentification passwordl
 ## Parcours
 
 1. Le client ouvre un lien à usage unique vers `/portal/access?token=…`.
-2. Le GET **ne consomme pas** le token. Il affiche une confirmation FR/EN.
+2. Le GET **ne consomme pas** le token. Il affiche une confirmation en français, en anglais ou en espagnol.
 3. Le POST same-origin consomme le token une seule fois et crée un cookie client séparé :
    - préfixe `__Host-`;
    - `Secure`;
@@ -13,7 +13,7 @@ Cette couche branche le navigateur uniquement sur l’authentification passwordl
    - `SameSite=Lax`;
    - durée 12 heures.
 4. `/portal` liste seulement les factures explicitement publiées pour le client de la session.
-5. `/portal/invoices/:id` affiche le détail financier.
+5. `/portal/invoices/:id` affiche le détail financier. Le sélecteur de langue conserve la facture et déclenche une nouvelle vérification des droits. Le lien de retour ouvre la liste dans la langue choisie.
 6. `/portal/documents/:id.pdf` retourne uniquement le PDF qualifié publié et revalidé par le read-model.
 7. `POST /portal/logout` révoque la session.
 
@@ -58,3 +58,9 @@ Elle ne :
 - ne supprime aucune barrière OWNER.
 
 L’activation réelle dépend toujours du staging HTTPS, du fournisseur email homologué et de la configuration production.
+
+## Tests de non-régression
+
+Lancer `node --test tests/browser-client-portal.test.js` pour parcourir les six changements de langue, vérifier les liens vers la liste et le PDF et simuler la révocation de la publication entre deux consultations.
+
+Avec le chemin de Chrome ou Chromium dans `CHROME_BIN`, lancer `node scripts/browser-smoke-portal-layout.js`. Les 48 affichages locaux couvrent la confirmation d’accès, la session expirée, la liste et le détail dans les trois langues, aux largeurs de 320, 375, 768 et 1 024 pixels. Les numéros longs sont fictifs. Le test ne se connecte à aucun compte.

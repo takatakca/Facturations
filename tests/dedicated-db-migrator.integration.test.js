@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { Client } = require('pg');
+const { verifyAppliedMigrations } = require('../scripts/verify-applied-migrations');
 const { loadLock } = require('../scripts/verify-migration-integrity');
 const { DedicatedDbMigrationError, prepareDedicatedDatabase } = require('../src/dedicated-db-migrator');
 
@@ -25,7 +26,7 @@ async function withScratchDatabase(run) {
   const client = new Client({ connectionString: urlFor(name) });
   await client.connect();
   try {
-    await run(client);
+    await run(client, name);
   } finally {
     await client.end();
     await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
@@ -35,6 +36,8 @@ async function withScratchDatabase(run) {
 
 test('dedicated database preparation on disposable PostgreSQL', { skip: !DATABASE }, async (t) => {
   const url = new URL(DATABASE);
+  assert.ok(['postgres:', 'postgresql:'].includes(url.protocol));
+  assert.equal(url.search, '');
   assert.ok(['localhost', '127.0.0.1'].includes(url.hostname));
   assert.equal(url.pathname, '/facturations_test');
   const total = loadLock().migrations.length;
@@ -53,6 +56,44 @@ test('dedicated database preparation on disposable PostgreSQL', { skip: !DATABAS
       assert.equal(ledger.rows[0].n, total);
       const drafts = await client.query("SELECT to_regclass('public.invoice_drafts') AS t");
       assert.equal(drafts.rows[0].t, 'invoice_drafts');
+    });
+  });
+
+  await t.test('read-only operator verification rejects false positives and never repairs them', async () => {
+    await withScratchDatabase(async (client, name) => {
+      const verify = () => verifyAppliedMigrations(client, name);
+      const ledger = 'public.facturations_schema_migrations';
+      await assert.rejects(verify(), { message: 'PUBLIC_INVENTORY_MISMATCH' });
+      await prepareDedicatedDatabase({ client, confirmation: CONFIRM });
+      await assert.rejects(verifyAppliedMigrations(client, name + '_other'), { message: 'TARGET_MISMATCH' });
+      const original = await client.query('SELECT * FROM ' + ledger + ' ORDER BY sequence');
+      await client.query('SET default_transaction_read_only = on');
+      const proof = await verify();
+      assert.equal(proof.applied, total);
+      assert.equal(proof.total, total);
+      assert.match(proof.proofSha256, /^[a-f0-9]{64}$/);
+      await client.query('RESET default_transaction_read_only');
+      assert.deepEqual((await client.query('SELECT * FROM ' + ledger + ' ORDER BY sequence')).rows, original.rows);
+
+      await client.query('CREATE TABLE facturations_unexpected (id int)');
+      await assert.rejects(verify(), { message: 'PUBLIC_INVENTORY_MISMATCH' });
+      await client.query('DROP TABLE facturations_unexpected');
+      await client.query('CREATE SCHEMA shadow');
+      await client.query('ALTER TABLE ' + ledger + ' SET SCHEMA shadow');
+      await client.query('CREATE VIEW ' + ledger + ' AS SELECT * FROM shadow.facturations_schema_migrations');
+      await assert.rejects(verify(), { message: 'PUBLIC_INVENTORY_MISMATCH' });
+      await client.query('DROP VIEW ' + ledger);
+      await client.query('ALTER TABLE shadow.facturations_schema_migrations SET SCHEMA public');
+
+      await client.query("UPDATE " + ledger + " SET state='STARTED' WHERE sequence=$1", [total]);
+      await assert.rejects(verify(), { message: 'INTERRUPTED_MIGRATION' });
+      await client.query("UPDATE " + ledger + " SET state='APPLIED', applied_at=NULL WHERE sequence=$1", [total]);
+      await assert.rejects(verify(), { message: 'MIGRATION_DATE_MISSING' });
+      await client.query("UPDATE " + ledger + " SET applied_at=now(), git_blob_sha1='wrong' WHERE sequence=$1", [total]);
+      await assert.rejects(verify(), { message: 'MIGRATION_CONTENT_DRIFT' });
+      await client.query('DELETE FROM ' + ledger + ' WHERE sequence=$1', [total]);
+      await assert.rejects(verify(), { message: 'MIGRATIONS_PENDING' });
+      assert.equal((await client.query('SELECT * FROM ' + ledger)).rowCount, total - 1);
     });
   });
 

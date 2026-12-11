@@ -35,8 +35,11 @@ function checkedResult({ path, status, body, tlsAuthorized, certificate, now = D
       json.ok !== true || json.service !== SERVICE) {
     throw new ProductionProbeError('WRONG_SERVICE_OR_NOT_READY');
   }
+  // Public, non-secret build identifier (a Git SHA) when the endpoint exposes one; anything else is 'unknown'.
+  const build = typeof json.build === 'string' && /^[0-9a-f]{7,40}$/.test(json.build) ? json.build : 'unknown';
   return Object.freeze({
     path,
+    build,
     httpStatus: status,
     ok: true,
     tlsTrusted: true,
@@ -107,18 +110,42 @@ function probeEndpoint(path, { requestImpl = https.request, now = Date.now(), ti
   });
 }
 
-async function run({ check = probeEndpoint, log = console.log } = {}) {
+// Short hashes are useful for display, but do not uniquely identify a release.
+function isFullSha(value) {
+  return typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
+}
+
+function shaMatches(build, expected) {
+  return isFullSha(expected) && build === expected;
+}
+
+async function run(options = {}) {
+  const { check = probeEndpoint, log = console.log } = options;
+  const expectedSha = Object.hasOwn(options, 'expectedSha') ? options.expectedSha : process.env.FACTURATIONS_EXPECTED_SHA;
+  if (expectedSha !== undefined && !isFullSha(expectedSha)) {
+    throw new ProductionProbeError('EXPECTED_SHA_INVALID');
+  }
   const checkedAt = new Date().toISOString();
   // Deliberately sequential: /ready is meaningful only after /health.
   const health = await check('/health');
+  if (expectedSha !== undefined && !shaMatches(health.build, expectedSha)) {
+    throw new ProductionProbeError('RELEASE_SHA_MISMATCH');
+  }
   const ready = await check('/ready');
+  // During a rollout these requests can reach different containers.
+  const servedBuild = health.build === ready.build ? health.build : 'unknown';
+  const releaseShaVerified = shaMatches(servedBuild, expectedSha);
+  if (expectedSha !== undefined && !releaseShaVerified) {
+    throw new ProductionProbeError('RELEASE_SHA_MISMATCH');
+  }
   const proof = Object.freeze({
     checkedAt,
     origin: ORIGIN,
     live: true,
     evidence: [health, ready],
-    releaseShaVerified: false,
-    note: 'Public HTTPS and PostgreSQL-readiness only; exact deployed Git SHA, login, migrations and Stripe are not verified.',
+    servedBuild,
+    releaseShaVerified,
+    note: 'Public HTTPS and PostgreSQL readiness. Version verification requires both endpoints to match the full expected Git SHA. Login, migrations and Stripe are not verified.',
   });
   log('PUBLIC_PRODUCTION_HTTPS_PROOF=' + JSON.stringify(proof));
   return proof;
@@ -132,4 +159,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { ORIGIN, SERVICE, ProductionProbeError, checkedResult, probeEndpoint, run };
+module.exports = { ORIGIN, SERVICE, ProductionProbeError, checkedResult, probeEndpoint, run, shaMatches };

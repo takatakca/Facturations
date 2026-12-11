@@ -9,10 +9,11 @@ const { Client } = require('pg');
 const { prepareDedicatedDatabase, CONFIRMATION } = require('../src/dedicated-db-migrator');
 const { psqlEnvironment } = require('../scripts/prepare-dedicated-database');
 const { verifyRuntimePrivileges } = require('../scripts/verify-runtime-db-privileges');
+const { verifyAppliedMigrations } = require('../scripts/verify-applied-migrations');
 
 const DATABASE = process.env.FACTURATIONS_TEST_DATABASE_URL;
 
-test('runtime matrix rejects extra column grants on disposable PostgreSQL', {
+test('runtime matrix rejects extra column grants and sequence drift on disposable PostgreSQL', {
   skip: !DATABASE, timeout: 120000,
 }, async t => {
   const url = new URL(DATABASE);
@@ -47,6 +48,35 @@ test('runtime matrix rejects extra column grants on disposable PostgreSQL', {
     await runtime.connect();
     const verify = () => verifyRuntimePrivileges({ pool: runtime });
     assert.equal((await verify()).passed, true);
+    // Keep all privileges valid so that only a real inventory check catches drift.
+    for (const [label, change, undo] of [
+      ['extra sequence with ordinary grants',
+        'CREATE SEQUENCE public.unrelated_seq; GRANT USAGE, SELECT ON SEQUENCE public.unrelated_seq TO ' + role,
+        'DROP SEQUENCE public.unrelated_seq'],
+      ['renamed sequence with unchanged permissions and count',
+        'ALTER SEQUENCE public.invoice_audit_events_id_seq RENAME TO unrelated_seq',
+        'ALTER SEQUENCE public.unrelated_seq RENAME TO invoice_audit_events_id_seq'],
+      ['replaced identity sequence with the same name',
+        'ALTER TABLE public.invoice_audit_events ALTER COLUMN id DROP IDENTITY; ' +
+        'CREATE SEQUENCE public.invoice_audit_events_id_seq; ' +
+        'GRANT USAGE, SELECT ON SEQUENCE public.invoice_audit_events_id_seq TO ' + role,
+        'DROP SEQUENCE public.invoice_audit_events_id_seq; ' +
+        'ALTER TABLE public.invoice_audit_events ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY; ' +
+        'GRANT USAGE, SELECT ON SEQUENCE public.invoice_audit_events_id_seq TO ' + role],
+    ]) {
+      await t.test(label, async () => {
+        await owner.query(change);
+        try {
+          await assert.rejects(verify(), { code: 'RUNTIME_SEQUENCE_INVENTORY_CHANGED' });
+          await assert.rejects(verifyAppliedMigrations(owner, db), { message: 'PUBLIC_INVENTORY_MISMATCH' });
+        } finally {
+          await owner.query(undo);
+        }
+      });
+    }
+    assert.equal((await verify()).sequences, 10);
+    const ledger = await verifyAppliedMigrations(owner, db);
+    assert.equal(ledger.applied, ledger.total);
     await owner.query('ALTER TABLE facturations_staff_totp ADD COLUMN future_field text');
     for (const [grant, relation, grantee = role] of [
       ['SELECT(filename)', 'facturations_schema_migrations'],

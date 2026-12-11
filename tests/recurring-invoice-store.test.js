@@ -122,3 +122,47 @@ test('PostgreSQL: an approved recurring template creates one draft per period ac
       await pool.end();
     }
   });
+
+test('PostgreSQL: an approved recurring template a job already recorded for the same occurrence (other key) never aborts planning',
+  { skip: !databaseUrl }, async () => {
+    const url = new URL(databaseUrl);
+    assert.ok(['localhost', '127.0.0.1'].includes(url.hostname));
+    assert.equal(url.pathname, '/facturations_test');
+    const { Pool } = require('pg');
+    const { randomUUID } = require('node:crypto');
+    const { createStaffAuthStore } = require('../src/staff-auth-store');
+    const { createDraftStore } = require('../src/draft-store');
+    const pool = new Pool({ connectionString: databaseUrl });
+    const businessId = 'recurring-test-' + randomUUID();
+    const password = 'fictional-strong-password-2026';
+    const staff = createStaffAuthStore({ pool, businessId });
+    const draftStore = createDraftStore({ pool, businessId });
+    const store = createRecurringInvoiceStore({ pool, businessId, draftStore });
+    try {
+      const email = 'owner@example.test';
+      const owner = await staff.createPendingStaff({ email, password, role: 'OWNER' });
+      await pool.query('UPDATE facturations_staff_users SET email_verified_at=now() WHERE business_id=$1 AND id=$2',
+        [businessId, owner.id]);
+      const session = await staff.authenticate({ email, password });
+      const access = { sessionToken: session.token, ownerId: owner.id };
+      const source = await draftStore.createDraft(payload, 'recurring-test-source');
+      const customer = await pool.query('SELECT customer_id FROM invoice_drafts WHERE business_id=$1 AND id=$2',
+        [businessId, source.id]);
+      const template = await store.createTemplate({
+        ...access, customerId: customer.rows[0].customer_id, frequency: 'MONTHLY',
+        startDate: '2026-01-31', payload,
+      });
+      assert.deepEqual(await store.planDueDrafts({ ...access, asOf: '2026-02-28' }), []);
+      await store.recordTemplateEvent({ ...access, templateId: template.id, eventType: 'APPROVED' });
+      // Simulate the losing side of a race: a job row for the same template/date already exists under another key.
+      const early = await draftStore.createDraft(payload, 'recurring-test-early');
+      await pool.query('INSERT INTO facturations_recurring_draft_jobs(business_id,template_id,scheduled_for,idempotency_key,invoice_draft_id) VALUES($1,$2,$3,$4,$5)',
+        [businessId, template.id, '2026-01-31', 'f'.repeat(64), early.id]);
+      const planned = await store.planDueDrafts({ ...access, asOf: '2026-02-28' });
+      assert.deepEqual(planned.map(draft => draft.scheduledFor), ['2026-01-31', '2026-02-28']);
+      const jobs = await pool.query('SELECT count(*)::int AS total FROM facturations_recurring_draft_jobs WHERE business_id=$1', [businessId]);
+      assert.equal(jobs.rows[0].total, 2);
+    } finally {
+      await pool.end();
+    }
+  });

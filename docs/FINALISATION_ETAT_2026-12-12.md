@@ -102,3 +102,18 @@ Aucune fusion, aucun déploiement, aucune migration réelle, aucun changement de
 ## Dernière CI documentaire — 11 décembre 2026
 
 La tête #303 `4e27f4859e3ca1ea8b05d3eb8b1acbe532aea31e` a maintenant ses cinq workflows pull_request terminés en succès (runs `48832432872`, `48832432808`, `48832432948`, `48832432828`, `48832432699`). La sonde LIVE reste sautée sur PR comme prévu. Les quatre workflows push de main `50b63fa` restent verts; aucun nouveau push sur main n'a eu lieu. La dernière preuve externe valide demeure le job `150140108521` du run `48723600140`; une vérification directe depuis ce bac à sable échoue par DNS `Could not resolve host`, et le web viewer n'accède pas aux endpoints. Aucun nouveau résultat réseau n'est donc revendiqué. La revue OWNER de #303 n'est toujours pas enregistrée.
+
+
+## Preuve publique relancée — 11 décembre 2026, 12 h 35 HNE
+
+Le job public GET-only du run [48723600140](https://github.com/takatakca/Facturations/actions/runs/48723600140) a été relancé séparément et a terminé en succès avec le job `150169888918`. Sortie `checkedAt=2026-12-11T17:35:51.794Z` :
+- `/health` : HTTP 200, `ok:true`, build `50b63fa011b26bb1eb5341653ce8b1aaafecad03`.
+- `/ready` : HTTP 200, `ok:true`, même build complet.
+- TLS approuvé sur les deux réponses; certificat annoncé jusqu'au `2027-03-06T20:06:13Z`.
+- `releaseShaVerified:false` : l'ancien workflow schedule toujours fusionné dans main ne transmet pas `FACTURATIONS_EXPECTED_SHA`, même si les champs `build` des deux routes correspondent au SHA checkout de main.
+
+Le rerun apporte une nouvelle observation positive ponctuelle après celle de 16:51Z; il ne certifie pas la disponibilité 24/7. Le contrôle direct du bac à sable continue d'échouer en DNS (`Could not resolve host`), donc aucune seconde vantage point n'est revendiquée. Le correctif strict est toujours uniquement sur la branche ouverte #303/#304, non intégré à main.
+
+La tête #303 `2c4bc4198a647ab77e13015576bb770c84ba2da0` a ses cinq workflows PR en succès : `48834639633` (Node 20/22), `48834639828` (Chromium editor), `48834639626` (MFA/PostgreSQL), `48834639851` (Runtime DB least privilege) et `48834639695` (régression de sonde). Le job public LIVE de la PR est sauté comme prévu. Aucun avis OWNER n'est enregistré.
+
+Coolify et la base de production restent non inspectés. Image/digest, commit/déploiement, journaux, règle auto-deploy, registre migrations 001–060 réellement appliquées, droits runtime, backup/restore, OWNER/MFA, E2E métier et validation fiscale/légale restent à faire par les personnes habilitées. Aucun déploiement, migration, changement de privilège ni effet client n'a eu lieu.

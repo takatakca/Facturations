@@ -109,3 +109,16 @@ Réserve : le workflow planifié fournit déjà `FACTURATIONS_PROBE_SHA`, mais s
 La première tentative `HTTP_502` et le succès du rerun sont conservés; le succès ponctuel ne prouve pas la stabilité 24/7. La lecture du domaine depuis le bac à sable reste bloquée par DNS (`ENOTFOUND`). Aucun accès à l'interface Coolify, aux conteneurs, aux logs de déploiement ou au compte opérateur n'est disponible ici : image/révision Coolify non relevées.
 
 Les éléments suivants demeurent non prouvés sur l'infrastructure réelle : migrations PostgreSQL 001–060, droits runtime, backup chiffré/restauration, bootstrap OWNER/MFA, E2E métier et validation fiscale/légale. Aucun changement de production, aucune migration, aucun paiement, aucune émission ni aucun envoi n'a été exécuté.
+
+
+## Revalidation publique — 11 décembre 2026, 11 h 51 HNE
+
+Dernier job public disponible sur le SHA main `50b63fa011b26bb1eb5341653ce8b1aaafecad03` : run [48723600140](https://github.com/takatakca/Facturations/actions/runs/48723600140), job `150140108521`, succès. Sortie `checkedAt=2026-12-11T16:51:10.008Z` :
+- `GET /health` : HTTP 200, `ok:true`, build égal au SHA main complet.
+- `GET /ready` : HTTP 200, `ok:true`, même build complet.
+- TLS approuvé; certificat annoncé jusqu'au `2027-03-06T20:06:13.000Z`.
+- `releaseShaVerified=false` : le workflow actuel de main transmet le SHA attendu seulement pour `push`, pas pour `schedule`. La première tentative du run avait renvoyé HTTP 502; le job GET-only relancé a réussi.
+
+Le correctif de workflow est présent dans les branches ouvertes #302/#303/#304, pas dans main. Leurs jobs pull request montrent le test de régression réussi et le job public LIVE sauté, ce qui est le comportement attendu. Il faut une fusion autorisée sur main puis un run push/schedule strict affichant `releaseShaVerified:true`; les runs PR ne constituent pas une preuve LIVE.
+
+Coolify reste non inspectable depuis cette session : aucun connecteur ni onglet ouvert; SHA/digest déployé, ID de déploiement, journaux et auto-déploiement restent à relever par l'opérateur. Aucun accès à la base réelle ni aucune migration n'a eu lieu. Google Drive reste `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false` : aucun miroir Drive mis à jour.

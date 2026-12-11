@@ -10,7 +10,7 @@ const KEY_LIVE = 'rk_live_' + 'b'.repeat(24);
 const ID = '11111111-1111-4111-8111-111111111111';
 const store = (over = {}) => {
   const read = async () => ({ issuedInvoiceId: ID, financialState: 'UNPAID',
-    proofScope: 'VERIFIED_PROVIDER_PRESENT', balanceCents: 114975, ...over });
+    proofScope: 'VERIFIED_PROVIDER_PRESENT', balanceCents: 114975, evidenceCount: 1, ...over });
   return { getByIssuedInvoice: read, getForLiveCheckout: read };
 };
 const reply = (over = {}, status = 200) => async () => ({ status, json: async () => ({ object: 'checkout.session',
@@ -23,7 +23,7 @@ const fail = async (promise, code) => assert.rejects(promise, e => e instanceof 
 
 test('request: exact balance in cents CAD, webhook metadata, idempotency key, no key in body', async () => {
   let seen;
-  const c = make({ fetchImpl: async (url, init) => { seen = { url, init }; return reply()(); } });
+  const c = make({ fetchImpl: async (url, init) => { if (init.method === 'POST') seen = { url, init }; return reply()(); } });
   const link = await c.createCheckoutLink({ issuedInvoiceId: ID.toUpperCase(), invoiceLabel: 'FAC-2026-0001' });
   assert.deepEqual({ ...link }, { sessionId: 'cs_test_abc123', url: 'https://checkout.stripe.com/c/pay/cs_test_abc123',
     amountCents: 114975, currency: 'CAD', livemode: false });
@@ -38,7 +38,7 @@ test('request: exact balance in cents CAD, webhook metadata, idempotency key, no
   assert.equal(seen.init.headers.Authorization, `Bearer ${KEY_TEST}`);
   assert.ok(!seen.init.body.includes(KEY_TEST));
   assert.equal(seen.init.redirect, 'error');
-  const again = await make({ fetchImpl: async (u, i) => { assert.equal(i.headers['Idempotency-Key'], seen.init.headers['Idempotency-Key']); return reply()(); } })
+  const again = await make({ fetchImpl: async (u, i) => { if (i.method === 'POST') assert.equal(i.headers['Idempotency-Key'], seen.init.headers['Idempotency-Key']); return reply()(); } })
     .createCheckoutLink({ issuedInvoiceId: ID, invoiceLabel: 'FAC-2026-0001' });
   assert.equal(again.sessionId, 'cs_test_abc123');
 });
@@ -130,4 +130,102 @@ test('a live key can never fall back to the ordinary mixed-evidence report', asy
   const checkout = make({ secretKey: KEY_LIVE, summaryStore, fetchImpl: async () => { requests++; } });
   await assert.rejects(checkout.createCheckoutLink({ issuedInvoiceId: ID, invoiceLabel: 'F1' }), /Mixed evidence/);
   assert.equal(requests, 0);
+});
+
+const request = { issuedInvoiceId: ID, invoiceLabel: 'F1' };
+const sessionId = 'cs_test_abc123';
+
+test('retrieval refuses a cached link after expiration or completion and checks its current binding', async () => {
+  for (const changed of [
+    { status: 'expired' }, { status: 'complete' }, { payment_status: 'paid' },
+    { id: 'cs_test_another' }, { amount_total: 1 },
+    { metadata: { facturations_business_id: 'elsewhere', facturations_issued_invoice_id: ID } },
+  ]) {
+    const calls = [];
+    const client = make({ fetchImpl: async (url, init) => {
+      calls.push(init.method);
+      if (init.method === 'POST') return reply()();
+      assert.equal(url, `https://api.stripe.com/v1/checkout/sessions/${sessionId}`);
+      assert.equal(init.headers['Idempotency-Key'], undefined);
+      assert.equal(init.body, undefined);
+      return reply(changed)();
+    } });
+    await fail(client.createCheckoutLink(request), 'STRIPE_RESPONSE_MISMATCH');
+    assert.deepEqual(calls, ['POST', 'GET']);
+  }
+});
+
+test('before releasing a link, recheck balance, new evidence and live provenance on the invoice', async () => {
+  for (const [changes, error] of [
+    [{ balanceCents: 114970 }, 'INVOICE_BALANCE_CHANGED'],
+    [{ evidenceCount: 3 }, 'INVOICE_BALANCE_CHANGED'],
+    [{ financialState: 'PAID', balanceCents: 0 }, 'INVOICE_NOT_PAYABLE'],
+    [{ proofScope: 'SYNTHETIC_ONLY' }, 'INVOICE_SUMMARY_UNSAFE'],
+  ]) {
+    let reads = 0;
+    const lookup = {
+      getByIssuedInvoice: () => assert.fail('ordinary read in live mode'),
+      async getForLiveCheckout({ issuedInvoiceId }) {
+        assert.equal(issuedInvoiceId, ID);
+        return store(++reads === 1 ? {} : changes).getForLiveCheckout();
+      },
+    };
+    const client = make({ secretKey: KEY_LIVE, summaryStore: lookup, fetchImpl: reply({ livemode: true }) });
+    await fail(client.createCheckoutLink(request), error);
+    assert.equal(reads, 2);
+  }
+});
+
+test('independent callers with different outstanding balances cannot request two keys for one invoice', async () => {
+  const pending = new Map();
+  const keys = [];
+  const transport = async (url, init) => {
+    if (init.method === 'GET') return reply()();
+    const key = init.headers['Idempotency-Key'];
+    const amount = new URLSearchParams(init.body).get('line_items[0][price_data][unit_amount]');
+    keys.push(key);
+    if (pending.has(key) && pending.get(key) !== amount) return reply({}, 400)();
+    pending.set(key, amount);
+    return reply()();
+  };
+  const first = make({ fetchImpl: transport });
+  const second = make({ fetchImpl: transport, summaryStore: store({ balanceCents: 100000 }) });
+  const results = await Promise.allSettled([first.createCheckoutLink(request), second.createCheckoutLink(request)]);
+  assert.equal(results[0].status, 'fulfilled');
+  assert.equal(results[1].reason.code, 'STRIPE_REFUSED');
+  assert.equal(pending.size, 1);
+  assert.equal(keys.length, 2);
+  assert.equal(keys[0], keys[1]);
+});
+
+test('revoke only a currently bound open unpaid session and verify the expiration response', async () => {
+  const calls = [];
+  let status = 'open';
+  const client = make({ fetchImpl: async (url, init) => {
+    calls.push(init.method);
+    if (init.method === 'POST') {
+      assert.equal(url, `https://api.stripe.com/v1/checkout/sessions/${sessionId}/expire`);
+      assert.equal(init.headers['Idempotency-Key'], `fct-expire-${sessionId}`);
+      status = 'expired';
+    }
+    return reply({ status })();
+  } });
+  const args = { issuedInvoiceId: ID, sessionId };
+  assert.deepEqual(await client.revokeCheckoutLink(args), { sessionId, status: 'expired' });
+  assert.deepEqual(await client.revokeCheckoutLink(args), { sessionId, status: 'expired' });
+  assert.deepEqual(calls, ['GET', 'POST', 'GET']);
+  for (const [changed, error] of [
+    [{ status: 'complete' }, 'SESSION_NOT_REVOCABLE'], [{ payment_status: 'paid' }, 'SESSION_NOT_REVOCABLE'],
+    [{ livemode: true }, 'STRIPE_RESPONSE_MISMATCH'], [{ id: 'cs_wrong' }, 'STRIPE_RESPONSE_MISMATCH'],
+    [{ metadata: { facturations_business_id: 'elsewhere', facturations_issued_invoice_id: ID } }, 'STRIPE_RESPONSE_MISMATCH'],
+  ]) {
+    const other = make({ fetchImpl: async (url, init) => {
+      assert.equal(init.method, 'GET');
+      return reply(changed)();
+    } });
+    await fail(other.revokeCheckoutLink(args), error);
+  }
+  const uncertain = make({ fetchImpl: reply() });
+  await fail(uncertain.revokeCheckoutLink(args), 'EXPIRATION_UNCONFIRMED');
+  await fail(uncertain.revokeCheckoutLink({ ...args, sessionId: '../outside' }), 'INVALID_CHECKOUT_SESSION_ID');
 });

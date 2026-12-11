@@ -72,7 +72,17 @@ function liveProbeProblems(name, raw) {
   const text = stripComments(raw);
   const problems = [];
   if (!/ops:verify-production/.test(text)) return problems;
-  if (/^ {2}push:/m.test(text)) problems.push(`${name}: live probe workflow triggers on push`);
+  // A push trigger is tolerated only when scoped to main AND to explicit paths (served-SHA proof after
+  // probe changes, #298). A bare or unscoped push trigger stays forbidden.
+  const pushAt = text.search(/^ {2}push:/m);
+  if (pushAt >= 0) {
+    const block = text.slice(pushAt).split('\n').slice(1);
+    const end = block.findIndex((l) => /^ {2}\S/.test(l) || /^\S/.test(l));
+    const pushBlock = (end < 0 ? block : block.slice(0, end)).join('\n');
+    if (!/branches:\s*\[main\]/.test(pushBlock) || !/^ {4}paths:/m.test(pushBlock)) {
+      problems.push(`${name}: live probe workflow triggers on push`);
+    }
+  }
   const jobsAt = text.search(/^jobs:\s*$/m);
   const jobsText = text.slice(jobsAt).split('\n').slice(1).join('\n');
   const parts = jobsText.split(/^ {2}(?=[A-Za-z0-9_-]+:\s*$)/m).filter((p) => /^[A-Za-z0-9_-]+:/.test(p));

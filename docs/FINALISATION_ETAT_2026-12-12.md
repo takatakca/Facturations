@@ -55,3 +55,11 @@ Rappels de paiement : décision 1 (NO_EVIDENCE), 2 (langue de correspondance), 3
 
 ## Prochaine étape
 Revue PR par PR par Matt (ordre : #255–#264 sur `main`, puis la pile #265 → #286 dans cet ordre, puis cette PR). Rien n'est fusionné ni déployé tant qu'il n'a pas dit « oui ».
+
+## Mise à jour — 11 décembre 2026 (après #299 et #300)
+
+- `main` = `50b63fa`. La pile #256–#293 est fusionnée via #299 ; 24 PR redondantes fermées. Restent ouvertes : #286 (correctif `ON CONFLICT DO NOTHING`, `src/recurring-invoice-store.js`, CI 10/10, brouillon), #301, #291, #296 (autres sessions).
+- **Migrations — recomptage** : le verrou `db/migration-integrity-lock.json` couvre **001–060** (60 fichiers), `npm run check:migrations` PASS, SHA-256 `b75b2cfa…`. Le « 0/46 » des anciens documents est un diagnostic historique du 2 décembre, **périmé** : le nombre de migrations réellement appliquées en production n'est **pas mesuré** (la sonde publique ne le montre pas). À prouver par l'opérateur : `ops:prepare-db` réel 60/60 puis `check:runtime-db`.
+- **Preuve réseau publique** (sonde en lecture seule sur un runner GitHub, `workflow_dispatch`, run 48722068197, SHA attendu `50b63fa`) : `https://facturations.bolon.ca` vivant, TLS fiable, `/health` 200, `/ready` 200 (PostgreSQL prêt) ; **mais** `build=unknown`, `releaseShaVerified=false` → la production ne sert pas `main` (le run push sur `c455d684` avait échoué `RELEASE_SHA_MISMATCH`). Connexion, migrations appliquées et Stripe : non vérifiés en production.
+- `WAVE_BUSINESS_ID` : non requis au démarrage (`FACTURATIONS_BUSINESS_ID` = tenant) ; valeur manquante = geste de Matt, aucune valeur inventée.
+- Restent à l'opérateur/propriétaire : fusion #302 puis #286 (Taktak), déploiement de `main` puis relance de la sonde avec le SHA attendu, `ops:prepare-db` 60/60, `check:runtime-db`, OWNER + MFA, SMTP, sauvegarde/restauration, Loi 25, validation fiscale.

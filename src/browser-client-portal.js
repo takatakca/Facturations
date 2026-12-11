@@ -1,7 +1,6 @@
 'use strict';
 
 const { TextDecoder } = require('node:util');
-const { resolveLanguage } = require('./browser-language');
 const {
   createClientSessionCookie,
   clearClientSessionCookie,
@@ -171,12 +170,12 @@ function renderDetail(item,language){
   return page(language,t.number+' '+item.officialInvoiceNumber,`<article class="panel"><div class="row"><div><div class="number">${escapeHtml(t.number)} ${escapeHtml(item.officialInvoiceNumber)}</div><div class="muted">${escapeHtml(t.date)}: ${escapeHtml(item.invoiceDate)} · ${escapeHtml(t.due)}: ${escapeHtml(item.dueDate)}</div></div><div class="money">${escapeHtml(money(item.totalCents,language))}</div></div><div class="grid"><div class="metric"><span>${escapeHtml(t.paid)}</span><strong>${escapeHtml(money(item.payment.paidCents,language))}</strong></div><div class="metric"><span>${escapeHtml(t.refunded)}</span><strong>${escapeHtml(money(item.payment.refundedCents,language))}</strong></div><div class="metric"><span>${escapeHtml(t.net)}</span><strong>${escapeHtml(money(item.payment.netPaidCents,language))}</strong></div><div class="metric"><span>${escapeHtml(t.balance)}</span><strong>${escapeHtml(money(item.payment.balanceCents,language))}</strong></div></div><p><span class="status">${escapeHtml(statusLabel(item.payment,language))}</span></p><p class="notice" role="note">${escapeHtml(proofNotice(item.payment,language))}</p><p class="hash">SHA-256: ${escapeHtml(item.qualifiedDocumentSha256)}</p><div class="actions"><a class="button" href="/portal/documents/${item.qualifiedDocumentId}.pdf">${escapeHtml(t.pdf)}</a><a class="button secondary" href="/portal?lang=${language}">${escapeHtml(t.back)}</a></div></article>`,hrefFor);
 }
 // The return URL is public and forgeable. Never treat a query value as a payment event.
-function checkoutReturn(request,response,url,origin){
+function checkoutReturn(request,response,url,origin,resolveLanguage){
   if(request.method!=='GET') return reply(response,405,{Allow:'GET'});
   if(!safeGet(request,origin)) return reply(response,403);
   const params=url.searchParams;
   const language=resolveLanguage(params.get('lang'),request.headers.cookie,request.headers['accept-language']);
-  if(!language || params.getAll('lang').length>1 || params.getAll('status').length>1 ||
+  if(!Object.hasOwn(COPY,language) || params.getAll('lang').length>1 || params.getAll('status').length>1 ||
       [...params.keys()].some(k=>k!=='status' && k!=='lang') ||
       (params.has('status') && !['success','cancel'].includes(params.get('status')))){
     return reply(response,422);
@@ -218,7 +217,7 @@ function readTokenForm(request){
   });
 }
 
-function attachBrowserClientPortal(server,{origin,authStore,readStore}={}){
+function attachBrowserClientPortal(server,{origin,authStore,readStore,resolveLanguage}={}){
   if(!server || typeof server.listeners!=='function' || server.listeners('request').length!==1 ||
      typeof origin!=='string' || !/^https:\/\//u.test(origin) || new URL(origin).origin!==origin ||
      !authStore || typeof authStore.redeemAccessLink!=='function' ||
@@ -237,7 +236,7 @@ function attachBrowserClientPortal(server,{origin,authStore,readStore}={}){
     const portalRoute=url.pathname==='/portal';
     const accessRoute=url.pathname==='/portal/access';
     const logoutRoute=url.pathname==='/portal/logout';
-    const returnRoute=url.pathname==='/pay/return';
+    const returnRoute=url.pathname==='/pay/return' && typeof resolveLanguage==='function';
     if(!portalRoute && !accessRoute && !logoutRoute && !invoiceMatch && !pdfMatch && !returnRoute){
       return previous(request,response);
     }
@@ -245,7 +244,7 @@ function attachBrowserClientPortal(server,{origin,authStore,readStore}={}){
       return reply(response,401,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
     }
 
-    if(returnRoute) return checkoutReturn(request,response,url,origin);
+    if(returnRoute) return checkoutReturn(request,response,url,origin,resolveLanguage);
 
     if(accessRoute && request.method==='GET'){
       const parsed=languageWithToken(url);

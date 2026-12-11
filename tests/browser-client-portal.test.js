@@ -4,6 +4,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const http=require('node:http');
 
+const {resolveLanguage}=require('../src/browser-language');
 const {attachBrowserClientPortal}=require('../src/browser-client-portal');
 const {ClientPortalAuthError}=require('../src/client-portal-auth-store');
 
@@ -38,7 +39,7 @@ test('Checkout return is multilingual, neutral and never a receipt, redirect or 
   const unexpected = async () => { calls++; throw new Error('Unexpected read or write'); };
   const server = http.createServer((req,res) => { res.writeHead(404); res.end(); });
   attachBrowserClientPortal(server, {
-    origin: ORIGIN, authStore: { redeemAccessLink: unexpected, revokeSession: unexpected },
+    origin: ORIGIN, resolveLanguage, authStore: { redeemAccessLink: unexpected, revokeSession: unexpected },
     readStore: { listInvoices: unexpected, getInvoice: unexpected, getQualifiedPdf: unexpected },
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

@@ -88,10 +88,12 @@ test('config: key needs webhook secret; test key needs staging switch; productio
 });
 
 test('Checkout refuses stale or unbound responses even with an identical balance', async () => {
+  const credentialUrl = new URL('https://checkout.stripe.com/pay');
+  credentialUrl.username = 'user';
   for (const over of [
     { payment_status: undefined }, { payment_status: 'no_payment_required' }, { status: 'expired' },
     { status: 'complete' }, { status: null }, { url: 'https://checkout.stripe.com:444/pay' },
-    { url: 'https://user@checkout.stripe.com/pay' }, { url: 'blob:https://checkout.stripe.com/pay' }, { metadata: null },
+    { url: credentialUrl.href }, { url: 'blob:https://checkout.stripe.com/pay' }, { metadata: null },
     { metadata: { facturations_business_id: 'other', facturations_issued_invoice_id: ID } },
     { metadata: { facturations_business_id: 'tenant-x', facturations_issued_invoice_id: 'other' } },
   ]) {

@@ -66,12 +66,12 @@ function createStripeCheckout({ secretKey, businessId, publicOrigin, summaryStor
   }
 
   async function stripeRequest(url, { method, idempotencyKey, body }) {
-    const headers = { Authorization: `Bearer ${secretKey}` };
-    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
-    if (body !== undefined) headers['Content-Type'] = 'application/x-www-form-urlencoded';
+    const requestHeaders = { Authorization: `Bearer ${secretKey}` };
+    if (idempotencyKey) requestHeaders['Idempotency-Key'] = idempotencyKey;
+    if (body !== undefined) requestHeaders['Content-Type'] = 'application/x-www-form-urlencoded';
     let response;
     try {
-      response = await fetchImpl(url, { method, headers, body, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
+      response = await fetchImpl(url, { method, headers: requestHeaders, body, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
     } catch { throw new StripeCheckoutError('STRIPE_UNREACHABLE_RETRY_SAFE', 503); }
     if (!response || !Number.isInteger(response.status) || response.status < 200 || response.status >= 300) {
       throw new StripeCheckoutError(response && response.status >= 500 ? 'STRIPE_UNAVAILABLE' : 'STRIPE_REFUSED', 502);

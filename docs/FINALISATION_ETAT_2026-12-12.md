@@ -15,14 +15,14 @@ Légende : **IMPLÉMENTÉ** (code sur `main`), **TESTÉ** (test automatisé ou C
 | 19 Journaux, en-têtes, témoins, CSP | TESTÉ en statique seulement | brouillons #257 (journaux), #258 (CSP), #265 (témoins), #268 (en-têtes) ; **journaux de staging non examinés** |
 | Chaîne de dépendances et CI | TESTÉ | brouillons #260 (workflows), #261 (dépendances), #263 (SQL paramétré), #259 (argent/taxes) |
 | Dérive de la documentation d'environnement | TESTÉ | brouillon #256 |
-| Preuve du SHA servi (outil) | IMPLÉMENTÉ, **non exécutable d'ici** (nom d'hôte non résolu) | brouillon #255 ajoute l'identifiant de build à `/health` ; `scripts/verify-public-production.js` |
+| Preuve du SHA servi (outil) | IMPLÉMENTÉ; runner GitHub a observé le SHA complet `50b63fa…` identique sur `/health` et `/ready`, mais l'ancien workflow planifié n'a pas défini `releaseShaVerified` car il omettait `FACTURATIONS_EXPECTED_SHA`; correction CI en PR #304. DNS du bac à sable toujours non résolu. | run #48723600140, rerun job 150035854233; PR #304 |
 
 ## Dépend du propriétaire ou de l'opérateur — NON vérifié, non fait ici
 
 | Item | État | Qui |
 | --- | --- | --- |
 | 9–12 Variables Coolify (`FACTURATIONS_BUSINESS_ID`, base, origine, clés) | BLOQUÉ | opérateur (secrets : jamais dans le dépôt) |
-| 13 Certificat HTTPS, `/health` + `/ready` HTTP 200 | BLOQUÉ | opérateur, puis `FACTURATIONS_EXPECTED_SHA=<sha> node scripts/verify-public-production.js` depuis une machine réseau |
+| 13 Certificat HTTPS, `/health` + `/ready` HTTP 200 | **PARTIELLEMENT VÉRIFIÉ** : rerun du run #48723600140 a observé TLS autorisé, HTTP 200/200 et `ok:true`; les deux réponses indiquaient le SHA complet `50b63fa…` (égal au `main`), mais `releaseShaVerified:false` sur l'ancien workflow planifié; image Coolify non inspectée. | PR #304 doit être fusionnée selon contrôle opérateur, puis nouveau run strict `releaseShaVerified:true`; opérateur pour l'image Coolify |
 | 14–15 `ops:prepare-db` 60/60, `check:runtime-db` | BLOQUÉ en réel ; **prouvé sur PostgreSQL jetable** : chaîne migrations → rôle → droits → `/ready` (brouillon #274), audit à ajout seul (#277), enregistrements financiers immuables (#278), périmètre du rôle d’exécution (#280) | opérateur (action sur la base isolée, jamais un effet de fusion) |
 | 16, 18 OWNER + MFA, exercice de récupération | BLOQUÉ | Matt présent |
 | 17 Sauvegarde chiffrée + restauration réelle | BLOQUÉ | opérateur (la restauration CI ne prouve pas la production) |
@@ -48,7 +48,7 @@ Légende : **IMPLÉMENTÉ** (code sur `main`), **TESTÉ** (test automatisé ou C
 
 | Portail client : conservation de la facture au changement de langue, mise en page mobile | **FUSIONNÉ sur `main` par le propriétaire** (PR #290, `main` d800d3b6) ; pas un travail de cette pile ; non vérifié en production | #290 ; essai combiné de la pile sur ce nouveau `main` : voir `docs/REVUE_BROUILLONS_285_289_2026-12-12.md` |
 
-**Audit de la liste** : aucun des 28 items n’est passé à « terminé » par ces brouillons ; ils réduisent le risque de régression mais ne prouvent rien en production. Items toujours entièrement BLOQUÉS : 9–13, 16–18, 21–26, 28 (opérateur, Matt, professionnel externe ou autorisation séparée).
+**Audit de la liste** : les brouillons réduisent le risque de régression sans certifier le produit. L'item 13 a maintenant une preuve HTTPS partielle (200/200, TLS, build annoncé égal à `main`) mais reste non certifié strictement jusqu'au résultat `releaseShaVerified:true` et au relevé Coolify. Items encore entièrement BLOQUÉS : 9–12, 14–18, 21–26, 28 (opérateur, Matt, professionnel externe ou autorisation séparée).
 
 ## Décisions réservées à Matt (non tranchées par un agent)
 Rappels de paiement : décision 1 (NO_EVIDENCE), 2 (langue de correspondance), 3 (textes) ; sélecteur d'entreprise ; taxes par défaut par fiche client ; pilote de navigateur en CI (Playwright ou autre) ; confirmation de l'item WAVE_BUSINESS_ID. Cadrage : `docs/CADRAGE_TROIS_CHANTIERS_2026-12-12.md`.

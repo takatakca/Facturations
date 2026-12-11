@@ -92,3 +92,20 @@ Exécuter `npm run ops:verify-production` avec `FACTURATIONS_EXPECTED_SHA` défi
 La tâche GitHub planifiée ne fournit aucun SHA attendu. Pour contrôler une version, utiliser la commande ci-dessus depuis une machine disposant d’un accès HTTPS, avec le SHA du déploiement approuvé. Deux réponses cohérentes ne prouvent pas que toutes les instances ont été remplacées.
 
 Vérifier séparément les migrations, les droits PostgreSQL, la restauration et les parcours authentifiés. Le contrôle public ne déclenche aucune opération de facturation.
+
+
+## Reprise de preuve LIVE — 11 décembre 2026, 09 h 14 HNE
+
+Le workflow planifié `Public production HTTPS evidence` run [48723600140](https://github.com/takatakca/Facturations/actions/runs/48723600140), sur le HEAD `50b63fa011b26bb1eb5341653ce8b1aaafecad03`, a d'abord échoué sur `HTTP_502`. Le job public en échec a été relancé en lecture seule (job `150035854233`) et a ensuite terminé avec succès.
+
+Sortie observée à `2026-12-11T14:14:29Z` :
+- `/health` : HTTP 200, `ok:true`, build `50b63fa011b26bb1eb5341653ce8b1aaafecad03`.
+- `/ready` : HTTP 200, `ok:true`, même build complet.
+- TLS autorisé sur les deux réponses; certificat annoncé jusqu'au `2027-03-06T20:06:13Z`.
+- Le SHA exposé correspond exactement au SHA `main` checkout par le runner.
+
+Réserve : le workflow planifié fournit déjà `FACTURATIONS_PROBE_SHA`, mais son ancien script shell ne le passait à `FACTURATIONS_EXPECTED_SHA` que pour l'événement `push`. Le log affiche donc `releaseShaVerified:false`, malgré la correspondance explicite des deux valeurs. Une PR de durcissement du workflow est préparée pour transmettre systématiquement le SHA attendu et n'exécuter la preuve publique que sur `main`. Après son intégration, un nouveau run devra afficher `releaseShaVerified:true`.
+
+La première tentative `HTTP_502` et le succès du rerun sont conservés; le succès ponctuel ne prouve pas la stabilité 24/7. La lecture du domaine depuis le bac à sable reste bloquée par DNS (`ENOTFOUND`). Aucun accès à l'interface Coolify, aux conteneurs, aux logs de déploiement ou au compte opérateur n'est disponible ici : image/révision Coolify non relevées.
+
+Les éléments suivants demeurent non prouvés sur l'infrastructure réelle : migrations PostgreSQL 001–060, droits runtime, backup chiffré/restauration, bootstrap OWNER/MFA, E2E métier et validation fiscale/légale. Aucun changement de production, aucune migration, aucun paiement, aucune émission ni aucun envoi n'a été exécuté.

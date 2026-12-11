@@ -1,0 +1,57 @@
+# Liste de finalisation — état au 12 décembre 2026 (remplace les statuts périmés de FINALISATION.md)
+
+Portée : relecture de `docs/FINALISATION.md` (28 items, diagnostic du 2 décembre) face au dépôt actuel. Lecture et tests locaux seulement : aucun accès Coolify, base de production, SMTP ni paiement. **Rien n'est vérifié en production** ; ce document ne vaut pas preuve de déploiement.
+
+Légende : **IMPLÉMENTÉ** (code sur `main`), **TESTÉ** (test automatisé ou CI, jamais en production), **NON TESTÉ**, **BLOQUÉ** (attend un tiers). « Brouillon #n » = PR ouverte, non fusionnée, en attente du « oui » de Matt PR par PR.
+
+## Ce qui ne dépend pas du propriétaire — fait, avec preuve locale
+
+| Item | État | Preuve |
+| --- | --- | --- |
+| 3 Migrations verrouillées | Le verrou couvre maintenant 001–060 (et non 001–046) | `npm run check:migrations` PASS, preuve SHA-256 b75b2cfa… ; garde SQL statique (brouillon #262) |
+| 4, 27 Arrêt propre, lecteur JSON borné | IMPLÉMENTÉ + TESTÉ | tests existants ; garde des plafonds de corps sur les 19 lecteurs (brouillon #267) |
+| 5, 10 Diagnostic de démarrage ; « WAVE_BUSINESS_ID manquant » | **Périmé** : la production ne demande plus aucune variable Wave ; le nom manquant est `FACTURATIONS_BUSINESS_ID` | `src/config.js` ; `tests/no-wave-startup.test.js` (brouillon #266). Un message « WAVE_BUSINESS_ID manquant » ne peut venir que d'un déploiement antérieur à la PR #178 : à confirmer par l'opérateur dans les journaux de déploiement |
+| 1 Isolation entreprise / client | IMPLÉMENTÉ + TESTÉ | gardes de portée entreprise (#250 fusionnée), portail client (brouillon #269), clé admin absente du navigateur et CSRF/Origin (fusionnées #251–#254) |
+| 19 Journaux, en-têtes, témoins, CSP | TESTÉ en statique seulement | brouillons #257 (journaux), #258 (CSP), #265 (témoins), #268 (en-têtes) ; **journaux de staging non examinés** |
+| Chaîne de dépendances et CI | TESTÉ | brouillons #260 (workflows), #261 (dépendances), #263 (SQL paramétré), #259 (argent/taxes) |
+| Dérive de la documentation d'environnement | TESTÉ | brouillon #256 |
+| Preuve du SHA servi (outil) | IMPLÉMENTÉ, **non exécutable d'ici** (nom d'hôte non résolu) | brouillon #255 ajoute l'identifiant de build à `/health` ; `scripts/verify-public-production.js` |
+
+## Dépend du propriétaire ou de l'opérateur — NON vérifié, non fait ici
+
+| Item | État | Qui |
+| --- | --- | --- |
+| 9–12 Variables Coolify (`FACTURATIONS_BUSINESS_ID`, base, origine, clés) | BLOQUÉ | opérateur (secrets : jamais dans le dépôt) |
+| 13 Certificat HTTPS, `/health` + `/ready` HTTP 200 | BLOQUÉ | opérateur, puis `FACTURATIONS_EXPECTED_SHA=<sha> node scripts/verify-public-production.js` depuis une machine réseau |
+| 14–15 `ops:prepare-db` 60/60, `check:runtime-db` | BLOQUÉ en réel ; **prouvé sur PostgreSQL jetable** : chaîne migrations → rôle → droits → `/ready` (brouillon #274), audit à ajout seul (#277), enregistrements financiers immuables (#278), périmètre du rôle d’exécution (#280) | opérateur (action sur la base isolée, jamais un effet de fusion) |
+| 16, 18 OWNER + MFA, exercice de récupération | BLOQUÉ | Matt présent |
+| 17 Sauvegarde chiffrée + restauration réelle | BLOQUÉ | opérateur (la restauration CI ne prouve pas la production) |
+| 20 Accessibilité / mobile en staging | BLOQUÉ (revue réelle) ; bases HTML gardées en statique par le brouillon #271 (23 modules de pages) | après le déploiement |
+| 21 Revue légale et fiscale (TPS 5 % / TVQ 9,975 % seulement) | BLOQUÉ | professionnel externe ; aucune facture réelle avant |
+| 22 Émission native | IMPLÉMENTÉ côté code (brouillon → approbation → émission) mais **non homologué** ; réconciliation 047/SMTP (issue #182) | Matt |
+| 23–25 Courriel, paiement, intégration TAKATAK | BLOQUÉ | aucun envoi, débit ni remboursement sans le « oui » de Matt par item |
+| 26 GO/NO-GO indépendant | BLOQUÉ | revue humaine + MochaHost |
+| 28 Flux IA / voix | BLOQUÉ | autorisation séparée |
+
+## Mise à jour — brouillons #270–#286 (pile au 12 décembre 2026)
+| Sujet | État | Preuve |
+| --- | --- | --- |
+| Authentification : limiteur de tentatives, lien client à usage unique | TESTÉ en statique | brouillon #273. **Écart non corrigé** : l’échange du lien d’accès client n’a pas de limiteur par IP (décision de Matt) |
+| Références de la documentation (scripts npm, chemins) | TESTÉ, 0 dérive | brouillon #275 |
+| Hygiène du dépôt public (secrets, jetons, URL privées) | TESTÉ en statique, historique git non examiné | brouillon #281. **Constat résiduel** : une adresse courriel réelle dans `docs/CARTE-WAVE-2026-12-04.md`, non expurgée (décision de Matt) |
+| Conteneur : `Dockerfile`, `.dockerignore`, `.gitignore` | TESTÉ en statique ; image ni construite ni scannée | brouillon #283 |
+| Essai de fusion combinée local #255–#283 | 691 tests / 690 réussis / 0 échec / 1 ignoré ; migrations 001–060 PASS ; conflits de texte seulement | brouillon #284 |
+
+| Course sur les tâches de brouillons récurrents | Corrigée + test déterministe (échoue avant, passe après) | brouillon #286 (touche `src/`, une ligne, aucune migration) |
+| Paiement : lien Stripe Checkout (item 24) | **Branche sans PR**, `claude/stripe-checkout-link-20261210` (commit f7d4b84, autre session) : appel simulé, aucun appel réel ; non examinée ni testée par la présente session | aucune PR ouverte ; aucun débit ni lien client sans le « oui » de Matt |
+| `WAVE_BUSINESS_ID` | **Manquant, à ne pas inventer** : geste réservé à Matt ; non requis au démarrage (`FACTURATIONS_BUSINESS_ID` est l'identifiant courant) | `src/config.js`, `tests/no-wave-startup.test.js` (#266) |
+
+| Portail client : conservation de la facture au changement de langue, mise en page mobile | **FUSIONNÉ sur `main` par le propriétaire** (PR #290, `main` d800d3b6) ; pas un travail de cette pile ; non vérifié en production | #290 ; essai combiné de la pile sur ce nouveau `main` : voir `docs/REVUE_BROUILLONS_285_289_2026-12-12.md` |
+
+**Audit de la liste** : aucun des 28 items n’est passé à « terminé » par ces brouillons ; ils réduisent le risque de régression mais ne prouvent rien en production. Items toujours entièrement BLOQUÉS : 9–13, 16–18, 21–26, 28 (opérateur, Matt, professionnel externe ou autorisation séparée).
+
+## Décisions réservées à Matt (non tranchées par un agent)
+Rappels de paiement : décision 1 (NO_EVIDENCE), 2 (langue de correspondance), 3 (textes) ; sélecteur d'entreprise ; taxes par défaut par fiche client ; pilote de navigateur en CI (Playwright ou autre) ; confirmation de l'item WAVE_BUSINESS_ID. Cadrage : `docs/CADRAGE_TROIS_CHANTIERS_2026-12-12.md`.
+
+## Prochaine étape
+Revue PR par PR par Matt (ordre : #255–#264 sur `main`, puis la pile #265 → #286 dans cet ordre, puis cette PR). Rien n'est fusionné ni déployé tant qu'il n'a pas dit « oui ».

@@ -20,6 +20,11 @@ test('a stored template plans a draft and rejects tampering before any write', a
         drafts.push({ input, key });
         return { id: T };
       },
+      async createLinkedDraft(input, key, link) {
+        const row = await this.createDraft(input, key);
+        await link(pool, row);
+        return row;
+      },
     },
   });
   const access = { sessionToken: TOKEN, ownerId: O };
@@ -40,6 +45,12 @@ test('a stored template plans a draft and rejects tampering before any write', a
         ? Promise.resolve({ rows: [row] })
         : client.query(sql, values),
     };
+  };
+  pool.query = async (sql, values) => {
+    assert.equal(values[0], 'biz-a');
+    if (sql.startsWith('SELECT j.invoice_draft_id')) return { rows: [] };
+    assert.match(sql, /INSERT INTO facturations_recurring_draft_jobs/);
+    return { rows: [{ invoice_draft_id: values[4] }] };
   };
   const planned = await store.planDueDrafts({ ...access, asOf: '2026-01-31' });
   assert.deepEqual(planned, [{
@@ -123,7 +134,7 @@ test('PostgreSQL: an approved recurring template creates one draft per period ac
     }
   });
 
-test('PostgreSQL: an approved recurring template a job already recorded for the same occurrence (other key) never aborts planning',
+test('PostgreSQL: a recurring job stored under another key reuses its own verified draft',
   { skip: !databaseUrl }, async () => {
     const url = new URL(databaseUrl);
     assert.ok(['localhost', '127.0.0.1'].includes(url.hostname));
@@ -158,10 +169,52 @@ test('PostgreSQL: an approved recurring template a job already recorded for the 
       const early = await draftStore.createDraft(payload, 'recurring-test-early');
       await pool.query('INSERT INTO facturations_recurring_draft_jobs(business_id,template_id,scheduled_for,idempotency_key,invoice_draft_id) VALUES($1,$2,$3,$4,$5)',
         [businessId, template.id, '2026-01-31', 'f'.repeat(64), early.id]);
+      {
+        // Model a stale first read. The winning job and all writes use real PostgreSQL.
+        // A losing insert must roll back its draft before the winner is read again.
+        let stale = true;
+        const racingPool = {
+          connect: () => pool.connect(),
+          async query(sql, values) {
+            if (stale && sql.startsWith('SELECT j.invoice_draft_id')) {
+              assert.deepEqual(values, [businessId, template.id, '2026-01-31']);
+              stale = false;
+              return { rows: [] };
+            }
+            return pool.query(sql, values);
+          },
+        };
+        const linkedStore = require('../src/draft-store').createDraftStore({ pool, businessId });
+        const racing = createRecurringInvoiceStore({ pool: racingPool, businessId, draftStore: linkedStore });
+        const result = await racing.planDueDrafts({ ...access, asOf: '2026-01-31' });
+        assert.equal(stale, false);
+        assert.equal(result[0].draftId, early.id);
+        const ids = async () => (await pool.query(
+          'SELECT id FROM invoice_drafts WHERE business_id=$1', [businessId]
+        )).rows.map(row => row.id).sort();
+        assert.deepEqual(await ids(), [source.id, early.id].sort());
+        // A link failure must not commit a draft, even when no competing job exists.
+        const failure = new Error('simulated link failure');
+        await assert.rejects(linkedStore.createLinkedDraft(payload,
+          'recurring-rollback-20260228', async () => { throw failure; }), err => err === failure);
+        assert.deepEqual(await ids(), [source.id, early.id].sort());
+      }
       const planned = await store.planDueDrafts({ ...access, asOf: '2026-02-28' });
       assert.deepEqual(planned.map(draft => draft.scheduledFor), ['2026-01-31', '2026-02-28']);
+      assert.equal(planned[0].draftId, early.id, 'must return the draft attached to the existing job');
+      const again = await store.planDueDraftsAutomatic({ asOf: '2026-02-28' });
+      assert.deepEqual(again, planned);
+      const drafts = await pool.query('SELECT id FROM invoice_drafts WHERE business_id=$1', [businessId]);
+      assert.deepEqual(drafts.rows.map(d => d.id).sort(), [source.id, early.id, planned[1].draftId].sort());
+      // An inconsistent existing job must not silently select a different period's snapshot.
+      await pool.query('INSERT INTO facturations_recurring_draft_jobs(business_id,template_id,scheduled_for,idempotency_key,invoice_draft_id) VALUES($1,$2,$3,$4,$5)',
+        [businessId, template.id, '2026-03-31', 'd'.repeat(64), source.id]);
+      await assert.rejects(store.planDueDraftsAutomatic({ asOf: '2026-03-31' }),
+        { code: 'RECURRING_DRAFT_MISMATCH' });
+      const after = await pool.query('SELECT count(*)::int AS total FROM invoice_drafts WHERE business_id=$1', [businessId]);
+      assert.equal(after.rows[0].total, 3);
       const jobs = await pool.query('SELECT count(*)::int AS total FROM facturations_recurring_draft_jobs WHERE business_id=$1', [businessId]);
-      assert.equal(jobs.rows[0].total, 2);
+      assert.equal(jobs.rows[0].total, 3);
     } finally {
       await pool.end();
     }

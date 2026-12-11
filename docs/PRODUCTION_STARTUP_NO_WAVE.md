@@ -1,4 +1,4 @@
-# Facturations — mise en service autonome sans Wave (état du 6 décembre 2026, actualisé après PR #186)
+# Facturations — mise en service autonome sans Wave (actualisé au 11 décembre 2026)
 
 Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturations/pull/178), `main` au SHA `608b9c0ddf8ae48405c7021601d0555aed6bc077` lors du contrôle. La décision propriétaire du 4 décembre abandonne Wave. Les anciennes instructions demandant `WAVE_BUSINESS_ID` ou un compte Wave ne s'appliquent plus au démarrage de la nouvelle application. Elles restent historiques dans `docs/FINALISATION.md`.
 
@@ -122,3 +122,8 @@ Dernier job public disponible sur le SHA main `50b63fa011b26bb1eb5341653ce8b1aaa
 Le correctif de workflow est présent dans les branches ouvertes #302/#303/#304, pas dans main. Leurs jobs pull request montrent le test de régression réussi et le job public LIVE sauté, ce qui est le comportement attendu. Il faut une fusion autorisée sur main puis un run push/schedule strict affichant `releaseShaVerified:true`; les runs PR ne constituent pas une preuve LIVE.
 
 Coolify reste non inspectable depuis cette session : aucun connecteur ni onglet ouvert; SHA/digest déployé, ID de déploiement, journaux et auto-déploiement restent à relever par l'opérateur. Aucun accès à la base réelle ni aucune migration n'a eu lieu. Google Drive reste `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false` : aucun miroir Drive mis à jour.
+
+
+## CI documentaire mise à jour — 11 décembre 2026
+
+Après mise à jour des notes sur la branche #303, les cinq workflows pull_request sur le head `4e27f4859e3ca1ea8b05d3eb8b1acbe532aea31e` ont tous terminé en succès : runs `48832432872`, `48832432808`, `48832432948`, `48832432828` et `48832432699`. Le job `public-https-and-readiness` du run PR a été `skipped` comme attendu; aucune preuve LIVE n'est produite par ces exécutions. La tête #303 reste en attente de revue/autorisation OWNER. Le contrôle direct depuis le bac à sable ne résout pas le DNS de `facturations.bolon.ca` (`Could not resolve host`); la dernière preuve extérieure exploitable reste le runner GitHub du run `48723600140` à `16:51:10Z`. Le workflow strict n'est toujours pas dans main. Aucun déploiement, migration, privilège ou effet financier n'a été exécuté.

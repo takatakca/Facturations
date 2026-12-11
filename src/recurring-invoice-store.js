@@ -13,10 +13,106 @@ function createRecurringInvoiceStore({pool,businessId,draftStore}={}){
  async function owner(c,a){validate(a);const h=crypto.createHash('sha256').update(a.sessionToken).digest();const r=await c.query("SELECT u.id FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'",[tenant,a.ownerId,h]);if(r.rows.length!==1)throw new RecurringInvoiceError('OWNER_AUTH_REQUIRED',403);}
  async function tx(fn){const c=await pool.connect();let begun=false;try{await c.query('BEGIN');begun=true;const v=await fn(c);await c.query('COMMIT');return v;}catch(e){if(begun)try{await c.query('ROLLBACK');}catch{}throw e;}finally{c.release();}}
  async function createTemplate({sessionToken,ownerId,customerId,frequency,startDate,endDate=null,payload}={}){if(!UUID.test(customerId||'')||!['MONTHLY','QUARTERLY','ANNUAL'].includes(frequency))throw new RecurringInvoiceError('INVALID_TEMPLATE');let snapshot;try{snapshot=previewDraft(payload);occurrenceDate(startDate,frequency,0);if(endDate!==null){occurrenceDate(endDate,'ANNUAL',0);if(endDate<startDate)throw Error();}}catch(e){throw new RecurringInvoiceError(e.code||'INVALID_TEMPLATE');}const hash=computeDraftPreviewHash(snapshot);return tx(async c=>{await owner(c,{sessionToken,ownerId});const cust=await c.query('SELECT id,email_normalized FROM invoice_customers WHERE business_id=$1 AND id=$2',[tenant,customerId.toLowerCase()]);if(!cust.rows.length)throw new RecurringInvoiceError('CUSTOMER_NOT_FOUND',404);if(cust.rows[0].email_normalized!==snapshot.customer.email.toLowerCase())throw new RecurringInvoiceError('CUSTOMER_SNAPSHOT_MISMATCH',409);const r=await c.query('INSERT INTO facturations_recurring_templates(business_id,customer_id,frequency,start_date,end_date,snapshot,snapshot_hash,created_by) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8) RETURNING id,frequency,start_date,end_date,created_at',[tenant,customerId.toLowerCase(),frequency,startDate,endDate,JSON.stringify(snapshot),hash,ownerId.toLowerCase()]);const row=r.rows[0];await c.query("INSERT INTO facturations_recurring_template_events(business_id,template_id,event_type,actor_id) VALUES($1,$2,'CREATED',$3)",[tenant,row.id,ownerId.toLowerCase()]);return {id:row.id,frequency:row.frequency,startDate:row.start_date,endDate:row.end_date,status:'DRAFT',approved:false};});}
- async function recordTemplateEvent({sessionToken,ownerId,templateId,eventType}={}){if(!UUID.test(templateId||'')||!['APPROVED','PAUSED','STOPPED'].includes(eventType))throw new RecurringInvoiceError('INVALID_EVENT');return tx(async c=>{await owner(c,{sessionToken,ownerId});const t=await c.query('SELECT id FROM facturations_recurring_templates WHERE business_id=$1 AND id=$2',[tenant,templateId.toLowerCase()]);if(!t.rows.length)throw new RecurringInvoiceError('TEMPLATE_NOT_FOUND',404);const q=await c.query('SELECT event_type FROM facturations_recurring_template_events WHERE business_id=$1 AND template_id=$2 ORDER BY created_at DESC,id DESC LIMIT 1',[tenant,templateId.toLowerCase()]);const from=q.rows[0]?.event_type,allowed={CREATED:['APPROVED','STOPPED'],APPROVED:['PAUSED','STOPPED'],PAUSED:['APPROVED','STOPPED'],STOPPED:[]};if(!allowed[from]?.includes(eventType))throw new RecurringInvoiceError('INVALID_TRANSITION',409);const r=await c.query('INSERT INTO facturations_recurring_template_events(business_id,template_id,event_type,actor_id) VALUES($1,$2,$3,$4) RETURNING id,created_at',[tenant,templateId.toLowerCase(),eventType,ownerId.toLowerCase()]);return {id:r.rows[0].id,status:eventType,createdAt:r.rows[0].created_at};});}
+ // The append-only template tables grant no UPDATE privilege. Serialize lifecycle
+ // changes and new links with the same per-tenant, per-template transaction lock.
+ async function lockTemplate(client, templateId) {
+   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+     [JSON.stringify(['facturations_recurring_templates', tenant, templateId])]);
+ }
+ async function latestEvent(client, templateId) {
+   const result = await client.query(
+     `SELECT event_type, created_at::text AS event_time FROM facturations_recurring_template_events
+       WHERE business_id=$1 AND template_id=$2 ORDER BY created_at DESC,id DESC LIMIT 1`,
+     [tenant, templateId]);
+   return result.rows[0];
+ }
+ async function recordTemplateEvent({sessionToken,ownerId,templateId,eventType}={}) {
+   if (!UUID.test(templateId||'') || !['APPROVED','PAUSED','STOPPED'].includes(eventType)) {
+     throw new RecurringInvoiceError('INVALID_EVENT');
+   }
+   const id = templateId.toLowerCase();
+   return tx(async client => {
+     await owner(client, {sessionToken,ownerId});
+     await lockTemplate(client, id);
+     const template = await client.query(
+       'SELECT id FROM facturations_recurring_templates WHERE business_id=$1 AND id=$2', [tenant,id]);
+     if (!template.rows.length) throw new RecurringInvoiceError('TEMPLATE_NOT_FOUND',404);
+     const previous = await latestEvent(client, id);
+     const allowed = {CREATED:['APPROVED','STOPPED'], APPROVED:['PAUSED','STOPPED'], PAUSED:['APPROVED','STOPPED'], STOPPED:[]};
+     if (!allowed[previous?.event_type]?.includes(eventType)) throw new RecurringInvoiceError('INVALID_TRANSITION',409);
+     // Transaction start time may precede the previous lock holder's event.
+     const result = await client.query(
+       `INSERT INTO facturations_recurring_template_events(business_id,template_id,event_type,actor_id,created_at)
+        VALUES($1,$2,$3,$4,GREATEST(clock_timestamp(),$5::timestamptz + interval '1 microsecond'))
+        RETURNING id,created_at`,
+       [tenant,id,eventType,ownerId.toLowerCase(),previous.event_time]);
+     return {id:result.rows[0].id,status:eventType,createdAt:result.rows[0].created_at};
+   });
+ }
  const APPROVED_SQL="SELECT t.id,t.frequency,t.start_date::text,t.end_date::text,t.snapshot,t.snapshot_hash FROM facturations_recurring_templates t JOIN LATERAL(SELECT event_type FROM facturations_recurring_template_events e WHERE e.business_id=t.business_id AND e.template_id=t.id ORDER BY e.created_at DESC,e.id DESC LIMIT 1) x ON true WHERE t.business_id=$1 AND x.event_type='APPROVED' ORDER BY t.created_at,t.id LIMIT 100";
  function checkAsOf(asOf){try{occurrenceDate(asOf,'ANNUAL',0);}catch{throw new RecurringInvoiceError('INVALID_AS_OF');}}
- async function generateDrafts(templates,asOf){const out=[];for(const t of templates){if(t.snapshot?.status!=='PREVIEW_ONLY'||t.snapshot.persisted!==false||!verifyPersistedDraftSnapshot({...t.snapshot,status:'DRAFT',persisted:true},t.snapshot_hash))throw new RecurringInvoiceError('SNAPSHOT_INTEGRITY',503);const template={id:t.id,businessId:tenant,frequency:t.frequency,startDate:t.start_date,endDate:t.end_date,approved:true};for(const occ of dueOccurrences(template,asOf)){const plan=planScheduledDraft(template,occ),hash=crypto.createHash('sha256').update(tenant+':'+plan.idempotencyKey).digest('hex');const draft=await draftStore.createDraft(makePayload(t.snapshot,occ.date),'recur_'+hash.slice(0,56));await pool.query('INSERT INTO facturations_recurring_draft_jobs(business_id,template_id,scheduled_for,idempotency_key,invoice_draft_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',[tenant,t.id,occ.date,hash,draft.id]);out.push({templateId:t.id,scheduledFor:occ.date,draftId:draft.id,status:'DRAFT',issued:false,emailed:false});}}return out;}
+ // A retry can find a job written under an older idempotency key. The
+ // immutable tenant/template/date link is authoritative, never a new draft.
+ async function recordedDraft(templateId,date,payload){
+   const {rows}=await pool.query(
+     `SELECT j.invoice_draft_id,d.request_hash,d.snapshot
+        FROM facturations_recurring_draft_jobs j
+        JOIN invoice_drafts d ON d.business_id=j.business_id AND d.id=j.invoice_draft_id
+       WHERE j.business_id=$1 AND j.template_id=$2 AND j.scheduled_for=$3`,
+     [tenant,templateId,date]);
+   if(!rows.length)return null;
+   const row=rows[0],expected=computeDraftPreviewHash(previewDraft(payload));
+   if(row.request_hash!==expected||!verifyPersistedDraftSnapshot(row.snapshot,expected)){
+     throw new RecurringInvoiceError('RECURRING_DRAFT_MISMATCH',409);
+   }
+   return row.invoice_draft_id;
+ }
+ async function ensureJob(templateId,date,payload,hash){
+   const existing=await recordedDraft(templateId,date,payload);
+   if(existing)return existing;
+   const lostRace=new Error('RECURRING_JOB_RACE');
+   const inactive=new Error('RECURRING_TEMPLATE_INACTIVE');
+   try{
+     const draft=await draftStore.createLinkedDraft(payload,'recur_'+hash.slice(0,56),async(client,row)=>{
+       await lockTemplate(client, templateId);
+       if ((await latestEvent(client, templateId))?.event_type !== 'APPROVED') throw inactive;
+       const inserted=await client.query(
+         'INSERT INTO facturations_recurring_draft_jobs(business_id,template_id,scheduled_for,idempotency_key,invoice_draft_id) '+
+         'VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING invoice_draft_id',
+         [tenant,templateId,date,hash,row.id]);
+       if(!inserted.rows.length)throw lostRace;
+       if(inserted.rows[0].invoice_draft_id!==row.id){
+         throw new RecurringInvoiceError('RECURRING_JOB_CONFLICT',409);
+       }
+     });
+     return draft.id;
+   }catch(error){
+     if(error===inactive)return null; // The draft and its audit event have rolled back.
+     if(error!==lostRace)throw error;
+   }
+   // The draft transaction has rolled back. Read the committed winner separately.
+   const winner=await recordedDraft(templateId,date,payload);
+   if(!winner)throw new RecurringInvoiceError('RECURRING_JOB_CONFLICT',409);
+   return winner;
+ }
+ async function generateDrafts(templates,asOf){
+   const out=[];
+   for(const t of templates){
+     if(t.snapshot?.status!=='PREVIEW_ONLY'||t.snapshot.persisted!==false||
+         !verifyPersistedDraftSnapshot({...t.snapshot,status:'DRAFT',persisted:true},t.snapshot_hash)){
+       throw new RecurringInvoiceError('SNAPSHOT_INTEGRITY',503);
+     }
+     const template={id:t.id,businessId:tenant,frequency:t.frequency,startDate:t.start_date,endDate:t.end_date,approved:true};
+     for(const occ of dueOccurrences(template,asOf)){
+       const plan=planScheduledDraft(template,occ);
+       const hash=crypto.createHash('sha256').update(tenant+':'+plan.idempotencyKey).digest('hex');
+       const draftId=await ensureJob(t.id,occ.date,makePayload(t.snapshot,occ.date),hash);
+       if(draftId===null)break;
+       out.push({templateId:t.id,scheduledFor:occ.date,draftId,status:'DRAFT',issued:false,emailed:false});
+     }
+   }
+   return out;
+ }
  async function planDueDrafts({sessionToken,ownerId,asOf}={}){validate({sessionToken,ownerId});checkAsOf(asOf);const templates=await tx(async c=>{await owner(c,{sessionToken,ownerId});return (await c.query(APPROVED_SQL,[tenant])).rows;});return generateDrafts(templates,asOf);}
  // Scheduler entry point: no human session. The authorization is the OWNER's earlier
  // APPROVED event on each template (latest event must be APPROVED; PAUSED/STOPPED are skipped).

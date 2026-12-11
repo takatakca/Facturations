@@ -1,7 +1,7 @@
 'use strict';
 
 const { previewDraft } = require('./draft-preview');
-const { computeDraftPreviewHash } = require('./draft-snapshot-integrity');
+const { computeDraftPreviewHash, verifyPersistedDraftSnapshot } = require('./draft-snapshot-integrity');
 
 class StoreError extends Error {
   constructor(code, statusCode = 503) {
@@ -22,6 +22,22 @@ function createDraftStore({ pool, businessId }) {
   const tenant = businessId.trim();
 
   async function createDraft(payload, idempotencyKey) {
+    return saveDraft(payload, idempotencyKey);
+  }
+
+  // For internal callers that must record a dependent row before commit.
+  // The callback runs on the draft client, including on idempotent replays.
+  async function createLinkedDraft(payload, idempotencyKey, link) {
+    if (typeof link !== 'function') throw new TypeError('A draft link is required');
+    return saveDraft(payload, idempotencyKey, (client, row) => {
+      if (!verifyPersistedDraftSnapshot(row.snapshot, row.request_hash)) {
+        throw new StoreError('DRAFT_SNAPSHOT_MISMATCH', 409);
+      }
+      return link(client, row);
+    });
+  }
+
+  async function saveDraft(payload, idempotencyKey, link) {
     if (typeof idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{16,80}$/.test(idempotencyKey)) {
       throw new StoreError('INVALID_IDEMPOTENCY_KEY', 422);
     }
@@ -38,6 +54,7 @@ function createDraftStore({ pool, businessId }) {
       );
       if (existing.rows.length) {
         if (existing.rows[0].request_hash !== hash) throw new StoreError('IDEMPOTENCY_CONFLICT', 409);
+        if (link) await link(client, existing.rows[0]);
         await client.query('COMMIT');
         inTransaction = false;
         return toResult(existing.rows[0]);
@@ -73,6 +90,7 @@ function createDraftStore({ pool, businessId }) {
         if (!row) throw new StoreError('STORAGE_UNAVAILABLE');
         if (row.request_hash !== hash) throw new StoreError('IDEMPOTENCY_CONFLICT', 409);
       }
+      if (link) await link(client, row);
       await client.query('COMMIT');
       inTransaction = false;
       return toResult(row);
@@ -98,7 +116,7 @@ function createDraftStore({ pool, businessId }) {
     return toResult(result.rows[0]);
   }
 
-  return Object.freeze({ createDraft, getDraft });
+  return Object.freeze({ createDraft, createLinkedDraft, getDraft });
 }
 
 function toResult(row) {

@@ -1,6 +1,6 @@
 # Liste de finalisation — état au 12 décembre 2026 (remplace les statuts périmés de FINALISATION.md)
 
-Portée : relecture de `docs/FINALISATION.md` (28 items, diagnostic du 2 décembre) face au dépôt actuel. Lecture et tests locaux seulement : aucun accès Coolify, base de production, SMTP ni paiement. **Rien n'est vérifié en production** ; ce document ne vaut pas preuve de déploiement.
+Portée : relecture de `docs/FINALISATION.md` (28 items, diagnostic du 2 décembre) face au dépôt actuel. L'audit de base est local; un contrôle HTTPS public récent (voir l'addendum du 11 décembre plus bas) a néanmoins observé `/health` et `/ready` à 200 et le même SHA servi que `main`. **La certification complète demeure BLOQUÉE** : aucun accès Coolify, aucune preuve du registre ou des droits PostgreSQL de production, pas de backup/restore réel ni de parcours métier/OWNER/MFA homologué.
 
 Légende : **IMPLÉMENTÉ** (code sur `main`), **TESTÉ** (test automatisé ou CI, jamais en production), **NON TESTÉ**, **BLOQUÉ** (attend un tiers). « Brouillon #n » = PR ouverte, non fusionnée, en attente du « oui » de Matt PR par PR.
 
@@ -15,14 +15,14 @@ Légende : **IMPLÉMENTÉ** (code sur `main`), **TESTÉ** (test automatisé ou C
 | 19 Journaux, en-têtes, témoins, CSP | TESTÉ en statique seulement | brouillons #257 (journaux), #258 (CSP), #265 (témoins), #268 (en-têtes) ; **journaux de staging non examinés** |
 | Chaîne de dépendances et CI | TESTÉ | brouillons #260 (workflows), #261 (dépendances), #263 (SQL paramétré), #259 (argent/taxes) |
 | Dérive de la documentation d'environnement | TESTÉ | brouillon #256 |
-| Preuve du SHA servi (outil) | IMPLÉMENTÉ, **non exécutable d'ici** (nom d'hôte non résolu) | brouillon #255 ajoute l'identifiant de build à `/health` ; `scripts/verify-public-production.js` |
+| Preuve du SHA servi (outil) | IMPLÉMENTÉ; runner GitHub a observé le SHA complet `50b63fa…` identique sur `/health` et `/ready`, mais l'ancien workflow planifié n'a pas défini `releaseShaVerified` car il omettait `FACTURATIONS_EXPECTED_SHA`; correction CI en PR #304. DNS du bac à sable toujours non résolu. | run #48723600140, rerun job 150035854233; PR #304 |
 
 ## Dépend du propriétaire ou de l'opérateur — NON vérifié, non fait ici
 
 | Item | État | Qui |
 | --- | --- | --- |
 | 9–12 Variables Coolify (`FACTURATIONS_BUSINESS_ID`, base, origine, clés) | BLOQUÉ | opérateur (secrets : jamais dans le dépôt) |
-| 13 Certificat HTTPS, `/health` + `/ready` HTTP 200 | BLOQUÉ | opérateur, puis `FACTURATIONS_EXPECTED_SHA=<sha> node scripts/verify-public-production.js` depuis une machine réseau |
+| 13 Certificat HTTPS, `/health` + `/ready` HTTP 200 | **PARTIELLEMENT VÉRIFIÉ** : rerun du run #48723600140 a observé TLS autorisé, HTTP 200/200 et `ok:true`; les deux réponses indiquaient le SHA complet `50b63fa…` (égal au `main`), mais `releaseShaVerified:false` sur l'ancien workflow planifié; image Coolify non inspectée. | PR #304 doit être fusionnée selon contrôle opérateur, puis nouveau run strict `releaseShaVerified:true`; opérateur pour l'image Coolify |
 | 14–15 `ops:prepare-db` 60/60, `check:runtime-db` | BLOQUÉ en réel ; **prouvé sur PostgreSQL jetable** : chaîne migrations → rôle → droits → `/ready` (brouillon #274), audit à ajout seul (#277), enregistrements financiers immuables (#278), périmètre du rôle d’exécution (#280) | opérateur (action sur la base isolée, jamais un effet de fusion) |
 | 16, 18 OWNER + MFA, exercice de récupération | BLOQUÉ | Matt présent |
 | 17 Sauvegarde chiffrée + restauration réelle | BLOQUÉ | opérateur (la restauration CI ne prouve pas la production) |
@@ -48,7 +48,7 @@ Légende : **IMPLÉMENTÉ** (code sur `main`), **TESTÉ** (test automatisé ou C
 
 | Portail client : conservation de la facture au changement de langue, mise en page mobile | **FUSIONNÉ sur `main` par le propriétaire** (PR #290, `main` d800d3b6) ; pas un travail de cette pile ; non vérifié en production | #290 ; essai combiné de la pile sur ce nouveau `main` : voir `docs/REVUE_BROUILLONS_285_289_2026-12-12.md` |
 
-**Audit de la liste** : aucun des 28 items n’est passé à « terminé » par ces brouillons ; ils réduisent le risque de régression mais ne prouvent rien en production. Items toujours entièrement BLOQUÉS : 9–13, 16–18, 21–26, 28 (opérateur, Matt, professionnel externe ou autorisation séparée).
+**Audit de la liste** : les brouillons réduisent le risque de régression sans certifier le produit. L'item 13 a maintenant une preuve HTTPS partielle (200/200, TLS, build annoncé égal à `main`) mais reste non certifié strictement jusqu'au résultat `releaseShaVerified:true` et au relevé Coolify. Items encore entièrement BLOQUÉS : 9–12, 14–18, 21–26, 28 (opérateur, Matt, professionnel externe ou autorisation séparée).
 
 ## Décisions réservées à Matt (non tranchées par un agent)
 Rappels de paiement : décision 1 (NO_EVIDENCE), 2 (langue de correspondance), 3 (textes) ; sélecteur d'entreprise ; taxes par défaut par fiche client ; pilote de navigateur en CI (Playwright ou autre) ; confirmation de l'item WAVE_BUSINESS_ID. Cadrage : `docs/CADRAGE_TROIS_CHANTIERS_2026-12-12.md`.
@@ -63,3 +63,17 @@ Revue PR par PR par Matt (ordre : #255–#264 sur `main`, puis la pile #265 → 
 - **Preuve réseau publique** (sonde en lecture seule sur un runner GitHub, `workflow_dispatch`, run 48722068197, SHA attendu `50b63fa`) : `https://facturations.bolon.ca` vivant, TLS fiable, `/health` 200, `/ready` 200 (PostgreSQL prêt) ; **mais** `build=unknown`, `releaseShaVerified=false` → la production ne sert pas `main` (le run push sur `c455d684` avait échoué `RELEASE_SHA_MISMATCH`). Connexion, migrations appliquées et Stripe : non vérifiés en production.
 - `WAVE_BUSINESS_ID` : non requis au démarrage (`FACTURATIONS_BUSINESS_ID` = tenant) ; valeur manquante = geste de Matt, aucune valeur inventée.
 - Restent à l'opérateur/propriétaire : fusion #302 puis #286 (Taktak), déploiement de `main` puis relance de la sonde avec le SHA attendu, `ops:prepare-db` 60/60, `check:runtime-db`, OWNER + MFA, SMTP, sauvegarde/restauration, Loi 25, validation fiscale.
+
+## Mise à jour LIVE — 11 décembre 2026, 09 h 14 HNE
+
+La sonde publique du run [48723600140](https://github.com/takatakca/Facturations/actions/runs/48723600140), réexécutée en lecture seule, a vérifié HTTPS/TLS et PostgreSQL readiness : `/health` et `/ready` ont répondu HTTP 200, JSON `ok:true`, et ont exposé le même SHA complet `50b63fa011b26bb1eb5341653ce8b1aaafecad03`, égal au `main` checkout du runner. Certificat TLS annoncé valide jusqu'au 6 mars 2027. La première tentative du même run a renvoyé `HTTP_502`; le rerun a réussi.
+
+**Ne pas convertir ce constat en certification stricte** : le workflow planifié n'a pas transmis `FACTURATIONS_EXPECTED_SHA`, et le résultat porte `releaseShaVerified:false`. Un correctif CI est en cours pour exiger le SHA checkout complet à chaque preuve planifiée/manuelle sur `main`; un nouveau run devra confirmer `releaseShaVerified:true`.
+
+Coolify n'a pas été inspecté : pas d'accès opérateur/interface connecté. La preuve du conteneur et du déploiement actif depuis Coolify est encore attendue. DNS local échoue (`ENOTFOUND`), mais le runner GitHub a pu joindre le domaine. Le run public a observé un premier HTTP 502 suivi d'un succès au rerun; surveiller les futures exécutions.
+
+Toujours bloqués en production : vérification du registre 001–060 sur la base dédiée, privilèges runtime réels, backup/restore réel, OWNER+MFA, E2E sur la vraie instance, validation fiscale/légale. Les PR #286, #296 et #291 restent des brouillons (voir leurs fils). Aucun envoi, paiement, achat, remboursement ou écriture client n'a été effectué.
+
+### Précision (Claude, 11 décembre 2026) sur la révision servie
+
+Relevé ultérieur à celui de la première section ci-dessus : sonde publique `workflow_dispatch`, run 48791448630 (13 h 23 UTC), `/health` et `/ready` annoncent le build `50b63fa011b26bb1eb5341653ce8b1aaafecad03`, identique à `main` à ce moment. `releaseShaVerified` restait `false` faute de SHA attendu transmis : c'est l'écart que la PR #304 ferme. Connexion/MFA, migrations appliquées 60/60 et Stripe restent non vérifiés en production.

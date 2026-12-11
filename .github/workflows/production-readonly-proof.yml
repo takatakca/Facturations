@@ -42,7 +42,7 @@ jobs:
 
   public-https-and-readiness:
     # Live external proof of the real site: scheduled or manual only.
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: probe-regression-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -57,9 +57,5 @@ jobs:
         env:
           FACTURATIONS_PROBE_EVENT: ${{ github.event_name }}
           FACTURATIONS_PROBE_SHA: ${{ github.sha }}
-        run: |
-          if [ "$FACTURATIONS_PROBE_EVENT" = "push" ]; then
-            FACTURATIONS_EXPECTED_SHA="$FACTURATIONS_PROBE_SHA" npm run ops:verify-production
-          else
-            npm run ops:verify-production
-          fi
+        # Every non-PR probe runs against main and must verify the exact checked-out SHA.
+        run: FACTURATIONS_EXPECTED_SHA="$FACTURATIONS_PROBE_SHA" npm run ops:verify-production

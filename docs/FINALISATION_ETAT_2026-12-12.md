@@ -55,3 +55,14 @@ Rappels de paiement : décision 1 (NO_EVIDENCE), 2 (langue de correspondance), 3
 
 ## Prochaine étape
 Revue PR par PR par Matt (ordre : #255–#264 sur `main`, puis la pile #265 → #286 dans cet ordre, puis cette PR). Rien n'est fusionné ni déployé tant qu'il n'a pas dit « oui ».
+
+
+## Mise à jour LIVE — 11 décembre 2026, 09 h 14 HNE
+
+La sonde publique du run [48723600140](https://github.com/takatakca/Facturations/actions/runs/48723600140), réexécutée en lecture seule, a vérifié HTTPS/TLS et PostgreSQL readiness : `/health` et `/ready` ont répondu HTTP 200, JSON `ok:true`, et ont exposé le même SHA complet `50b63fa011b26bb1eb5341653ce8b1aaafecad03`, égal au `main` checkout du runner. Certificat TLS annoncé valide jusqu'au 6 mars 2027. La première tentative du même run a renvoyé `HTTP_502`; le rerun a réussi.
+
+**Ne pas convertir ce constat en certification stricte** : le workflow planifié n'a pas transmis `FACTURATIONS_EXPECTED_SHA`, et le résultat porte `releaseShaVerified:false`. Un correctif CI est en cours pour exiger le SHA checkout complet à chaque preuve planifiée/manuelle sur `main`; un nouveau run devra confirmer `releaseShaVerified:true`.
+
+Coolify n'a pas été inspecté : pas d'accès opérateur/interface connecté. La preuve du conteneur et du déploiement actif depuis Coolify est encore attendue. DNS local échoue (`ENOTFOUND`), mais le runner GitHub a pu joindre le domaine. Le run public a observé un premier HTTP 502 suivi d'un succès au rerun; surveiller les futures exécutions.
+
+Toujours bloqués en production : vérification du registre 001–060 sur la base dédiée, privilèges runtime réels, backup/restore réel, OWNER+MFA, E2E sur la vraie instance, validation fiscale/légale. Les PR #286, #296 et #291 restent des brouillons (voir leurs fils). Aucun envoi, paiement, achat, remboursement ou écriture client n'a été effectué.

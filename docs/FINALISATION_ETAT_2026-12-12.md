@@ -1,4 +1,4 @@
-# Liste de finalisation — état au 12 décembre 2026 (remplace les statuts périmés de FINALISATION.md)
+# Liste de finalisation — état au 11 décembre 2026 (remplace les statuts périmés de FINALISATION.md)
 
 Portée : relecture de `docs/FINALISATION.md` (28 items, diagnostic du 2 décembre) face au dépôt actuel. L'audit de base est local; un contrôle HTTPS public récent (voir l'addendum du 11 décembre plus bas) a néanmoins observé `/health` et `/ready` à 200 et le même SHA servi que `main`. **La certification complète demeure BLOQUÉE** : aucun accès Coolify, aucune preuve du registre ou des droits PostgreSQL de production, pas de backup/restore réel ni de parcours métier/OWNER/MFA homologué.
 
@@ -77,3 +77,22 @@ Toujours bloqués en production : vérification du registre 001–060 sur la bas
 ### Précision (Claude, 11 décembre 2026) sur la révision servie
 
 Relevé ultérieur à celui de la première section ci-dessus : sonde publique `workflow_dispatch`, run 48791448630 (13 h 23 UTC), `/health` et `/ready` annoncent le build `50b63fa011b26bb1eb5341653ce8b1aaafecad03`, identique à `main` à ce moment. `releaseShaVerified` restait `false` faute de SHA attendu transmis : c'est l'écart que la PR #304 ferme. Connexion/MFA, migrations appliquées 60/60 et Stripe restent non vérifiés en production.
+
+
+## Revalidation — 11 décembre 2026, 11 h 51 HNE
+
+- **Main inchangé** : `50b63fa011b26bb1eb5341653ce8b1aaafecad03`. Les quatre workflows push les plus récents sur ce SHA sont terminés avec succès : Wave connector/draft tests, Chromium editor, Chromium MFA/PostgreSQL et Runtime DB least privilege.
+- **Preuve publique ponctuelle** : run [48723600140](https://github.com/takatakca/Facturations/actions/runs/48723600140), job [150140108521](https://github.com/takatakca/Facturations/actions/runs/48723600140). À `2026-12-11T16:51:10.008Z`, `/health` et `/ready` renvoient tous deux HTTP 200, `ok:true`, TLS approuvé, certificat annoncé jusqu'au `2027-03-06T20:06:13Z`, et le même SHA complet que main. `releaseShaVerified:false` demeure, car le workflow encore présent sur main n'injecte pas `FACTURATIONS_EXPECTED_SHA` lors du schedule. La première tentative du run avait échoué HTTP 502; le job relancé a réussi. Cela ne prouve ni stabilité 24/7 ni image Coolify.
+- **PR #302/#303/#304** : toujours ouvertes et non fusionnées, base main `50b63fa`. Les tests de régression et contrôles CI sont verts; le job public est correctement *skipped* sur les événements pull request. Les branches contiennent le correctif strict qui limite la preuve au main et passe le SHA checkout à chaque événement non-PR. #303 est le dossier finalisation consolidé; #302 et #304 chevauchent le même changement. Aucun résultat LIVE ne vient de ces jobs PR.
+- **PR de code** : #286 reste brouillon, mergeable, base main courante, revue OWNER absente; #301 reste brouillon et empilé sur la branche #286. #291 reste brouillon avec base SHA périmée et ne raccorde pas Checkout à une action HTTP; toute activation exige des décisions OWNER explicites (consentement, création/remplacement/révocation, statut incertain et stockage durable). #296 reste brouillon, base périmée et non mergeable; ses refus PostgreSQL 42501 sur les gardes 044 et 034 exigent une décision OWNER distincte avant toute évolution des privilèges.
+- **Blocage d'infrastructure** : aucun connecteur Coolify et aucun onglet Coolify dans le navigateur; image/digest, commit réellement déployé, ID du déploiement, journaux applicatifs/proxy et politique d'auto-déploiement non inspectés. L'accès à la base dédiée n'est pas disponible; migrations réellement appliquées 001–060, privilèges runtime réels, sauvegarde chiffrée/restauration et parcours OWNER+MFA restent non prouvés.
+- **Drive** : connecteur `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`; aucun accès en lecture/écriture et aucune synchronisation ne sont revendiqués.
+
+### Actions précises encore requises
+
+1. **OWNER** : relire et autoriser explicitement une PR à la fois. Éviter de fusionner séparément les PR redondantes #302/#303/#304; choisir la route documentaire consolidée (la branche #303 inclut le correctif strict et les notes de finalisation), après confirmation par l'opérateur du comportement d'auto-déploiement sur push main.
+2. **Opérateur Coolify** : relever en privé l'application Facturations, image/digest, SHA du conteneur actif, ID/état du dernier déploiement et journaux proxy/app autour du 502; ne publier aucun secret. Après fusion autorisée, déployer le SHA main approuvé si nécessaire et attendre une preuve publique stricte `releaseShaVerified:true`.
+3. **Opérateur DB** : sur la seule base dédiée Facturations, relever le registre réel 001–060, effectuer les contrôles du rôle runtime et fournir une preuve de sauvegarde chiffrée et de restauration isolée. Aucune migration n'a été exécutée ici.
+4. **OWNER / professionnel externe** : revue #286; décisions sur les gardes 044/034 (#296) et le cycle Checkout (#291); bootstrap/récupération OWNER+MFA, E2E staging, accessibilité, et validation fiscale/légale avant GO.
+
+Aucune fusion, aucun déploiement, aucune migration réelle, aucun changement de privilèges, aucune opération Stripe, facture client, SMTP ou courriel n'a été exécuté pendant cette reprise.

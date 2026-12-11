@@ -169,6 +169,28 @@ function renderDetail(item,language){
   const hrefFor=code=>`/portal/invoices/${encodeURIComponent(item.issuedInvoiceId)}?lang=${code}`;
   return page(language,t.number+' '+item.officialInvoiceNumber,`<article class="panel"><div class="row"><div><div class="number">${escapeHtml(t.number)} ${escapeHtml(item.officialInvoiceNumber)}</div><div class="muted">${escapeHtml(t.date)}: ${escapeHtml(item.invoiceDate)} · ${escapeHtml(t.due)}: ${escapeHtml(item.dueDate)}</div></div><div class="money">${escapeHtml(money(item.totalCents,language))}</div></div><div class="grid"><div class="metric"><span>${escapeHtml(t.paid)}</span><strong>${escapeHtml(money(item.payment.paidCents,language))}</strong></div><div class="metric"><span>${escapeHtml(t.refunded)}</span><strong>${escapeHtml(money(item.payment.refundedCents,language))}</strong></div><div class="metric"><span>${escapeHtml(t.net)}</span><strong>${escapeHtml(money(item.payment.netPaidCents,language))}</strong></div><div class="metric"><span>${escapeHtml(t.balance)}</span><strong>${escapeHtml(money(item.payment.balanceCents,language))}</strong></div></div><p><span class="status">${escapeHtml(statusLabel(item.payment,language))}</span></p><p class="notice" role="note">${escapeHtml(proofNotice(item.payment,language))}</p><p class="hash">SHA-256: ${escapeHtml(item.qualifiedDocumentSha256)}</p><div class="actions"><a class="button" href="/portal/documents/${item.qualifiedDocumentId}.pdf">${escapeHtml(t.pdf)}</a><a class="button secondary" href="/portal?lang=${language}">${escapeHtml(t.back)}</a></div></article>`,hrefFor);
 }
+// The return URL is public and forgeable. Never treat a query value as a payment event.
+function checkoutReturn(request,response,url,origin,resolveLanguage){
+  if(request.method!=='GET') return reply(response,405,{Allow:'GET'});
+  if(!safeGet(request,origin)) return reply(response,403);
+  const params=url.searchParams;
+  const language=resolveLanguage(params.get('lang'),request.headers.cookie,request.headers['accept-language']);
+  if(!Object.hasOwn(COPY,language) || params.getAll('lang').length>1 || params.getAll('status').length>1 ||
+      [...params.keys()].some(k=>k!=='status' && k!=='lang') ||
+      (params.has('status') && !['success','cancel'].includes(params.get('status')))){
+    return reply(response,422);
+  }
+  const message={
+    fr:'Cette page ne confirme aucun paiement. Consultez le solde de votre facture dans le portail avant de réessayer. La mise à jour peut prendre quelques minutes.',
+    en:'This page does not confirm a payment. Check your invoice balance in the portal before trying again. An update can take a few minutes.',
+    es:'Esta página no confirma ningún pago. Consulte el saldo de su factura en el portal antes de volver a intentarlo. La actualización puede tardar unos minutos.',
+  }[language];
+  const t=COPY[language];
+  const html=page(language,t.portal,
+    `<section class="panel"><p class="notice">${escapeHtml(message)}</p><a class="button" href="/portal?lang=${language}">${escapeHtml(t.back)}</a></section>`,
+    code=>'/pay/return?lang='+code);
+  return reply(response,200,{'Content-Type':'text/html; charset=utf-8','X-Robots-Tag':'noindex, nofollow'},html);
+}
 function readTokenForm(request){
   return new Promise((resolve,reject)=>{
     let length=0; const chunks=[]; let done=false;
@@ -195,7 +217,7 @@ function readTokenForm(request){
   });
 }
 
-function attachBrowserClientPortal(server,{origin,authStore,readStore}={}){
+function attachBrowserClientPortal(server,{origin,authStore,readStore,resolveLanguage}={}){
   if(!server || typeof server.listeners!=='function' || server.listeners('request').length!==1 ||
      typeof origin!=='string' || !/^https:\/\//u.test(origin) || new URL(origin).origin!==origin ||
      !authStore || typeof authStore.redeemAccessLink!=='function' ||
@@ -214,12 +236,15 @@ function attachBrowserClientPortal(server,{origin,authStore,readStore}={}){
     const portalRoute=url.pathname==='/portal';
     const accessRoute=url.pathname==='/portal/access';
     const logoutRoute=url.pathname==='/portal/logout';
-    if(!portalRoute && !accessRoute && !logoutRoute && !invoiceMatch && !pdfMatch){
+    const returnRoute=url.pathname==='/pay/return' && typeof resolveLanguage==='function';
+    if(!portalRoute && !accessRoute && !logoutRoute && !invoiceMatch && !pdfMatch && !returnRoute){
       return previous(request,response);
     }
     if(request.headers.authorization!==undefined || request.headers['x-admin-key']!==undefined){
       return reply(response,401,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
     }
+
+    if(returnRoute) return checkoutReturn(request,response,url,origin,resolveLanguage);
 
     if(accessRoute && request.method==='GET'){
       const parsed=languageWithToken(url);

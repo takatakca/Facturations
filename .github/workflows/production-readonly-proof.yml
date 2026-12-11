@@ -5,6 +5,13 @@ name: Public production HTTPS evidence
 # blocked by (or pretend to prove) the state of the public site. A failed live
 # probe means the public site is NOT verified live. Do not override it.
 on:
+  push:
+    branches: [main]
+    paths:
+      - scripts/verify-public-production.js
+      - tests/verify-public-production.test.js
+      - .github/workflows/production-readonly-proof.yml
+      - package.json
   pull_request:
     branches: [main]
     paths:
@@ -47,4 +54,12 @@ jobs:
         with:
           node-version: '22'
       - name: Actual external HTTPS certificate + HTTP + PostgreSQL readiness proof
-        run: npm run ops:verify-production
+        env:
+          FACTURATIONS_PROBE_EVENT: ${{ github.event_name }}
+          FACTURATIONS_PROBE_SHA: ${{ github.sha }}
+        run: |
+          if [ "$FACTURATIONS_PROBE_EVENT" = "push" ]; then
+            FACTURATIONS_EXPECTED_SHA="$FACTURATIONS_PROBE_SHA" npm run ops:verify-production
+          else
+            npm run ops:verify-production
+          fi

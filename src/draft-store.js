@@ -1,7 +1,7 @@
 'use strict';
 
 const { previewDraft } = require('./draft-preview');
-const { computeDraftPreviewHash } = require('./draft-snapshot-integrity');
+const { computeDraftPreviewHash, verifyPersistedDraftSnapshot } = require('./draft-snapshot-integrity');
 
 class StoreError extends Error {
   constructor(code, statusCode = 503) {
@@ -29,7 +29,12 @@ function createDraftStore({ pool, businessId }) {
   // The callback runs on the draft client, including on idempotent replays.
   async function createLinkedDraft(payload, idempotencyKey, link) {
     if (typeof link !== 'function') throw new TypeError('A draft link is required');
-    return saveDraft(payload, idempotencyKey, link);
+    return saveDraft(payload, idempotencyKey, (client, row) => {
+      if (!verifyPersistedDraftSnapshot(row.snapshot, row.request_hash)) {
+        throw new StoreError('DRAFT_SNAPSHOT_MISMATCH', 409);
+      }
+      return link(client, row);
+    });
   }
 
   async function saveDraft(payload, idempotencyKey, link) {

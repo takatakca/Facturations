@@ -4,6 +4,7 @@
 // This module is NOT wired to issuance, PDF stores, downloads or delivery.
 const { validateIssuedInvoice, validateIssuerProfile, encodePdfWinAnsi, OfficialInvoicePdfError } =
   require('./official-invoice-pdf');
+const { computeIssuerProfileHash } = require('./issuer-profile-store');
 
 const RENDER_VERSION = 'invoice-pdf-v3-issuer-winansi';
 
@@ -239,6 +240,13 @@ function renderIssuedInvoicePdfV3({ invoice, language, issuerProfile } = {}) {
   // issuer identity. No production storage, recipient or payment may be inferred.
   const snapshot = validateIssuedInvoice(invoice);
   const profile = validateIssuerProfile(issuerProfile);
+  // VERIFIED is a workflow status, not proof that the passed profile fields
+  // still correspond to the canonical issuer identity. Fail closed before PDF
+  // generation on stale or tampered identity/tax-registration fields.
+  // The authorized archive store must additionally verify tenant/binding.
+  if (computeIssuerProfileHash(profile) !== profile.profileHash) {
+    throw new OfficialInvoicePdfError('PDF_V3_ISSUER_PROFILE_HASH_MISMATCH', 409);
+  }
   const label = LABELS[language];
   const pages = layout({ ...invoice, snapshot }, profile, label);
   const bytes = writePdfV3(pages, label, language);

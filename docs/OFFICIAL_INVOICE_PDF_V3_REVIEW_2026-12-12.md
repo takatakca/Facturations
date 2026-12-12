@@ -14,7 +14,7 @@ Le module pur `src/official-invoice-pdf-v3.js` expose **uniquement** :
 
 Le contenu propose le fournisseur réellement inscrit (`FACTURATIONS` ou `WAVE`), les libellés FR/EN/ES, les montants CAD à centimes entiers et taux validés par le snapshot, et un emballage de lignes mesuré selon les polices PDF déclarées. Chaque article forme un bloc indivisible avec son calcul; le dernier article accompagne les totaux. Un bloc plus grand qu'une page échoue de façon fermée. Les textes variables sont encodés en hexadécimal WinAnsi dans le contenu PDF. Les notes restent soumises au validateur immuable existant : celui-ci refuse les retours à la ligne (`INVALID_NOTES`), et v3 ne le contourne pas. Les caractères non pris en charge provoquent un refus, jamais une substitution silencieuse.
 
-Le moteur **réutilise les validations existantes** de snapshot et de profil, exposées en deux exports additionnels dans `official-invoice-pdf.js`. **Aucune instruction de rendu v1/v2 n'est changée.** Le moteur v3 n'accède ni à PostgreSQL, au réseau, au serveur HTTP, aux archives, à Stripe, à SMTP ni à un client réel.
+Le moteur **réutilise les validations existantes** de snapshot et de profil, exposées en deux exports additionnels dans `official-invoice-pdf.js`. Il recalcule en plus `computeIssuerProfileHash(profile)` à partir des champs légaux, des coordonnées et des numéros de taxes fournis et refuse un profil marqué `VERIFIED` dont l'empreinte ne correspond plus (`PDF_V3_ISSUER_PROFILE_HASH_MISMATCH`). **Ceci contrôle l'intégrité des champs, pas l'existence, la validité juridique ni l'appartenance à l'entreprise : le futur store reste responsable de la provenance de la vérification et du tenant.** **Aucune instruction de rendu v1/v2 n'est changée.** Le moteur v3 n'accède ni à PostgreSQL, au réseau, au serveur HTTP, aux archives, à Stripe, à SMTP ni à un client réel.
 
 ## Empreintes historiques et tests
 
@@ -23,7 +23,7 @@ La régression compare les octets exacts du moteur historique v1 et v2 sur les m
 - sans profil (v1) : `1aa01fb619ac6d2b9f971166035d0ad11366b8d6172d9b8900f7712a045aa842`
 - avec profil vérifié (v2) : `4bc09f5f0fbf3ff6ea319a8eebb1ca18e2bb59fdfe4cdc0dda99b4dbe13cd0fb`
 
-Le nouveau test `tests/official-invoice-pdf-v3.test.js` vérifie les trois langues, les deux fournisseurs, l'émetteur vérifié, le numéro de facture, les taxes, les calculs et la déterminisme ; les montants/snapshots/identités altérés, les caractères hors WinAnsi, le bloc trop long, les notes multilignes et les 50 articles avec pagination groupée. Il contrôle les tables historiques et les versions immuables existantes.
+Le nouveau test `tests/official-invoice-pdf-v3.test.js` vérifie les trois langues, les deux fournisseurs, l'émetteur vérifié, le numéro de facture, les taxes, les calculs et la déterminisme ; les montants/snapshots/identités altérés, les profils `VERIFIED` avec nom, adresse, taxes ou empreinte modifiés, les caractères hors WinAnsi, le bloc trop long, les notes multilignes et les 50 articles avec pagination groupée. Il contrôle les tables historiques et les versions immuables existantes.
 
 Commandes de validation dans la CI de PR :
 ```sh

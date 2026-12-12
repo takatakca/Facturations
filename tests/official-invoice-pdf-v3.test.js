@@ -220,7 +220,10 @@ test('v3 preserves existing notes validation and encodes text safely as hex', ()
 
 test('oversized verified identity blocks fail closed instead of overlapping pages', () => {
   const invoice = fixture();
-  const giant = { ...issuerProfile, legalName: 'W'.repeat(5000) };
+  const oversized = { ...issuerProfile, legalName: 'W'.repeat(5000) };
+  // Keep the canonical identity signature valid to exercise the next independent
+  // boundary: refusal of a profile block too tall to fit one PDF page.
+  const giant = { ...oversized, profileHash: computeIssuerProfileHash(oversized) };
   assert.throws(() => renderIssuedInvoicePdfV3({ invoice, language: 'fr', issuerProfile: giant }),
     { code: 'PDF_V3_BLOCK_TOO_TALL' });
 });

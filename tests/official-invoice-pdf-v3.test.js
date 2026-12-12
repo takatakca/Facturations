@@ -6,8 +6,9 @@ const { createHash } = require('node:crypto');
 const { previewDraft } = require('../src/draft-preview');
 const { renderIssuedInvoicePdf, encodePdfWinAnsi } = require('../src/official-invoice-pdf');
 const { renderIssuedInvoicePdfV3, PDF_V3_RENDER_VERSION } = require('../src/official-invoice-pdf-v3');
+const { computeIssuerProfileHash } = require('../src/issuer-profile-store');
 
-const issuerProfile = {
+const historicalIssuerProfile = {
   version: 3, state: 'VERIFIED', profileHash: 'a'.repeat(64),
   legalName: 'Exemple fictif / Fictional example / Ejemplo ficticio', displayName: 'Test de rendu',
   addressLines: ['100 Example Avenue'], city: 'Montréal', region: 'QC',
@@ -17,6 +18,12 @@ const issuerProfile = {
     { scheme: 'QST', registrationNumber: 'SYNTHETIC-QST-001' },
   ],
 };
+// The legacy fixture uses the exact historical fingerprint 'a'*64; a new v3
+// document must instead use the verified canonical hash of its profile fields.
+const issuerProfile = Object.freeze({
+  ...historicalIssuerProfile,
+  profileHash: computeIssuerProfileHash(historicalIssuerProfile),
+});
 
 function fixture({ provider = 'FACTURATIONS', count = 1, name = 'Élodie Exemple',
   description = 'Révision du résumé à Montréal', notes = 'Merci — essai fictif sans valeur.' } = {}) {
@@ -150,9 +157,8 @@ test('historical v1 and v2 synthetic bytes retain the pre-preview SHA-256 finger
   const original = structuredClone(invoice);
   for (const [profile, expected] of [
     [null, '1aa01fb619ac6d2b9f971166035d0ad11366b8d6172d9b8900f7712a045aa842'],
-    [issuerProfile, '4bc09f5f0fbf3ff6ea319a8eebb1ca18e2bb59fdfe4cdc0dda99b4dbe13cd0fb'],
+    [historicalIssuerProfile, '4bc09f5f0fbf3ff6ea319a8eebb1ca18e2bb59fdfe4cdc0dda99b4dbe13cd0fb'],
   ]) {
-    if (profile) renderIssuedInvoicePdfV3({ invoice, language: 'fr', issuerProfile: profile });
     const pdf = renderIssuedInvoicePdf(invoice, profile);
     assert.equal(createHash('sha256').update(pdf).digest('hex'), expected);
   }
@@ -175,6 +181,29 @@ test('v3 refuses absent or non-verified issuers and remains an explicitly opt-in
   const text = readPages(bytes).flat().join(' ');
   assert.ok(text.includes(encoded('Fournisseur: FACTURATIONS')));
   assert.ok(!text.includes(encoded('Fournisseur: WAVE')));
+});
+
+test('v3 rejects VERIFIED issuer profiles whose canonical identity hash has drifted', () => {
+  const invoice = fixture();
+  const render = profile =>
+    renderIssuedInvoicePdfV3({ invoice, language: 'fr', issuerProfile: profile });
+  assert.equal(issuerProfile.profileHash, computeIssuerProfileHash(issuerProfile));
+  for (const altered of [
+    historicalIssuerProfile, // a syntactically valid but unverified hash
+    { ...issuerProfile, legalName: 'Autre entité fictive' },
+    { ...issuerProfile, addressLines: ['999 Example Boulevard'] },
+    { ...issuerProfile, taxRegistrations: [
+      { scheme: 'GST', registrationNumber: 'SYNTHETIC-GST-CHANGED' },
+      ...issuerProfile.taxRegistrations.slice(1),
+    ] },
+    { ...issuerProfile, profileHash: 'b'.repeat(64) },
+  ]) {
+    assert.throws(() => render(altered),
+      { code: 'PDF_V3_ISSUER_PROFILE_HASH_MISMATCH', statusCode: 409 });
+  }
+  // A profile is still a pure fixture. Owner, tenant and verification provenance
+  // need independent checks by the future authorized issuer-binding store.
+  assert.ok(render(issuerProfile).bytes.length > 500);
 });
 
 test('v3 preserves existing notes validation and encodes text safely as hex', () => {

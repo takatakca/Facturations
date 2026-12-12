@@ -36,6 +36,12 @@ Les quatre variables suivantes doivent être définies ensemble, sinon l'API res
 
 La clé est distincte de la clé TOTP. Aucun secret n'est committé. Le code ne peut pas prouver qu'un chemin est un volume persistant : l'opérateur doit confirmer le montage Coolify, les permissions, les sauvegardes chiffrées, la restauration et la rotation des clés avant d'activer les variables.
 
+## Montage et reprise du coffre
+
+Avant le démarrage, monter le volume durable et préparer le dossier privé en mode `0700`, accessible au compte du service. Le coffre refuse un dossier absent, un lien symbolique ou des droits inadéquats. Il ne crée aucun répertoire. Sous Linux, les accès passent par `/proc/self/fd`. Le service vérifie le périphérique et l’inode du dossier à chaque opération. Une substitution interrompt l’accès. Cette vérification ne certifie ni le support physique ni le volume choisi lors d’un nouveau démarrage.
+
+Le dépôt synchronise le fichier et son répertoire avant de confirmer sa référence. Si la confirmation échoue, vérifier le montage avant de reprendre avec le même reçu. Le coffre authentifie et resynchronise un objet déjà publié en conservant sa clé initiale. Après une panne, préserver les fichiers temporaires et les objets sans métadonnées. Avant tout nettoyage ou retrait de clé, suspendre les écritures, inventorier les objets et rapprocher leur contenu authentifié des métadonnées sur une restauration isolée. Le système de fichiers doit prendre en charge les liens physiques et la synchronisation des répertoires.
+
 ## Limites du premier incrément (historique)
 
 - Pas d'interface utilisateur de revue ni de liste des reçus dans ce commit.

@@ -201,3 +201,40 @@ test('lost SMTP acknowledgement and failed ambiguity write never become a defini
   await checkBlockedAfterRestart(store, adapter, attemptId, 'IN_PROGRESS');
   assert.equal(calls, 1);
 });
+
+test('an old IN_PROGRESS timestamp cannot justify replay or reconciliation while the SMTP adapter is running', async () => {
+  const store = fakeAttemptStore('SMTP');
+  const { id: attemptId, operationKey } = await store.get();
+  const attemptStore = {
+    ...store,
+    async get(input) {
+      const row = await store.get(input);
+      return Object.freeze({ ...row, startedAt: '2000-01-01T00:00:00.000Z' });
+    },
+  };
+  let entered, release;
+  const inFlight = new Promise(resolve => { entered = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  let calls = 0;
+  const adapter = {
+    async sendDocument() {
+      calls += 1;
+      entered();
+      if (calls === 1) await gate;
+      return { status: 'CONFIRMED', providerMessageId: `<${operationKey}@example.test>` };
+    },
+  };
+  const executor = createDeliveryExecutor({ attemptStore, adapter });
+  const active = executor.execute({ attemptId });
+  try {
+    await Promise.race([inFlight, active]);
+    // A second executor can see the same row before the first one finishes.
+    await checkBlockedAfterRestart(attemptStore, adapter, attemptId, 'IN_PROGRESS');
+    assert.equal(calls, 1);
+  } finally {
+    release();
+    await active;
+  }
+  await checkBlockedAfterRestart(attemptStore, adapter, attemptId, 'CONFIRMED');
+  assert.equal(calls, 1);
+});

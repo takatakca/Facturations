@@ -79,6 +79,10 @@ function verifyMigrationIntegrity({dbDir=DB,lockPath=LOCK}={}){
     lockedThrough:lock.lockedThrough,
     migrationCount:lock.migrations.length,
     proofSha256,
+    // Retain the exact entries we verified, without a second read of the lock.
+    migrations:Object.freeze(lock.migrations.map((item,index)=>Object.freeze({
+      sequence:index+1, file:item.file, sha1:item.gitBlobSha1,
+    }))),
   });
 }
 

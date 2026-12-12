@@ -92,7 +92,58 @@ test('read-only probe refuses unexpected paths, oversized bodies and interrupted
   }), invalid('REQUEST_TIMEOUT'));
 });
 
-test('final proof never claims deployed SHA, Stripe or migrations', async () => {
+test('an invalid configured SHA fails before any request without logging its value', async () => {
+  const calls = [];
+  for (const expectedSha of ['', ' ', 'deadbee', 'a'.repeat(39), 'a'.repeat(41), 'a'.repeat(40) + '\n',
+    'A'.repeat(40), 'secret-value\nINJECTED=1', null, ['a'.repeat(40)]]) {
+    await assert.rejects(run({ expectedSha, check: path => calls.push(path), log: line => calls.push(line) }),
+      error => invalid('EXPECTED_SHA_INVALID')(error) && error.message === 'EXPECTED_SHA_INVALID');
+  }
+  assert.deepEqual(calls, []);
+});
+
+test('an Actions job cannot silently downgrade a release check to availability only', async () => {
+  const sha = 'a'.repeat(40);
+  const github = { GITHUB_ACTIONS: 'true', GITHUB_SHA: sha };
+  const calls = [];
+  const check = async path => { calls.push(path); return { build: sha }; };
+  const log = line => calls.push(line);
+  for (const env of [
+    github,
+    { ...github, FACTURATIONS_EXPECTED_SHA: '' },
+    { ...github, FACTURATIONS_EXPECTED_SHA: 'b'.repeat(40) },
+    { ...github, FACTURATIONS_EXPECTED_SHA: sha, GITHUB_SHA: undefined },
+    { ...github, FACTURATIONS_EXPECTED_SHA: 'abc1234', GITHUB_SHA: 'abc1234' },
+  ]) {
+    await assert.rejects(run({ env, check, log }), invalid('WORKFLOW_SHA_INVALID'));
+  }
+  assert.deepEqual(calls, []);
+
+  const env = { ...github, FACTURATIONS_EXPECTED_SHA: sha };
+  const proof = await run({ env, check, log });
+  assert.equal(proof.releaseShaVerified, true);
+  assert.equal(proof.servedBuild, sha);
+  assert.deepEqual(calls.slice(0, 2), ['/health', '/ready']);
+  await assert.rejects(run({ env, check: async () => ({ build: 'unknown' }), log }),
+    invalid('RELEASE_SHA_MISMATCH'));
+  assert.equal(calls.length, 3);
+  const local = await run({ env: {}, check, log });
+  assert.equal(local.releaseShaVerified, false);
+});
+
+test('a failed readiness check still blocks proof when the full SHA matches', async () => {
+  const expectedSha = 'a'.repeat(40);
+  const seen = [], logs = [];
+  await assert.rejects(run({ expectedSha, check: async path => {
+    seen.push(path);
+    if (path === '/health') return { build: expectedSha };
+    throw new ProductionProbeError('HTTP_503');
+  }, log: line => logs.push(line) }), invalid('HTTP_503'));
+  assert.deepEqual(seen, ['/health', '/ready']);
+  assert.deepEqual(logs, []);
+});
+
+test('without a requested release the proof covers HTTPS and readiness only', async () => {
   const seen = [], logs = [];
   const evidence = {
     '/health': checkedResult({ path: '/health', status: 200, body: HEALTH,
@@ -100,7 +151,7 @@ test('final proof never claims deployed SHA, Stripe or migrations', async () => 
     '/ready': checkedResult({ path: '/ready', status: 200, body: READY,
       tlsAuthorized: true, certificate: CERT, now: NOW }),
   };
-  const proof = await run({ check: async path => { seen.push(path); return evidence[path]; },
+  const proof = await run({ expectedSha: undefined, check: async path => { seen.push(path); return evidence[path]; },
     log: line => logs.push(line) });
   assert.deepEqual(seen, ['/health', '/ready']);
   assert.equal(proof.live, true);
@@ -108,4 +159,25 @@ test('final proof never claims deployed SHA, Stripe or migrations', async () => 
   assert.match(proof.note, /not verified/);
   assert.match(logs[0], /^PUBLIC_PRODUCTION_HTTPS_PROOF=/);
   assert.doesNotMatch(logs[0], /token|password|whsec_/i);
+});
+
+test('both successful endpoints must identify the same full release during a rollout', async () => {
+  const sha = 'a'.repeat(40);
+  const checkPair = (readyBuild) => async path => checkedResult({
+    path, status: 200, tlsAuthorized: true, certificate: CERT, now: NOW,
+    body: Buffer.from(JSON.stringify({ ok: true, service: 'takatak-wave', build: path === '/health' ? sha : readyBuild })),
+  });
+  const logs = [];
+  for (const readyBuild of [undefined, 'unknown', 'private value', sha.slice(0, 39), 'b'.repeat(40)]) {
+    await assert.rejects(run({ check: checkPair(readyBuild), expectedSha: sha, log: line => logs.push(line) }),
+      invalid('RELEASE_SHA_MISMATCH'));
+  }
+  assert.deepEqual(logs, []);
+  const mixed = await run({ check: checkPair('b'.repeat(40)), expectedSha: undefined, log: () => {} });
+  assert.equal(mixed.releaseShaVerified, false);
+  assert.equal(mixed.servedBuild, 'unknown');
+  const same = await run({ check: checkPair(sha), expectedSha: sha, log: () => {} });
+  assert.equal(same.releaseShaVerified, true);
+  assert.equal(same.servedBuild, sha);
+  assert.deepEqual(same.evidence.map(item => item.build), [sha, sha]);
 });

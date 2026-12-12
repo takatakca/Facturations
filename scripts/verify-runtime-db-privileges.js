@@ -101,6 +101,43 @@ const NO_RUNTIME_SEQUENCES = new Set([
   'facturations_mfa_recovery_events_id_seq',
 ]);
 
+// All sequences in this dedicated schema come from GENERATED ALWAYS AS IDENTITY.
+// A matching name and ordinary grants do not prove an identity is still attached.
+const EXPECTED_SEQUENCES = Object.freeze([
+  'facturations_catalog_product_events_id_seq',
+  'facturations_customer_contact_events_id_seq',
+  'facturations_delivery_events_id_seq',
+  'facturations_draft_workspace_revisions_id_seq',
+  'facturations_expense_reviews_id_seq',
+  'facturations_incident_events_id_seq',
+  'facturations_journal_entries_entry_number_seq',
+  'facturations_mfa_recovery_events_id_seq',
+  'facturations_provider_issuance_events_id_seq',
+  'invoice_audit_events_id_seq',
+].sort());
+
+async function verifySequenceInventory(pool, failureCode) {
+  const result = await pool.query(`
+    SELECT s.relname AS name, s.relpersistence = 'p' AND EXISTS (
+      SELECT 1
+        FROM pg_catalog.pg_depend d
+        JOIN pg_catalog.pg_class t ON t.oid = d.refobjid
+        JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attnum = d.refobjsubid
+       WHERE d.classid = 'pg_catalog.pg_class'::regclass AND d.objid = s.oid
+         AND d.refclassid = 'pg_catalog.pg_class'::regclass AND d.deptype = 'i'
+         AND t.relnamespace = s.relnamespace AND t.relkind = 'r'
+         AND a.attidentity = 'a' AND NOT a.attisdropped
+         AND s.relname::text = t.relname::text || '_' || a.attname::text || '_seq'
+    ) AS attached
+      FROM pg_catalog.pg_class s
+      JOIN pg_catalog.pg_namespace n ON n.oid = s.relnamespace
+     WHERE n.nspname = 'public' AND s.relkind = 'S'
+     LIMIT $1
+  `, [EXPECTED_SEQUENCES.length + 1]);
+  invariant(sameList(result.rows.map(row => row.name).sort(), EXPECTED_SEQUENCES) &&
+    result.rows.every(row => row.attached === true), failureCode);
+}
+
 function sameList(actual, expected) {
   return actual.length === expected.length &&
     actual.every((value, index) => value === expected[index]);
@@ -121,12 +158,31 @@ async function privilege(pool, objectName, type, privilegeName) {
   return result.rows[0].allowed === true;
 }
 
-async function columnPrivilege(pool, tableName, columnName, privilegeName) {
-  const result = await pool.query(
-    'SELECT has_column_privilege(current_user,$1,$2,$3) AS allowed',
-    ['public.' + tableName, columnName, privilegeName]
-  );
-  return result.rows[0].allowed === true;
+// has_table_privilege does not see grants on individual columns. Check effective
+// access (including PUBLIC) beyond the table/view permissions checked separately. Only
+// the three TOTP state columns may be writable through column grants.
+async function verifyColumnPrivileges(pool, relations) {
+  const result = await pool.query(`
+    SELECT c.relname AS relation, a.attname AS column_name, p.action
+      FROM pg_catalog.pg_attribute a
+      JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('REFERENCES')) AS p(action)
+     WHERE n.nspname = 'public' AND c.relname = ANY($1::text[])
+       AND a.attnum > 0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
+       AND NOT pg_catalog.has_table_privilege(current_user, c.oid, p.action)
+       AND pg_catalog.has_column_privilege(current_user, c.oid, a.attnum, p.action)
+  `, [relations]);
+  const required = ['active', 'activated_at', 'last_used_step'];
+  const writable = new Set();
+  for (const row of result.rows) {
+    invariant(row.relation === 'facturations_staff_totp' && row.action === 'UPDATE' &&
+      required.includes(row.column_name), 'RUNTIME_UNEXPECTED_COLUMN_PRIVILEGE_' + row.relation);
+    writable.add(row.column_name);
+  }
+  for (const column of required) {
+    invariant(writable.has(column), 'RUNTIME_TOTP_COLUMN_UPDATE_REQUIRED_' + column);
+  }
 }
 
 async function verifyRuntimePrivileges({ pool }) {
@@ -184,6 +240,9 @@ async function verifyRuntimePrivileges({ pool }) {
   const views = viewsResult.rows.map(row => row.viewname);
   invariant(sameList(views, EXPECTED_VIEWS), 'RUNTIME_VIEW_INVENTORY_CHANGED');
 
+  await verifySequenceInventory(pool, 'RUNTIME_SEQUENCE_INVENTORY_CHANGED');
+  await verifyColumnPrivileges(pool, [...tables, ...views]);
+
   for (const table of tables) {
     if (NO_RUNTIME_TABLES.has(table)) {
       for (const denied of ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) {
@@ -214,16 +273,6 @@ async function verifyRuntimePrivileges({ pool }) {
     }
   }
 
-  for (const column of ['active','activated_at','last_used_step']) {
-    invariant(await columnPrivilege(pool, 'facturations_staff_totp', column, 'UPDATE'),
-      'RUNTIME_TOTP_COLUMN_UPDATE_REQUIRED_' + column);
-  }
-  for (const column of [
-    'business_id','user_id','secret_iv','secret_ciphertext','secret_tag','created_at'
-  ]) {
-    invariant(!(await columnPrivilege(pool, 'facturations_staff_totp', column, 'UPDATE')),
-      'RUNTIME_TOTP_SECRET_COLUMN_UPDATE_FORBIDDEN_' + column);
-  }
   for (const view of views) {
     invariant(await privilege(pool, view, 'table', 'SELECT'),
       'RUNTIME_VIEW_SELECT_REQUIRED_' + view);
@@ -249,23 +298,20 @@ async function verifyRuntimePrivileges({ pool }) {
   );
   invariant(functionOwners.rows[0].n === 0, 'RUNTIME_FUNCTION_OWNERSHIP_FORBIDDEN');
 
-  const sequences = await pool.query(
-    "SELECT sequencename FROM pg_sequences WHERE schemaname='public' ORDER BY sequencename"
-  );
-  for (const row of sequences.rows) {
-    if (NO_RUNTIME_SEQUENCES.has(row.sequencename)) {
+  for (const sequence of EXPECTED_SEQUENCES) {
+    if (NO_RUNTIME_SEQUENCES.has(sequence)) {
       for (const denied of ['USAGE','SELECT','UPDATE']) {
-        invariant(!(await privilege(pool, row.sequencename, 'sequence', denied)),
-          'RUNTIME_RECOVERY_SEQUENCE_' + denied + '_FORBIDDEN_' + row.sequencename);
+        invariant(!(await privilege(pool, sequence, 'sequence', denied)),
+          'RUNTIME_RECOVERY_SEQUENCE_' + denied + '_FORBIDDEN_' + sequence);
       }
       continue;
     }
-    invariant(await privilege(pool, row.sequencename, 'sequence', 'USAGE'),
-      'RUNTIME_SEQUENCE_USAGE_REQUIRED_' + row.sequencename);
-    invariant(await privilege(pool, row.sequencename, 'sequence', 'SELECT'),
-      'RUNTIME_SEQUENCE_SELECT_REQUIRED_' + row.sequencename);
-    invariant(!(await privilege(pool, row.sequencename, 'sequence', 'UPDATE')),
-      'RUNTIME_SEQUENCE_UPDATE_FORBIDDEN_' + row.sequencename);
+    invariant(await privilege(pool, sequence, 'sequence', 'USAGE'),
+      'RUNTIME_SEQUENCE_USAGE_REQUIRED_' + sequence);
+    invariant(await privilege(pool, sequence, 'sequence', 'SELECT'),
+      'RUNTIME_SEQUENCE_SELECT_REQUIRED_' + sequence);
+    invariant(!(await privilege(pool, sequence, 'sequence', 'UPDATE')),
+      'RUNTIME_SEQUENCE_UPDATE_FORBIDDEN_' + sequence);
   }
 
   return Object.freeze({
@@ -273,7 +319,7 @@ async function verifyRuntimePrivileges({ pool }) {
     role: role.name,
     tables: tables.length,
     views: views.length,
-    sequences: sequences.rows.length,
+    sequences: EXPECTED_SEQUENCES.length,
   });
 }
 
@@ -310,6 +356,7 @@ if (require.main === module) {
 
 module.exports = {
   verifyRuntimePrivileges,
+  verifySequenceInventory,
   EXPECTED_TABLES,
   EXPECTED_VIEWS,
   UPDATE_TABLES,

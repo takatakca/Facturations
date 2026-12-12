@@ -15,7 +15,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadLock, verifyMigrationIntegrity } = require('../scripts/verify-migration-integrity');
+const { verifyMigrationIntegrity } = require('../scripts/verify-migration-integrity');
 
 const CONFIRMATION = 'APPLY_FACTURATIONS_MIGRATIONS';
 const LEDGER = 'facturations_schema_migrations';
@@ -34,12 +34,7 @@ class DedicatedDbMigrationError extends Error {
 }
 
 function lockedMigrations({ dbDir, lockPath } = {}) {
-  verifyMigrationIntegrity({ dbDir, lockPath });
-  return loadLock(lockPath).migrations.map((item, index) => ({
-    sequence: index + 1,
-    file: item.file,
-    sha1: item.gitBlobSha1,
-  }));
+  return verifyMigrationIntegrity({ dbDir, lockPath }).migrations;
 }
 
 async function publicTables(client) {

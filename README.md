@@ -41,7 +41,8 @@ Pour le mode local non connecté, garder `.env` privé, lancer `npm run dev` pui
 | --- | --- | --- |
 | GET | `/health` | Liveness : processus vivant uniquement |
 | GET | `/ready` | Readiness : PostgreSQL dédié joignable; 503 si indisponible/draining |
-| GET / POST | `/internal/login?lang=fr\|en` | Connexion et MFA, si configuration complète |
+| GET / HEAD | `/` | Redirection locale vers la connexion du personnel si elle est configurée. Seul le paramètre facultatif `lang` est accepté. |
+| GET / HEAD / POST | `/internal/login?lang=fr\|en\|es` | Connexion et MFA, si configuration complète |
 | POST | `/internal/logout` | Révocation de session |
 | GET | `/internal/dashboard?lang=fr\|en` | Tableau de bord privé |
 | GET | `/internal/editor?lang=fr\|en` | Éditeur, option `id` pour reprendre |

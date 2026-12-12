@@ -17,7 +17,7 @@ function fakePool(){
   if(sql.includes('INSERT INTO facturations_bank_imports')){prior=true;return {rows:[{id:BANK}]};}
   if(sql.includes('INSERT INTO facturations_bank_transactions'))return {rows:[{id:'44444444-4444-4444-8444-444444444444'}]};
   if(sql.includes('FROM facturations_bank_transactions WHERE'))return {rows:[{id:BANK,date:'2026-12-01',description:'PAPETERIE EXEMPLE',amount_cents:'-11498'}]};
-  if(sql.includes('FROM facturations_expense_drafts d'))return {rows:[{id:EXPENSE,date:'2026-12-01',vendor:'Papeterie Exemple',total_cents:'11498',currency:'CAD',decision:'APPROVED_FOR_ENTRY_REVIEW'}]};
+  if(sql.includes('FROM facturations_expense_drafts d'))return {rows:[{id:EXPENSE,receipt_file_id:EXPENSE,multiple_approvals:false,date:'2026-12-01',vendor:'Papeterie Exemple',total_cents:'11498',currency:'CAD',decision:'APPROVED_FOR_ENTRY_REVIEW'}]};
   if(sql.includes('INSERT INTO facturations_bank_reconciliations'))return {rows:[{id:'55555555-5555-4555-8555-555555555555',reconciled_at:'2026-12-09T12:00:00Z'}]};
   return {rows:[]};
  },release(){calls.push({sql:'RELEASE'});}};

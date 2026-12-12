@@ -7,7 +7,7 @@ const {createReceiptFileStore,ReceiptFileStoreError}=require('../src/receipt-fil
 const ID='11111111-1111-4111-8111-111111111111';
 const FP='a'.repeat(64);
 const calls=[];
-const row={id:ID,fingerprint:FP,mime_type:'application/pdf',size_bytes:20,received_at:new Date('2026-12-08T00:00:00Z')};
+const row={id:ID,fingerprint:FP,object_key:'b'.repeat(64),encryption_key_id:'k1',mime_type:'application/pdf',size_bytes:20,received_at:new Date('2026-12-08T00:00:00Z')};
 
 test('receipt metadata is tenant scoped and duplicate insert returns existing row',async()=>{
   const pool={async query(sql,values){calls.push({sql,values});if(sql.includes('INSERT INTO facturations_receipt_files'))return {rows:[]};return {rows:[row]};}};
@@ -23,4 +23,17 @@ test('receipt metadata rejects invalid IDs, MIME, sizes and key references',asyn
   await assert.rejects(()=>store.recordReceipt({fingerprint:FP,mimeType:'text/plain',sizeBytes:20,
     objectKey:'b'.repeat(64),encryptionKeyId:'k1',receivedBy:ID}),{code:'INVALID_RECEIPT_METADATA'});
   await assert.rejects(()=>store.getReceipt('bad'),{code:'INVALID_RECEIPT_ID'});
+});
+
+test('a conflicting upload cannot confirm different metadata after a concurrent insert',async()=>{
+  for(const mismatch of [{encryption_key_id:'k2'},{object_key:'c'.repeat(64)},{size_bytes:19},{mime_type:'image/png'}]){
+    const pool={async query(sql){
+      if(sql.includes('INSERT INTO'))return {rows:[]};
+      assert.match(sql,/object_key,encryption_key_id/);
+      return {rows:[{...row,...mismatch}]};
+    }};
+    const store=createReceiptFileStore({pool,businessId:'biz-one'});
+    await assert.rejects(store.recordReceipt({fingerprint:FP,mimeType:'application/pdf',sizeBytes:20,
+      objectKey:row.object_key,encryptionKeyId:'k1',receivedBy:ID}),{code:'RECEIPT_RECORD_UNAVAILABLE',statusCode:503});
+  }
 });

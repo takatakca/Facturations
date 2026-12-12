@@ -37,11 +37,12 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
 7. Si le registre est complet, passer directement au contrôle du rôle applicatif. En cas d’écart, inspecter en privé la cible et la cause. Ne jamais lancer une migration automatiquement en réponse à un échec du contrôle. Une base neuve ou incomplète requiert une intervention distincte et autorisée, après sauvegarde chiffrée et essai de restauration. Ne jamais réécrire les migrations verrouillées ni supprimer un marqueur STARTED sans réconciliation.
    - Pour la préparation autorisée uniquement, utiliser le compte migrateur dédié et les variables privées `FACTURATIONS_RUNTIME_DB_ROLE` et `FACTURATIONS_RUNTIME_DB_PASSWORD`. Exécuter `npm run ops:prepare-db -- --confirm=APPLY_FACTURATIONS_MIGRATIONS`, puis répéter `npm run ops:verify-migrations`.
    - Retirer les identifiants opérateur de la session. Exécuter `npm run check:runtime-db` avec le compte applicatif dans `FACTURATIONS_DATABASE_URL`. Le contrôle vérifie aussi les droits effectifs par colonne, dont les trois mises à jour autorisées sur la table TOTP.
-8. Redémarrer le conteneur, installer/renouveler un certificat public valide pour **facturations.bolon.ca**, vérifier le routage du proxy, bloquer l'exposition directe du port Node, puis exécuter :
+8. Vérifier le routage du proxy, le certificat public de **facturations.bolon.ca** et l'absence d'exposition directe du port Node. Dans l’environnement de la sonde, définir `FACTURATIONS_EXPECTED_SHA` avec la révision approuvée obtenue indépendamment du site. Pour vérifier le déploiement, exécuter les deux lignes ensemble.
    ```bash
-   npm run ops:verify-production
+   FACTURATIONS_EXPECTED_SHA="${FACTURATIONS_EXPECTED_SHA:?SHA complet du déploiement requis}" \
+     npm run ops:verify-production
    ```
-   Ce contrôle public utilise TLS vérifié et exige **HTTP 200 + JSON `ok:true`** sur **/health et /ready**. Le workflow GitHub `Public production HTTPS evidence` permet une confirmation externe. **Si l'un échoue, ne pas déclarer LIVE.**
+   Exiger TLS valide, **HTTP 200** et **`ok:true`** sur **/health et /ready**, puis **`releaseShaVerified:true`** avec le SHA attendu. Le workflow GitHub `Public production HTTPS evidence` permet une confirmation externe.
 9. Initialiser le premier propriétaire avec MFA par la cérémonie privée `npm run ops:bootstrap-owner` (code personnel nécessaire), puis vérifier en vrai le login FR/EN, la gestion du répertoire client, la saisie des brouillons et l'isolation des droits. Les secrets de compte et TOTP ne doivent pas figurer dans GitHub.
 10. Stripe **live seulement si réellement configuré et autorisé** : attacher le webhook signé au même compte marchand avec son `FACTURATIONS_STRIPE_WEBHOOK_SECRET` réel; laisser `FACTURATIONS_STRIPE_ALLOW_TEST_MODE` absent. Le code existant valide des **preuves de paiement**, mais ne permet pas à lui seul de lancer un Checkout ni de facturer. Ne pas afficher de faux paiement ou de reçu.
 11. Ne déclarer les fonctions « clients, factures, produits, taxes, paiements » finalisées qu'après leur propre test fonctionnel réel et les vérifications d'identité, taxe, données, conformité et rapprochement, et non en se fondant sur `/ready` uniquement.
@@ -89,7 +90,9 @@ Exécuter `npm run ops:verify-production` avec `FACTURATIONS_EXPECTED_SHA` défi
 - Les deux réponses HTTPS doivent réussir et annoncer exactement le même SHA complet que celui fourni à la sonde pour obtenir `releaseShaVerified=true`.
 - Sans variable attendue, la commande mesure la disponibilité et conserve `releaseShaVerified=false`, même si le serveur annonce une révision. Si les réponses divergent, `servedBuild` vaut `unknown`. Les deux observations restent séparées dans `evidence`.
 
-La tâche GitHub planifiée ne fournit aucun SHA attendu. Pour contrôler une version, utiliser la commande ci-dessus depuis une machine disposant d’un accès HTTPS, avec le SHA du déploiement approuvé. Deux réponses cohérentes ne prouvent pas que toutes les instances ont été remplacées.
+Dans cette version du workflow GitHub, le lancement manuel, la tâche planifiée et les push ciblés sur `main` imposent tous le SHA complet de l’exécution. Un SHA omis, mal formé ou différent de `GITHUB_SHA` fait échouer la sonde avec `WORKFLOW_SHA_INVALID` avant toute requête. Les pull requests et les autres branches ne lancent aucune sonde externe. Une relance d’un ancien job garde sa révision d’origine. Vérifier que le SHA du job correspond bien au déploiement approuvé.
+
+Les résultats historiques ci-dessous proviennent d’une version antérieure du workflow. Pour contrôler une version déployée différente du `main` actuel, utiliser la commande de l’étape 8 hors de GitHub Actions avec le SHA approuvé. Deux réponses cohérentes ne prouvent pas que toutes les instances ont été remplacées.
 
 Vérifier séparément les migrations, les droits PostgreSQL, la restauration et les parcours authentifiés. Le contrôle public ne déclenche aucune opération de facturation.
 

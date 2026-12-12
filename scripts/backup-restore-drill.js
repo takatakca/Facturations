@@ -1,5 +1,11 @@
 'use strict';
 
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const { createReceiptVault } = require('../src/receipt-vault');
+const { createReceiptFileStore } = require('../src/receipt-file-store');
+const { preflightReceiptEvidence } = require('../src/receipt-evidence-preflight');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -243,6 +249,73 @@ async function checkRestoredRole(url, name, role, password) {
   if (!await withClient(runtime.href, check)) throw new Error('Restored application role is not ready');
 }
 
+// Each object is saved in a private temporary directory. Only ciphertext
+// travels between the two volumes. The DB dump contains only the metadata.
+async function withPrivateDirectory(work) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'facturations-restore-'));
+  try {
+    return await work(directory);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+async function saveReceipt(client, original) {
+  const businessId = 'restore-drill';
+  const bytes = Buffer.from('%PDF-1.4\n% synthetic ' + crypto.randomUUID() + '\n%%EOF\n');
+  const evidence = preflightReceiptEvidence({ businessId, bytes, filename: 'synthetic.pdf', mimeType: 'application/pdf' });
+  const scope = { businessId, fingerprint: evidence.fingerprint };
+  const { objectKey, keyId, ciphertext } = await withPrivateDirectory(directory => {
+    const vault = createReceiptVault({ directory, keys: { original }, activeKeyId: 'original' });
+    const result = vault.put({ ...scope, bytes });
+    assert.equal(result.created, true);
+    const ciphertext = fs.readFileSync(path.join(directory, result.objectKey));
+    assert.equal(ciphertext.includes(bytes), false);
+    return { ...result, ciphertext };
+  });
+  const store = createReceiptFileStore({ pool: client, businessId });
+  const metadata = {
+    fingerprint: scope.fingerprint, mimeType: evidence.mimeType, sizeBytes: bytes.length,
+    objectKey, encryptionKeyId: keyId, receivedBy: crypto.randomUUID(),
+  };
+  const result = await store.recordReceipt(metadata);
+  assert.equal(result.created, true);
+  return { scope, bytes, ciphertext, metadata, id: result.receipt.id };
+}
+
+async function verifyReceipt(client, saved, original, active) {
+  const { scope, bytes, metadata, ciphertext, id } = saved;
+  const store = createReceiptFileStore({ pool: client, businessId: scope.businessId });
+  const row = await store.getReceipt(id);
+  assert.equal(row?.fingerprint, scope.fingerprint);
+  assert.equal(row.object_key, metadata.objectKey);
+  assert.equal(row.encryption_key_id, metadata.encryptionKeyId);
+  assert.equal(row.mime_type, metadata.mimeType);
+  assert.equal(row.size_bytes, bytes.length);
+  assert.equal(await createReceiptFileStore({ pool: client, businessId: 'other-drill' }).getReceipt(id), null);
+  await withPrivateDirectory(directory => {
+    const vault = createReceiptVault({ directory, keys: { original, active }, activeKeyId: 'active' });
+    const target = path.join(directory, row.object_key);
+    assert.throws(() => vault.get(scope), { code: 'RECEIPT_NOT_FOUND' });
+    const altered = Buffer.from(ciphertext);
+    altered[altered.length - 1] ^= 1;
+    fs.writeFileSync(target, altered, { flag: 'wx', mode: 0o600 });
+    assert.throws(() => vault.get(scope), { code: 'RECEIPT_AUTH_FAILED' });
+    fs.unlinkSync(target);
+    fs.writeFileSync(target, ciphertext, { flag: 'wx', mode: 0o600 });
+    const incomplete = createReceiptVault({ directory, keys: { active }, activeKeyId: 'active' });
+    assert.throws(() => incomplete.get(scope), { code: 'UNKNOWN_KEY_ID' });
+    assert.deepEqual(vault.get(scope), bytes);
+    const retry = vault.put({ ...scope, bytes });
+    assert.equal(retry.created, false);
+    assert.equal(retry.keyId, row.encryption_key_id);
+    assert.deepEqual(fs.readFileSync(target), ciphertext);
+  });
+  const retry = await store.recordReceipt(metadata);
+  assert.equal(retry.created, false);
+  assert.equal(retry.receipt.id, id);
+}
+
 // The ordinary CI database has synthetic business data but no operator ledger.
 // Exercise the actual migrator independently, never backfill a fabricated ledger.
 async function verifyReferenceRestore(target, admin, run) {
@@ -251,21 +324,17 @@ async function verifyReferenceRestore(target, admin, run) {
   const roleSql = await admin.query(
     "SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT PASSWORD %L', $1::text, $2::text) AS sql",
     [role, password]);
+  const original = crypto.randomBytes(32);
+  const active = crypto.randomBytes(32);
   await admin.query(roleSql.rows[0].sql);
   try {
     return await withRestoreDatabase(admin, async sourceName => {
       const sourceUrl = restoredDatabaseUrl(target.raw, sourceName);
-      const marker = crypto.randomBytes(32).toString('hex');
-      const before = await withClient(sourceUrl, async client => {
+      const { before, saved } = await withClient(sourceUrl, async client => {
         await prepareDedicatedDatabase({ client, confirmation: CONFIRMATION });
         await verifyAppliedMigrations(client, sourceName);
-        // Synthetic metadata only. No real file, customer or live tenant.
-        await client.query(
-          `INSERT INTO facturations_receipt_files
-             (business_id, fingerprint, mime_type, size_bytes, object_key, encryption_key_id, received_by)
-           VALUES ('restore-drill', $1, 'application/pdf', 10, $1, 'synthetic', $2)`,
-          [marker, crypto.randomUUID()]);
-        return hashProof(await captureDatabaseProof(client));
+        const saved = await saveReceipt(client, original);
+        return { before: hashProof(await captureDatabaseProof(client)), saved };
       });
       return withRestoreDatabase(admin, async name => {
         archiveRoundTrip(target, sourceName, name, run);
@@ -279,16 +348,13 @@ async function verifyReferenceRestore(target, admin, run) {
         const runtimeUrl = new URL(url);
         runtimeUrl.username = role;
         runtimeUrl.password = password;
-        await withClient(runtimeUrl.href, async client => {
-          const row = await client.query(
-            'SELECT 1 FROM facturations_receipt_files WHERE business_id=$1 AND fingerprint=$2',
-            ['restore-drill', marker]);
-          if (row.rowCount !== 1) throw new Error('Missing synthetic marker');
-        });
+        await withClient(runtimeUrl.href, client => verifyReceipt(client, saved, original, active));
         return ledger;
       });
     });
   } finally {
+    original.fill(0);
+    active.fill(0);
     await admin.query('DROP ROLE ' + role);
   }
 }
@@ -318,6 +384,7 @@ if (require.main === module) {
       ' rows; proof SHA-256 ' + proof);
     console.info('PASS: separate restored ledger ' + ledger.applied + '/' + ledger.total +
       ', application role denied before grants, privileges and readiness verified after grants.');
+    console.info('PASS: synthetic receipt restored with retained key, integrity and duplicate checks passed.');
     console.info('Synthetic CI evidence only. Production recovery remains unverified.');
   }).catch(() => {
     console.error('FAIL: isolated PostgreSQL backup/restore drill');

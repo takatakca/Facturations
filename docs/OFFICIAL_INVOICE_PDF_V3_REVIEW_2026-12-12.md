@@ -1,0 +1,43 @@
+# Facturations — candidat de rendu PDF officiel v3 (révision séparée)
+
+Statut : **PR BROUILLON — NON ACTIVÉE, NON FUSIONNÉE, SANS ÉMISSION**. Proposition technique à partir du `main` de référence `50b63fa011b26bb1eb5341653ce8b1aaafecad03`. Les choix juridiques, fiscaux et d'activation restent réservés à Matt.
+
+## Défaillance reproduite sur le rendu officiel hérité
+
+Le générateur `src/official-invoice-pdf.js` écrit « Fournisseur / Provider: WAVE » même lorsque l'enregistrement signé a `provider='FACTURATIONS'`. Sa pagination historique découpe les lignes séparément, ce qui peut isoler la description d'un article de son calcul ou dépasser la marge. Le prototype [#308](https://github.com/takatakca/Facturations/pull/308) a documenté ces limites sur données fictives; ce dossier utilise une **implémentation v3 distincte**, sans dépendre de la fusion de #308.
+
+## Proposition isolée et versionnée
+
+Le module pur `src/official-invoice-pdf-v3.js` expose **uniquement** :
+- `renderIssuedInvoicePdfV3({ invoice, language, issuerProfile })`, avec `language` explicitement `fr`, `en` ou `es`, un snapshot `ISSUED_CONFIRMED` avec `deliveryState='NOT_AUTHORIZED'`, et un profil émetteur `VERIFIED` obligatoire ;
+- une réponse `{ renderVersion: 'invoice-pdf-v3-issuer-winansi', bytes }`, différente du `Buffer` retourné par les moteurs historiques. Un appelant doit donc faire un branchement **explicite** et persister le bon `renderVersion`; aucune intégration n'est fournie dans cette PR.
+
+Le contenu propose le fournisseur réellement inscrit (`FACTURATIONS` ou `WAVE`), les libellés FR/EN/ES, les montants CAD à centimes entiers et taux validés par le snapshot, et un emballage de lignes mesuré selon les polices PDF déclarées. Chaque article forme un bloc indivisible avec son calcul; le dernier article accompagne les totaux. Un bloc plus grand qu'une page échoue de façon fermée. Les textes variables sont encodés en hexadécimal WinAnsi dans le contenu PDF. Les notes contenant des retours à la ligne restent des lignes distinctes; les caractères non pris en charge provoquent un refus, jamais une substitution silencieuse.
+
+Le moteur **réutilise les validations existantes** de snapshot et de profil, exposées en deux exports additionnels dans `official-invoice-pdf.js`. **Aucune instruction de rendu v1/v2 n'est changée.** Le moteur v3 n'accède ni à PostgreSQL, au réseau, au serveur HTTP, aux archives, à Stripe, à SMTP ni à un client réel.
+
+## Empreintes historiques et tests
+
+La régression compare les octets exacts du moteur historique v1 et v2 sur les mêmes fixtures synthétiques, calculés à partir du commit de référence :
+
+- sans profil (v1) : `1aa01fb619ac6d2b9f971166035d0ad11366b8d6172d9b8900f7712a045aa842`
+- avec profil vérifié (v2) : `4bc09f5f0fbf3ff6ea319a8eebb1ca18e2bb59fdfe4cdc0dda99b4dbe13cd0fb`
+
+Le nouveau test `tests/official-invoice-pdf-v3.test.js` vérifie les trois langues, les deux fournisseurs, l'émetteur vérifié, le numéro de facture, les taxes, les calculs et la déterminisme ; les montants/snapshots/identités altérés, les caractères hors WinAnsi, le bloc trop long, les notes multilignes et les 50 articles avec pagination groupée. Il contrôle les tables historiques et les versions immuables existantes.
+
+Commandes de validation dans la CI de PR :
+```sh
+npm run check
+node --test tests/official-invoice-pdf-v3.test.js tests/official-invoice-pdf.test.js
+```
+
+L'ensemble de la CI ordinaire (Node 20/22, Chromium, PostgreSQL jetable et privilèges) demeure requis sur le SHA exact de la PR. Une CI verte **ne vaut pas** homologation légale, de rendu sur toutes les polices ou du LIVE.
+
+## Barrières avant toute activation
+
+1. **Matt et juriste/comptable :** approuver les mentions légales et fiscales, l'intitulé du fournisseur, les versions linguistiques et l'identité de l'émetteur. L'identité de responsable Loi 25 reste à confirmer séparément.
+2. **Revue indépendante PDF :** tester les dimensions physiques, la coupure des mots, l'accessibilité, les caractères non-WinAnsi et les supports d'impression. Aucun moteur Unicode n'est intégré ici.
+3. **Stratégie de versionnement des archives :** garder `invoice-pdf-v1-winansi` et `invoice-pdf-v2-issuer-winansi` et leurs hashes immuables **inchangés**. Concevoir une migration additive ou un point de sélection explicite uniquement après autorisation; ne jamais régénérer, réécrire ni remplacer un PDF déjà archivé.
+4. **Tests E2E sous autorisation :** base PostgreSQL dédiée, profil émetteur réel vérifié, provenance/empreinte d'archives, chemin de téléchargement authentifié et contrôles de non-envoi avant d'activer un nouveau rendu officiel. Toute émission/destinataire/livraison reste une approbation distincte.
+
+**Aucun merge ni déploiement demandé.** Aucun secret, facture client, paiement, transport, contact externe, migration SQL, compte ou archive n'est touché par cette PR.

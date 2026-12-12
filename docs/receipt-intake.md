@@ -16,6 +16,16 @@ Pour une même entreprise et un même reçu, la création et la décision prenne
 
 Une approbation antérieure empêche une nouvelle approbation ou la création d’un autre brouillon. L’approbation prépare une revue comptable sans inscrire de dépense au grand livre. Ces garanties concernent les écritures passant par le service. Elles ne modifient ni les données historiques ni les droits SQL. Les essais sur dossier temporaire avec clé éphémère ne certifient pas la restauration du volume de production et de son trousseau.
 
+## Synthèse et contrôles avant rapprochement
+
+La synthèse OWNER couvre l’entreprise entière, même lorsque la liste n’affiche que ses 100 reçus les plus récents. Elle compte les débits non rapprochés, les reçus sans approbation, les groupes de doublons possibles et les reçus approuvés plusieurs fois. Un débit non rapproché invite à chercher une pièce, sans prouver son absence. Les groupes comparent les derniers brouillons non refusés de pièces distinctes par fournisseur (casse et espaces extérieurs ignorés), date, devise et total. Une révision plus ancienne ne remplace jamais une dernière révision refusée dans ce calcul. Aucun rapprochement automatique.
+
+Un reçu déjà approuvé plusieurs fois est exclu des choix de rapprochement et de comptabilisation. Les deux opérations vérifient aussi l’historique côté serveur sous le verrou du reçu et refusent chaque approbation ambiguë avec le statut 409. Une décision humaine sur les données historiques reste nécessaire. Un rapprochement valide ne comptabilise rien. Une écriture exige une confirmation distincte et deux comptes compatibles. Le test d’intégration vérifie le solde à zéro avant comptabilisation, puis une seule écriture équilibrée après deux requêtes concurrentes sur une base jetable.
+
+## Extraction locale facultative
+
+Le module d’extraction séparé refuse une suggestion si les montants sont ambigus, signés, contradictoires, si une devise étrangère est détectée ou si Tesseract produit un diagnostic. Même un avertissement bénin peut donc nécessiter la saisie manuelle. Une couche texte manquante dans un PDF, un total illisible ou une langue absente ne justifient jamais une approbation automatique. Vérifier Poppler, Tesseract et les modèles `fra` et `eng` sur l’hôte avant toute qualification. Aucun diagnostic brut ni contenu du reçu dans les journaux.
+
 ## Configuration privée
 
 Les quatre variables suivantes doivent être définies ensemble, sinon l'API reste désactivée :
@@ -26,7 +36,7 @@ Les quatre variables suivantes doivent être définies ensemble, sinon l'API res
 
 La clé est distincte de la clé TOTP. Aucun secret n'est committé. Le code ne peut pas prouver qu'un chemin est un volume persistant : l'opérateur doit confirmer le montage Coolify, les permissions, les sauvegardes chiffrées, la restauration et la rotation des clés avant d'activer les variables.
 
-## Limites / suite
+## Limites du premier incrément (historique)
 
 - Pas d'interface utilisateur de revue ni de liste des reçus dans ce commit.
 - Pas de workflow OCR → dépense persistée / révision / approbation.

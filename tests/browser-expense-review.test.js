@@ -18,13 +18,14 @@ const rejected = {
   subtotal_cents: '105', tps_cents: '5', tvq_cents: '10', total_cents: '120',
 };
 
-async function fixture(t, uploadEnabled = true) {
+async function fixture(t, uploadEnabled = true, { role = 'OWNER', businessId = 'biz-a', receiptSummary } = {}) {
   const calls = [];
   const server = http.createServer((req, res) => { res.writeHead(404); res.end(); });
   attachBrowserExpenseReview(server, {
     origin: 'https://example.test', businessId: 'biz-a', encryptionKeyHex: 'a'.repeat(64), uploadEnabled,
-    staffAuthStore: { async getSession() { return { role: 'OWNER', id: ownerId, businessId: 'biz-a' }; } },
+    staffAuthStore: { async getSession() { return { role, id: ownerId, businessId }; } },
     expenseReviewStore: {
+      receiptSummary,
       async listReceipts() { return [rejected]; },
       async createDraft(input) {
         calls.push(input);
@@ -53,6 +54,72 @@ async function fixture(t, uploadEnabled = true) {
   });
   return { calls, request };
 }
+
+const summary = { unmatchedDebits: 123, unreviewedReceipts: 104, duplicateGroups: 0, multipleApprovals: 2 };
+
+test('OWNER sees business-wide counts and the limits of the review in all three languages', async t => {
+  const reads = [];
+  const { request, calls } = await fixture(t, false, {
+    async receiptSummary(access) { reads.push(access); return { ...summary, extra: 'private-detail' }; },
+  });
+  for (const [lang, labels, warning, criteria] of [
+    ['fr', ['Débits bancaires non rapprochés', 'Reçus à traiter', 'Groupes de doublons possibles', 'Reçus approuvés plusieurs fois'],
+      /ne prouve pas.*manque/, /fournisseur.*date.*devise.*total/],
+    ['en', ['Unmatched bank debits', 'Receipts awaiting review', 'Possible duplicate groups', 'Receipts approved more than once'],
+      /does not prove.*missing/, /vendor.*date.*currency.*total/],
+    ['es', ['Débitos bancarios sin conciliar', 'Recibos pendientes de revisión', 'Grupos de posibles duplicados', 'Recibos aprobados más de una vez'],
+      /no demuestra.*falte/, /proveedor.*fecha.*moneda.*total/],
+  ]) {
+    const page = await request('/internal/receipts/review?lang=' + lang);
+    assert.equal(page.status, 200);
+    assert.equal(page.headers['cache-control'], 'private, no-store');
+    const panel = page.text.match(/<section [^>]*aria-labelledby="receipt-summary-title"[^>]*>(.*?)<\/section>/s)?.[1];
+    assert.ok(panel?.includes('<h2 id="receipt-summary-title">'));
+    assert.deepEqual([...panel.matchAll(/<dt>([^<]+)<\/dt><dd>(\d+)<\/dd>/g)].map(m => [m[1], Number(m[2])]),
+      labels.map((label, i) => [label, Object.values(summary)[i]]));
+    assert.match(panel, warning);
+    assert.match(panel, criteria);
+    assert.doesNotMatch(panel, /<form|<button|Papier/);
+    assert.ok(!page.text.includes(sessionToken) && !page.text.includes('private-detail'));
+  }
+  assert.deepEqual(reads, Array(3).fill({ ownerId, sessionToken }));
+  assert.equal(calls.length, 0);
+});
+
+test('STAFF and owners from another business cannot read the summary or receipt details', async t => {
+  let reads = 0;
+  for (const [role, businessId, status] of [['STAFF', 'biz-a', 403], ['OWNER', 'biz-b', 401]]) {
+    const { request } = await fixture(t, true, {
+      role, businessId, async receiptSummary() { reads++; return summary; },
+    });
+    const page = await request('/internal/receipts/review');
+    assert.equal(page.status, status);
+    assert.doesNotMatch(page.text, /receipt-summary|123|Papier/);
+  }
+  assert.equal(reads, 0);
+});
+
+test('missing summary support hides the panel, invalid counts and revoked access never leak data', async t => {
+  const path = '/internal/receipts/review';
+  const legacy = await fixture(t);
+  const page = await legacy.request(path);
+  assert.equal(page.status, 200);
+  assert.doesNotMatch(page.text, /id="receipt-summary"/);
+  for (const invalid of [undefined, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, '<img src=x>']) {
+    const { request } = await fixture(t, true, {
+      async receiptSummary() { return { ...summary, multipleApprovals: invalid }; },
+    });
+    const failed = await request(path);
+    assert.equal(failed.status, 503);
+    assert.doesNotMatch(failed.text, /receipt-summary|<img|Papier/);
+  }
+  const revoked = await fixture(t, true, {
+    async receiptSummary() { throw new ExpenseReviewStoreError('private-detail', 403); },
+  });
+  const denied = await revoked.request(path);
+  assert.equal(denied.status, 403);
+  assert.doesNotMatch(denied.text, /receipt-summary|private-detail|Papier/);
+});
 
 test('rejected drafts can be corrected without modifying the original or accepting a stale form', async t => {
   const { calls, request } = await fixture(t);
@@ -129,6 +196,7 @@ async function upload(script, lang, status, duplicate) {
     'upload-status': {},
     'receipt-refresh': { hidden: true },
     'receipt-empty': { hidden: false },
+    'receipt-summary': { hidden: false },
     'receipt-submit': { disabled: true },
   };
   vm.runInNewContext(script, {
@@ -148,6 +216,7 @@ async function upload(script, lang, status, duplicate) {
   assert.ok(calls.every(c => c.locked));
   assert.equal(input.disabled, false);
   assert.equal(elements['receipt-empty'].hidden, !elements['receipt-refresh'].hidden);
+  assert.equal(elements['receipt-summary'].hidden, !elements['receipt-refresh'].hidden);
   assert.equal(input.value, elements['receipt-refresh'].hidden ? file.name : '');
   assert.equal(calls[1].options.body, file);
   assert.equal(elements['receipt-submit'].disabled, false);

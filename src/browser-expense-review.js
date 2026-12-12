@@ -75,6 +75,8 @@ if (form) {
    input.value = '';
    const empty = document.getElementById('receipt-empty');
    if (empty) empty.hidden = true;
+   const summary = document.getElementById('receipt-summary');
+   if (summary) summary.hidden = true;
    refresh.hidden = false;
   } catch {
    status.textContent = text.error;
@@ -126,7 +128,58 @@ function draftForm({row,lang,csrf,id,draftId}){
   amount('tvq',t.tvq,row.tvq_cents,'0.00')+amount('total',t.total,row.total_cents)+
   '</div><button>'+t.save+'</button></form></section>';
 }
-function renderPage({rows,lang,csrf,notice,uploadEnabled=false}){
+const SUMMARY_COPY = {
+ fr: {
+  title: 'À vérifier dans toute l’entreprise',
+  unmatchedDebits: 'Débits bancaires non rapprochés',
+  unreviewedReceipts: 'Reçus à traiter',
+  duplicateGroups: 'Groupes de doublons possibles',
+  multipleApprovals: 'Reçus approuvés plusieurs fois',
+  caution: 'Un débit non rapproché ne prouve pas qu’un reçu manque. Aucune action automatique.',
+  details: 'Comment lire ces chiffres',
+  pending: 'Les reçus à traiter attendent une première saisie, une décision ou une correction après refus.',
+  matching: 'Chaque groupe réunit des reçus distincts dont les derniers brouillons, sans refus, ont le même fournisseur, la même date, la même devise et le même total. La comparaison du fournisseur ignore les majuscules et les espaces en début et en fin de nom.',
+  history: 'Un reçu approuvé plusieurs fois dans son historique compte une seule fois.',
+ },
+ en: {
+  title: 'Items to check across the business',
+  unmatchedDebits: 'Unmatched bank debits',
+  unreviewedReceipts: 'Receipts awaiting review',
+  duplicateGroups: 'Possible duplicate groups',
+  multipleApprovals: 'Receipts approved more than once',
+  caution: 'An unmatched debit does not prove that a receipt is missing. No action is taken automatically.',
+  details: 'How to read these counts',
+  pending: 'Receipts awaiting review need a first draft, a decision or a correction after rejection.',
+  matching: 'Each group contains distinct receipts whose latest drafts have not been rejected and share the same vendor, date, currency and total. Vendor names are compared without regard to case or leading and trailing spaces.',
+  history: 'Each receipt with more than one approval in its history counts once.',
+ },
+ es: {
+  title: 'Revisión de toda la empresa',
+  unmatchedDebits: 'Débitos bancarios sin conciliar',
+  unreviewedReceipts: 'Recibos pendientes de revisión',
+  duplicateGroups: 'Grupos de posibles duplicados',
+  multipleApprovals: 'Recibos aprobados más de una vez',
+  caution: 'Un débito sin conciliar no demuestra que falte un recibo. No se realiza ninguna acción automática.',
+  details: 'Cómo interpretar las cifras',
+  pending: 'Los recibos pendientes requieren un primer borrador, una decisión o una corrección tras un rechazo.',
+  matching: 'Cada grupo reúne recibos distintos cuyos últimos borradores no se han rechazado y coinciden en proveedor, fecha, moneda y total. Al comparar los nombres de los proveedores se ignoran las mayúsculas y los espacios al principio y al final.',
+  history: 'Cada recibo con varias aprobaciones en su historial se cuenta una sola vez.',
+ },
+};
+function renderSummary(summary, lang) {
+ if (summary === undefined) return '';
+ const t = SUMMARY_COPY[lang];
+ const items = ['unmatchedDebits', 'unreviewedReceipts', 'duplicateGroups', 'multipleApprovals'].map(key => {
+  const count = summary[key];
+  if (!Number.isSafeInteger(count) || count < 0) throw new TypeError('Invalid receipt count');
+  return '<div><dt>' + t[key] + '</dt><dd>' + count + '</dd></div>';
+ });
+ return '<section class="card" id="receipt-summary" aria-labelledby="receipt-summary-title">' +
+  '<h2 id="receipt-summary-title">' + t.title + '</h2><dl>' + items.join('') + '</dl>' +
+  '<p>' + t.caution + '</p><details><summary>' + t.details + '</summary>' +
+  '<p>' + t.pending + '</p><p>' + t.matching + '</p><p>' + t.history + '</p></details></section>';
+}
+function renderPage({rows,lang,csrf,notice,uploadEnabled=false,summary}){
  const t=LANGS[lang];const cards=rows.map(row=>{
   const id=idFor(row.id),draftId=idFor(row.draft_id),warnings=Array.isArray(row.warnings)?row.warnings:[];
   let expense='';
@@ -159,7 +212,11 @@ function renderPage({rows,lang,csrf,notice,uploadEnabled=false}){
   '<a id="receipt-refresh" href="/internal/receipts/review?lang='+lang+'" hidden>'+copy.refresh+'</a></section>':'';
  const scriptTag=uploadEnabled?'<script src="/internal/receipts/upload.js" defer></script>':'';
  return '<!doctype html><html lang="'+lang+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+t.title+'</title><style>'+
- ':root{font-family:system-ui,sans-serif;color:#192a44;background:#f3f6fa}*{box-sizing:border-box}body{margin:0;line-height:1.5}main{max-width:1000px;margin:auto;padding:clamp(18px,4vw,48px)}header{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}.brand{font-weight:800;color:#14536b}a{color:#164b9b;font-weight:700}h1{font-size:clamp(1.8rem,4vw,2.6rem)}.notice{background:#eaf1ff;border-left:4px solid #3567b7;padding:14px}.card{background:#fff;border:1px solid #dce5ef;border-radius:16px;padding:20px;margin:18px 0}.receipt-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}.expense{border-top:1px solid #e2e9f2;margin-top:18px;padding-top:14px}dl{display:grid;grid-template-columns:180px 1fr;gap:5px 12px}dt{color:#52647c}dd{margin:0;font-weight:650}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}label{display:block;font-weight:650;margin:8px 0}input:not([type=checkbox]){display:block;width:100%;padding:10px;border:1px solid #b3c2d6;border-radius:8px;font:inherit}.check{display:flex;align-items:center;gap:8px;font-weight:500}.check input{width:18px;height:18px}button{background:#164b9b;color:white;border:0;border-radius:8px;padding:11px 16px;margin-top:12px;font:inherit;font-weight:700}.secondary{background:#fff;color:#8a2530;border:1px solid #c68b91}a:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid #3567b7;outline-offset:3px}@media(max-width:620px){.grid{grid-template-columns:1fr}dl{grid-template-columns:1fr}}</style></head><body><main><header><div><p class="brand">GROUPE TAKATAK</p><h1>'+t.title+'</h1></div><nav><a href="/internal/dashboard?lang='+lang+'">'+t.dashboard+'</a> · '+links+'</nav></header><p class="notice">'+t.notice+'</p>'+banner+upload+(cards||'<article id="receipt-empty" class="card">'+t.empty+'</article>')+'</main>'+scriptTag+'</body></html>';
+ '#receipt-summary h2{font-size:1.2rem;margin:0}#receipt-summary dl{grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:1rem}'+
+ '#receipt-summary dl div{display:flex;flex-direction:column;justify-content:space-between;overflow-wrap:anywhere}'+
+ '#receipt-summary dd{color:#0b1b3d;font-size:1.5rem;font-variant-numeric:tabular-nums}'+
+ '#receipt-summary summary{color:#1565d8;font-weight:650;cursor:pointer}#receipt-summary summary:focus-visible{outline:3px solid #1565d8;outline-offset:3px}'+
+ ':root{font-family:system-ui,sans-serif;color:#192a44;background:#f3f6fa}*{box-sizing:border-box}body{margin:0;line-height:1.5}main{max-width:1000px;margin:auto;padding:clamp(18px,4vw,48px)}header{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}.brand{font-weight:800;color:#14536b}a{color:#164b9b;font-weight:700}h1{font-size:clamp(1.8rem,4vw,2.6rem)}.notice{background:#eaf1ff;border-left:4px solid #3567b7;padding:14px}.card{background:#fff;border:1px solid #dce5ef;border-radius:16px;padding:20px;margin:18px 0}.receipt-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}.expense{border-top:1px solid #e2e9f2;margin-top:18px;padding-top:14px}dl{display:grid;grid-template-columns:180px 1fr;gap:5px 12px}dt{color:#52647c}dd{margin:0;font-weight:650}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}label{display:block;font-weight:650;margin:8px 0}input:not([type=checkbox]){display:block;width:100%;padding:10px;border:1px solid #b3c2d6;border-radius:8px;font:inherit}.check{display:flex;align-items:center;gap:8px;font-weight:500}.check input{width:18px;height:18px}button{background:#164b9b;color:white;border:0;border-radius:8px;padding:11px 16px;margin-top:12px;font:inherit;font-weight:700}.secondary{background:#fff;color:#8a2530;border:1px solid #c68b91}a:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid #3567b7;outline-offset:3px}@media(max-width:620px){.grid{grid-template-columns:1fr}dl{grid-template-columns:1fr}}</style></head><body><main><header><div><p class="brand">GROUPE TAKATAK</p><h1>'+t.title+'</h1></div><nav><a href="/internal/dashboard?lang='+lang+'">'+t.dashboard+'</a> · '+links+'</nav></header><p class="notice">'+t.notice+'</p>'+banner+renderSummary(summary,lang)+upload+(cards||'<article id="receipt-empty" class="card">'+t.empty+'</article>')+'</main>'+scriptTag+'</body></html>';
 }
 function attachBrowserExpenseReview(server,{origin,businessId,encryptionKeyHex,staffAuthStore,expenseReviewStore,uploadEnabled=false}={}){
  let valid=false;try{valid=new URL(origin).origin===origin&&origin.startsWith('https://');}catch{}
@@ -186,9 +243,10 @@ function attachBrowserExpenseReview(server,{origin,businessId,encryptionKeyHex,s
    const access={sessionToken:token,ownerId:owner.id};
    if(req.method==='GET'){
     const rows=await expenseReviewStore.listReceipts(access);
+    const summary=await expenseReviewStore.receiptSummary?.(access);
     const notice=url.searchParams.has('saved')?LANGS[lang].saved:url.searchParams.has('reviewed')?LANGS[lang].reviewed:null;
     const policy=HEADERS['Content-Security-Policy']+(uploadEnabled?"; connect-src 'self'":'');
-    return reply(res,200,renderPage({rows,lang,csrf:csrfFor(key,token),notice,uploadEnabled}),{'Content-Security-Policy':policy});
+    return reply(res,200,renderPage({rows,lang,csrf:csrfFor(key,token),notice,uploadEnabled,summary}),{'Content-Security-Policy':policy});
    }
    const form=await readForm(req),expected=csrfFor(key,token),supplied=form.get('csrf');
    if(typeof supplied!=='string'||Buffer.byteLength(supplied)!==expected.length||!crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(expected)))return deny(res,403);

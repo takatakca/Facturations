@@ -1,5 +1,6 @@
 'use strict';
 const crypto=require('node:crypto');
+const {lockReceipt}=require('./expense-approval-read');
 const {buildExpenseDraft,approveExpenseDraft}=require('./expense-draft');
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
@@ -20,8 +21,7 @@ function createExpenseReviewStore({pool,businessId}={}){
  // without granting UPDATE on the receipt, draft or review tables. Take a fresh
  // snapshot after waiting, including the OWNER session and any older approval.
  async function lockReceiptHistory(c,access,receiptId){
-  await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
-   ['expense-review:'+tenant+':'+receiptId]);
+  await lockReceipt(c,tenant,receiptId);
   await requireOwner(c,access);
   const result=await c.query(
    `SELECT x.id,x.revision,v.decision,
@@ -53,6 +53,47 @@ function createExpenseReviewStore({pool,businessId}={}){
    'WHERE r.business_id=$1 AND EXISTS (SELECT 1 FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role=\'OWNER\') ORDER BY r.received_at DESC,r.id LIMIT 100',
    [tenant,a.ownerId,digest]);
   return r.rows;
+ }
+ // One read-only snapshot across the tenant, independent of either screen's pagination.
+ // An unreconciled debit is a prompt to check evidence, never proof that a file is missing.
+ async function receiptSummary(access){
+  validateAccess(access);
+  const digest=crypto.createHash('sha256').update(access.sessionToken,'utf8').digest();
+  const result=await pool.query(
+   `WITH owner_session AS (
+      SELECT s.business_id FROM facturations_staff_sessions s
+      JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id
+      WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3
+        AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp()
+        AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'
+    ), latest AS (
+      SELECT DISTINCT ON (r.id) r.id, d.vendor, d.expense_date, d.currency, d.total_cents,
+             v.decision,
+             count(*) FILTER (WHERE v.decision='APPROVED_FOR_ENTRY_REVIEW')
+               OVER (PARTITION BY r.id) AS approvals
+      FROM facturations_receipt_files r
+      JOIN owner_session o ON o.business_id=r.business_id
+      LEFT JOIN facturations_expense_drafts d ON d.business_id=r.business_id AND d.receipt_file_id=r.id
+      LEFT JOIN facturations_expense_reviews v ON v.business_id=d.business_id AND v.expense_draft_id=d.id
+      WHERE r.business_id=$1
+      ORDER BY r.id,d.revision DESC
+    ), candidates AS (
+      SELECT 1 FROM latest
+      WHERE vendor IS NOT NULL AND decision IS DISTINCT FROM 'REJECTED'
+      GROUP BY lower(btrim(vendor)),expense_date,currency,total_cents
+      HAVING count(*)>1
+    )
+    SELECT (SELECT count(*)::int FROM facturations_bank_transactions b
+             WHERE b.business_id=o.business_id AND b.amount_cents<0 AND NOT EXISTS (
+               SELECT 1 FROM facturations_bank_reconciliations m
+               WHERE m.business_id=b.business_id AND m.bank_transaction_id=b.id
+             )) AS "unmatchedDebits",
+           (SELECT count(*)::int FROM latest WHERE approvals=0) AS "unreviewedReceipts",
+           (SELECT count(*)::int FROM candidates) AS "duplicateGroups",
+           (SELECT count(*)::int FROM latest WHERE approvals>1) AS "multipleApprovals"
+    FROM owner_session o`,[tenant,access.ownerId,digest]);
+  if(result.rows.length!==1)throw new ExpenseReviewStoreError('OWNER_AUTH_REQUIRED',403);
+  return Object.freeze(result.rows[0]);
  }
  async function createDraft({sessionToken,ownerId,receiptId,previousDraftId=null,fields}={}){
   if(typeof receiptId!=='string'||!UUID.test(receiptId))throw new ExpenseReviewStoreError('INVALID_RECEIPT_ID');
@@ -98,6 +139,6 @@ function createExpenseReviewStore({pool,businessId}={}){
    return Object.freeze({id:inserted.rows[0].id,decision:inserted.rows[0].decision,reviewedAt:inserted.rows[0].reviewed_at,booked:false,ledgerEntry:null});
   });
  }
- return Object.freeze({listReceipts,createDraft,recordReview});
+ return Object.freeze({listReceipts,receiptSummary,createDraft,recordReview});
 }
 module.exports={createExpenseReviewStore,ExpenseReviewStoreError,CONFIRMED};

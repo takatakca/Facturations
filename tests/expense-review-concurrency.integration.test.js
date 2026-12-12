@@ -14,6 +14,8 @@ const { createReceiptVault } = require('../src/receipt-vault');
 const { createStaffSessionCookie } = require('../src/staff-session-cookie');
 const { createExpenseReviewStore, CONFIRMED } = require('../src/expense-review-store');
 const { createReceiptFileStore } = require('../src/receipt-file-store');
+const { createBankImportStore } = require('../src/bank-import-store');
+const { createGeneralLedgerStore } = require('../src/general-ledger-store');
 const { createStaffAuthStore } = require('../src/staff-auth-store');
 const { createStaffInvitationStore } = require('../src/staff-invitation-store');
 
@@ -87,6 +89,81 @@ test('PostgreSQL serializes OWNER expense corrections and decisions per receipt'
        LEFT JOIN facturations_expense_reviews v ON v.business_id=d.business_id AND v.expense_draft_id=d.id
        WHERE d.business_id=$1 AND d.receipt_file_id=$2 ORDER BY d.revision`, [businessId, id])).rows;
   }
+
+  await t.test('OWNER summary distinguishes possible duplicates from unreconciled bank debits', async () => {
+    const empty = { unmatchedDebits: 0, unreviewedReceipts: 0, duplicateGroups: 0, multipleApprovals: 0 };
+    await receipt(businessId + '-outside');
+    assert.deepEqual(await store.receiptSummary(access), empty);
+    const a = await receipt();
+    const b = await receipt();
+    const c = await receipt();
+    assert.deepEqual(await store.receiptSummary(access), { ...empty, unreviewedReceipts: 3 });
+    const draft = await store.createDraft({ ...access, receiptId: a, fields });
+    await store.recordReview({ ...access, draftId: draft.id, ...approve });
+    await store.createDraft({ ...access, receiptId: c, fields: { ...fields, vendor: 'Different' } });
+    const other = await store.createDraft({ ...access, receiptId: b, fields: { ...fields, vendor: 'SYNTHETIC SUPPLIES' } });
+    assert.deepEqual(await store.receiptSummary(access), { ...empty, unreviewedReceipts: 2, duplicateGroups: 1 });
+    await store.recordReview({ ...access, draftId: other.id, decision: 'REJECTED' });
+    assert.deepEqual(await store.receiptSummary(access), { ...empty, unreviewedReceipts: 2 });
+    await store.createDraft({ ...access, receiptId: b, previousDraftId: other.id,
+      fields: { ...fields, date: '2026-12-02' } });
+    const bank = createBankImportStore({ pool, businessId });
+    const csv = 'date,description,amount\n2026-12-01,SYNTHETIC SUPPLIES,-10.00\n2026-12-01,OTHER,10.00\n';
+    const imported = await bank.importCsv({ ...access, csv });
+    assert.equal(imported.accepted, 2);
+    assert.equal((await bank.importCsv({ ...access, csv })).duplicate, true);
+    assert.deepEqual(await store.receiptSummary(access), { ...empty, unreviewedReceipts: 2, unmatchedDebits: 1 });
+    const { transactions } = await bank.listForReconciliation(access);
+    const debit = transactions.find(row => Number(row.amount_cents) < 0);
+    const match = { ...access, bankTransactionId: debit.id, expenseDraftId: draft.id };
+    assert.equal((await bank.reconcile(match)).ledgerPosted, false);
+    await assert.rejects(bank.reconcile(match), conflict('ALREADY_RECONCILED'));
+    assert.deepEqual(await store.receiptSummary(access), { ...empty, unreviewedReceipts: 2 });
+    const ledger = createGeneralLedgerStore({ pool, businessId });
+    assert.deepEqual((await ledger.listPendingExpenses(access)).map(row => row.id), [draft.id]);
+    const expense = await ledger.createAccount({ ...access, code: '6000', name: 'Supplies', type: 'EXPENSE' });
+    const cash = await ledger.createAccount({ ...access, code: '1000', name: 'Cash', type: 'ASSET' });
+    const before = await ledger.getReport({ ...access, asOf: fields.date, from: fields.date });
+    assert.deepEqual(before.trialBalanceTotals, { debits: '0', credits: '0', balanced: true });
+    const post = { ...access, expenseDraftId: draft.id, debitAccountId: expense.id, creditAccountId: cash.id,
+      confirmation: 'POST_APPROVED_EXPENSE' };
+    await assert.rejects(ledger.postExpense({ ...post, confirmation: '' }), { code: 'INVALID_POSTING_CONFIRMATION' });
+    const entry = await onlyWinner([ledger.postExpense(post), ledger.postExpense(post)], 'EXPENSE_ALREADY_POSTED');
+    assert.equal(entry.amountCents, '1000');
+    assert.equal(entry.entryDate, fields.date);
+    assert.deepEqual(await ledger.listPendingExpenses(access), []);
+    const report = await ledger.getReport({ ...access, asOf: fields.date, from: fields.date, to: fields.date });
+    assert.deepEqual(report.trialBalanceTotals, { debits: '1000', credits: '1000', balanced: true });
+    assert.equal(report.balanceSheet.balanced, true);
+    assert.equal(report.incomeStatement.expenseCents, '1000');
+    assert.equal(report.entries.length, 1);
+  });
+
+  await t.test('multiple historical approvals are flagged and cannot be matched or posted', async () => {
+    const receiptId = await receipt();
+    const drafts = [await legacyRevision(receiptId, 1), await legacyRevision(receiptId, 2)];
+    for (const id of drafts) {
+      await fixture.query(
+        `INSERT INTO facturations_expense_reviews (business_id,expense_draft_id,reviewed_by,decision,confirmed_fields)
+         VALUES ($1,$2,$3,'APPROVED_FOR_ENTRY_REVIEW',$4)`, [businessId, id, access.ownerId, CONFIRMED]);
+    }
+    const bank = createBankImportStore({ pool, businessId });
+    const ledger = createGeneralLedgerStore({ pool, businessId });
+    await bank.importCsv({ ...access, csv: 'date,description,amount\n2026-12-01,SYNTHETIC SUPPLIES 2,-10.00\n' });
+    const { transactions, expenses } = await bank.listForReconciliation(access);
+    const pending = await ledger.listPendingExpenses(access);
+    const debit = transactions.find(row => row.description === 'SYNTHETIC SUPPLIES 2');
+    assert.equal((await store.receiptSummary(access)).multipleApprovals, 1);
+    for (const expenseDraftId of drafts) {
+      assert.equal(expenses.some(row => row.id === expenseDraftId), false);
+      assert.equal(pending.some(row => row.id === expenseDraftId), false);
+      await assert.rejects(bank.reconcile({ ...access, expenseDraftId, bankTransactionId: debit.id }),
+        conflict('MULTIPLE_RECEIPT_APPROVALS'));
+      await assert.rejects(ledger.postExpense({ ...access, expenseDraftId, debitAccountId: randomUUID(),
+        creditAccountId: randomUUID(), confirmation: 'POST_APPROVED_EXPENSE' }),
+        conflict('MULTIPLE_RECEIPT_APPROVALS'));
+    }
+  });
 
   await t.test('two creation requests produce one pending revision and two approvals one decision', async () => {
     const receiptId = await receipt();
@@ -270,10 +347,13 @@ test('PostgreSQL serializes OWNER expense corrections and decisions per receipt'
     await assert.rejects(store.createDraft({ ...access, receiptId: other, fields }), { code: 'RECEIPT_NOT_FOUND' });
     const draft = await store.createDraft({ ...access, receiptId, fields });
     const member = await login('STAFF');
+    await assert.rejects(store.receiptSummary(member), { code: 'OWNER_AUTH_REQUIRED' });
     await assert.rejects(store.recordReview({ ...member, draftId: draft.id, ...approve }), { code: 'OWNER_AUTH_REQUIRED' });
     const foreign = createExpenseReviewStore({ pool, businessId: businessId + '-other' });
+    await assert.rejects(foreign.receiptSummary(access), { code: 'OWNER_AUTH_REQUIRED' });
     await assert.rejects(foreign.recordReview({ ...access, draftId: draft.id, ...approve }), { code: 'OWNER_AUTH_REQUIRED' });
     await staff.revokeSession(access.sessionToken);
+    await assert.rejects(store.receiptSummary(access), { code: 'OWNER_AUTH_REQUIRED' });
     await assert.rejects(store.recordReview({ ...access, draftId: draft.id, ...approve }), { code: 'OWNER_AUTH_REQUIRED' });
     assert.deepEqual(await history(receiptId), [{ revision: 1, decision: null }]);
   });

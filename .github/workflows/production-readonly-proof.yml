@@ -1,9 +1,8 @@
 name: Public production HTTPS evidence
 
 # Read-only external checks. This is NOT a deployment and touches no credentials.
-# The live probe runs only on a schedule or by hand: a pull request must never be
-# blocked by (or pretend to prove) the state of the public site. A failed live
-# probe means the public site is NOT verified live. Do not override it.
+# Only main can verify a release, on a matching push, a manual run or a schedule.
+# Pull requests run offline regression tests only.
 on:
   push:
     branches: [main]
@@ -41,8 +40,7 @@ jobs:
         run: node --test tests/verify-public-production.test.js
 
   public-https-and-readiness:
-    # Live external proof of the real site: scheduled or manual only.
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: probe-regression-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -55,11 +53,5 @@ jobs:
           node-version: '22'
       - name: Actual external HTTPS certificate + HTTP + PostgreSQL readiness proof
         env:
-          FACTURATIONS_PROBE_EVENT: ${{ github.event_name }}
-          FACTURATIONS_PROBE_SHA: ${{ github.sha }}
-        run: |
-          if [ "$FACTURATIONS_PROBE_EVENT" = "push" ]; then
-            FACTURATIONS_EXPECTED_SHA="$FACTURATIONS_PROBE_SHA" npm run ops:verify-production
-          else
-            npm run ops:verify-production
-          fi
+          FACTURATIONS_EXPECTED_SHA: ${{ github.sha }}
+        run: npm run ops:verify-production

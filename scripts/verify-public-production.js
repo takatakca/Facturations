@@ -119,9 +119,20 @@ function shaMatches(build, expected) {
   return isFullSha(expected) && build === expected;
 }
 
+function workflowOrLocalSha(env) {
+  const expected = env.FACTURATIONS_EXPECTED_SHA;
+  // A workflow regression must fail before the network call, even if both
+  // endpoints happen to be healthy. A local availability check is still valid.
+  if (env.GITHUB_ACTIONS === 'true' && !shaMatches(env.GITHUB_SHA, expected)) {
+    throw new ProductionProbeError('WORKFLOW_SHA_INVALID');
+  }
+  return expected;
+}
+
 async function run(options = {}) {
   const { check = probeEndpoint, log = console.log } = options;
-  const expectedSha = Object.hasOwn(options, 'expectedSha') ? options.expectedSha : process.env.FACTURATIONS_EXPECTED_SHA;
+  const expectedSha = Object.hasOwn(options, 'expectedSha')
+    ? options.expectedSha : workflowOrLocalSha(options.env ?? process.env);
   if (expectedSha !== undefined && !isFullSha(expectedSha)) {
     throw new ProductionProbeError('EXPECTED_SHA_INVALID');
   }

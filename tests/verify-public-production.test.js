@@ -102,6 +102,35 @@ test('an invalid configured SHA fails before any request without logging its val
   assert.deepEqual(calls, []);
 });
 
+test('an Actions job cannot silently downgrade a release check to availability only', async () => {
+  const sha = 'a'.repeat(40);
+  const github = { GITHUB_ACTIONS: 'true', GITHUB_SHA: sha };
+  const calls = [];
+  const check = async path => { calls.push(path); return { build: sha }; };
+  const log = line => calls.push(line);
+  for (const env of [
+    github,
+    { ...github, FACTURATIONS_EXPECTED_SHA: '' },
+    { ...github, FACTURATIONS_EXPECTED_SHA: 'b'.repeat(40) },
+    { ...github, FACTURATIONS_EXPECTED_SHA: sha, GITHUB_SHA: undefined },
+    { ...github, FACTURATIONS_EXPECTED_SHA: 'abc1234', GITHUB_SHA: 'abc1234' },
+  ]) {
+    await assert.rejects(run({ env, check, log }), invalid('WORKFLOW_SHA_INVALID'));
+  }
+  assert.deepEqual(calls, []);
+
+  const env = { ...github, FACTURATIONS_EXPECTED_SHA: sha };
+  const proof = await run({ env, check, log });
+  assert.equal(proof.releaseShaVerified, true);
+  assert.equal(proof.servedBuild, sha);
+  assert.deepEqual(calls.slice(0, 2), ['/health', '/ready']);
+  await assert.rejects(run({ env, check: async () => ({ build: 'unknown' }), log }),
+    invalid('RELEASE_SHA_MISMATCH'));
+  assert.equal(calls.length, 3);
+  const local = await run({ env: {}, check, log });
+  assert.equal(local.releaseShaVerified, false);
+});
+
 test('a failed readiness check still blocks proof when the full SHA matches', async () => {
   const expectedSha = 'a'.repeat(40);
   const seen = [], logs = [];

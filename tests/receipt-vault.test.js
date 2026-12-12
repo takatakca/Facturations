@@ -189,7 +189,8 @@ test('another business cannot read, and a renamed object fails authentication', 
 test('tampering is detected and existing objects are never overwritten', () => {
   const { directory, vault } = setup();
   vault.put({ businessId: 'biz-a', fingerprint: FP, bytes: PDF });
-  assert.equal(vault.put({ businessId: 'biz-a', fingerprint: FP, bytes: Buffer.from('%PDF-evil') }).created, false);
+  assert.throws(() => vault.put({ businessId: 'biz-a', fingerprint: FP, bytes: Buffer.from('%PDF-evil') }),
+    { code: 'VAULT_WRITE_FAILED' });
   assert.deepEqual(vault.get({ businessId: 'biz-a', fingerprint: FP }), PDF);
   const file = path.join(directory, fs.readdirSync(directory)[0]);
   const blob = fs.readFileSync(file);
@@ -235,4 +236,26 @@ test('vault refuses symlinked receipt objects',()=>{
   fs.rmSync(target);
   fs.symlinkSync(copy,target);
   assert.throws(()=>vault.get({businessId:'biz-a',fingerprint:FP}),{code:'RECEIPT_CORRUPT'});
+});
+
+test('restored PDF, JPEG and PNG records remain readable with the retained key after rotation', t => {
+  const { preflightReceiptEvidence } = require('../src/receipt-evidence-preflight');
+  const { directory, keys, vault } = setup();
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const recovered = createReceiptVault({ directory, keys: { ...keys, k2: crypto.randomBytes(32) }, activeKeyId: 'k2' });
+  const businessId = 'receipt-recovery';
+  for (const [mimeType, filename, bytes] of [
+    ['application/pdf', 'receipt.pdf', PDF],
+    ['image/jpeg', 'receipt.jpeg', Buffer.from('ffd8ff0102030405', 'hex')],
+    ['image/png', 'receipt.png', Buffer.from('89504e470d0a1a0a', 'hex')],
+  ]) {
+    const { fingerprint } = preflightReceiptEvidence({ businessId, mimeType, filename, bytes });
+    const { objectKey, keyId } = vault.put({ businessId, fingerprint, bytes });
+    const receipt = { fingerprint, mime_type: mimeType, size_bytes: bytes.length,
+      object_key: objectKey, encryption_key_id: keyId };
+    assert.deepEqual(recovered.getForReceipt({ businessId, receipt }), bytes);
+    assert.throws(() => recovered.getForReceipt({ businessId, receipt: { ...receipt, encryption_key_id: 'k2' } }),
+      { code: 'RECEIPT_CORRUPT' });
+    assert.throws(() => recovered.getForReceipt({ businessId: 'other', receipt }), { code: 'RECEIPT_NOT_FOUND' });
+  }
 });

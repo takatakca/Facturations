@@ -42,6 +42,8 @@ Avant le démarrage, monter le volume durable et préparer le dossier privé en 
 
 Le dépôt synchronise le fichier et son répertoire avant de confirmer sa référence. Si la confirmation échoue, vérifier le montage avant de reprendre avec le même reçu. Le coffre authentifie et resynchronise un objet déjà publié en conservant sa clé initiale. Après une panne, préserver les fichiers temporaires et les objets sans métadonnées. Avant tout nettoyage ou retrait de clé, suspendre les écritures, inventorier les objets et rapprocher leur contenu authentifié des métadonnées sur une restauration isolée. Le système de fichiers doit prendre en charge les liens physiques et la synchronisation des répertoires.
 
+Avant téléchargement ou confirmation d’un doublon, le service vérifie la correspondance entre la référence PostgreSQL et l’objet dérivé pour cette entreprise, la clé authentifiée, la taille, la signature du format et l’empreinte recalculée. Une pièce déjà présente sans ligne en base ne peut être reprise que si les octets concordent. Un écart bloque la demande avec HTTP 503, sans remplacement ni divulgation de la pièce. Vérifier ensemble la base restaurée, le volume et le trousseau avant de reprendre. Ces contrôles d’intégrité ne détectent pas les logiciels malveillants.
+
 ## Limites du premier incrément (historique)
 
 - Pas d'interface utilisateur de revue ni de liste des reçus dans ce commit.

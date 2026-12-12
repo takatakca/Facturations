@@ -105,3 +105,58 @@ test('re-uploading the same receipt returns the same tenant-scoped record',async
   assert.equal(second.json().id,first.json().id);assert.equal(second.json().duplicate,true);
   assert.equal(ctx.records.size,1);
 });
+
+test('an inconsistent restored receipt is neither downloadable nor confirmed as a duplicate',async t=>{
+  const ctx=await setup();
+  t.after(()=>{ctx.server.close();require('node:fs').rmSync(ctx.directory,{recursive:true,force:true});});
+  const url=ctx.url+'/internal/receipts';
+  const auth={headers:headers(ctx.cookie)};
+  const {csrf}=(await request(url,auth)).json();
+  const upload=()=>request(url,{method:'POST',headers:headers(ctx.cookie,{
+    'Content-Type':'application/pdf','X-Receipt-Filename':'receipt.pdf','X-CSRF-Token':csrf,
+    'Content-Length':String(PDF.length),
+  }),body:PDF});
+  assert.equal((await upload()).status,201);
+  const row=ctx.records.get(RECEIPT);
+  const download=()=>request(url+'/'+RECEIPT+'/content',auth);
+  for(const change of [{object_key:'0'.repeat(64)},{encryption_key_id:'other'},{mime_type:'image/png'},{size_bytes:PDF.length+1}]){
+    ctx.records.set(RECEIPT,{...row,...change});
+    for(const response of [await download(),await upload()]){
+      assert.equal(response.status,503);
+      assert.equal(response.body.includes(PDF),false);
+      assert.equal(response.body.includes(Buffer.from(row.fingerprint)),false);
+      assert.equal(response.body.includes(Buffer.from(row.object_key)),false);
+      assert.equal(response.headers['content-disposition'],undefined);
+    }
+  }
+  ctx.records.set(RECEIPT,row);
+  assert.deepEqual((await download()).body,PDF);
+  assert.equal((await upload()).status,200);
+  assert.equal(ctx.records.size,1);
+});
+
+test('valid ciphertext under the wrong content fingerprint is refused even at identical size',async t=>{
+  const ctx=await setup();
+  t.after(()=>{ctx.server.close();require('node:fs').rmSync(ctx.directory,{recursive:true,force:true});});
+  const {preflightReceiptEvidence}=require('../src/receipt-evidence-preflight');
+  const {fingerprint}=preflightReceiptEvidence({businessId:BUSINESS,bytes:PDF,filename:'receipt.pdf',mimeType:'application/pdf'});
+  const different=Buffer.from(PDF);
+  different[different.length-1]^=1;
+  const stored=ctx.vault.put({businessId:BUSINESS,fingerprint,bytes:different});
+  const url=ctx.url+'/internal/receipts';
+  const auth={headers:headers(ctx.cookie)};
+  const {csrf}=(await request(url,auth)).json();
+  const upload=()=>request(url,{method:'POST',headers:headers(ctx.cookie,{
+    'Content-Type':'application/pdf','X-Receipt-Filename':'receipt.pdf','X-CSRF-Token':csrf,
+    'Content-Length':String(PDF.length),
+  }),body:PDF});
+  assert.equal((await upload()).status,503);
+  assert.equal(ctx.records.size,0);
+  ctx.records.set(RECEIPT,{id:RECEIPT,fingerprint,mime_type:'application/pdf',size_bytes:PDF.length,
+    object_key:stored.objectKey,encryption_key_id:stored.keyId});
+  const download=await request(url+'/'+RECEIPT+'/content',auth);
+  assert.equal(download.status,503);
+  assert.equal(download.body.includes(different),false);
+  assert.equal((await upload()).status,503);
+  assert.deepEqual(ctx.vault.get({businessId:BUSINESS,fingerprint}),different);
+});

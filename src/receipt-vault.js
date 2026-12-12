@@ -10,7 +10,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { MAX_RECEIPT_BYTES } = require('./receipt-evidence-preflight');
+const { MAX_RECEIPT_BYTES, preflightReceiptEvidence } = require('./receipt-evidence-preflight');
 
 const MAGIC = Buffer.from('FRV1');
 const NONCE_BYTES = 12;
@@ -142,18 +142,47 @@ function createReceiptVault({ directory, keys, activeKeyId } = {}) {
         }
         // A previous writer may have stopped after link(), before directory
         // sync or database insertion. Authenticate and sync that exact object.
-        const keyId = created ? activeKeyId : readObject(target, businessId, fingerprint, true).keyId;
+        let keyId = activeKeyId;
+        if (!created) {
+          const existing = readObject(target, businessId, fingerprint, true);
+          if (!existing.bytes.equals(bytes)) throw new ReceiptVaultError('RECEIPT_CORRUPT');
+          keyId = existing.keyId;
+        }
         fs.fsyncSync(directoryFd);
         return Object.freeze({ objectKey: key, keyId, created });
       } catch { throw new ReceiptVaultError('VAULT_WRITE_FAILED'); }
     });
   }
 
-  function get({ businessId, fingerprint }) {
+  function readEntry({ businessId, fingerprint }) {
     assertBusinessId(businessId);
     assertFingerprint(fingerprint);
-    return withDirectory(directory, volume, root =>
-      readObject(path.join(root, objectKey(businessId, fingerprint)), businessId, fingerprint, false).bytes);
+    const key = objectKey(businessId, fingerprint);
+    return withDirectory(directory, volume, root => ({
+      ...readObject(path.join(root, key), businessId, fingerprint, false),
+      objectKey: key,
+    }));
+  }
+
+  function get(scope) {
+    return readEntry(scope).bytes;
+  }
+
+  // Only the derived path is opened. A database pointer is evidence to
+  // compare, never a filename to trust after restoring independent backups.
+  function getForReceipt({ businessId, receipt }) {
+    const { bytes, objectKey, keyId } = readEntry({ businessId, fingerprint: receipt.fingerprint });
+    const mimeType = receipt.mime_type;
+    const extension = mimeType === 'application/pdf' ? 'pdf' : mimeType === 'image/png' ? 'png' : 'jpg';
+    if (receipt.object_key !== objectKey || receipt.encryption_key_id !== keyId ||
+        receipt.size_bytes !== bytes.length) throw new ReceiptVaultError('RECEIPT_CORRUPT');
+    try {
+      const evidence = preflightReceiptEvidence({ businessId, bytes, mimeType, filename: 'receipt.' + extension });
+      if (evidence.fingerprint !== receipt.fingerprint) throw new ReceiptVaultError('RECEIPT_CORRUPT');
+    } catch {
+      throw new ReceiptVaultError('RECEIPT_CORRUPT');
+    }
+    return bytes;
   }
 
   function readObject(target, businessId, fingerprint, sync) {
@@ -203,7 +232,7 @@ function createReceiptVault({ directory, keys, activeKeyId } = {}) {
     }
   }
 
-  return Object.freeze({ put, get });
+  return Object.freeze({ put, get, getForReceipt });
 }
 
 module.exports = { ReceiptVaultError, createReceiptVault };

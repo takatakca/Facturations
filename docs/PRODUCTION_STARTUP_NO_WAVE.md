@@ -1,4 +1,4 @@
-# Facturations — mise en service autonome sans Wave (état du 6 décembre 2026, actualisé après PR #186)
+# Facturations — mise en service autonome sans Wave (actualisé au 11 décembre 2026)
 
 Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturations/pull/178), `main` au SHA `608b9c0ddf8ae48405c7021601d0555aed6bc077` lors du contrôle. La décision propriétaire du 4 décembre abandonne Wave. Les anciennes instructions demandant `WAVE_BUSINESS_ID` ou un compte Wave ne s'appliquent plus au démarrage de la nouvelle application. Elles restent historiques dans `docs/FINALISATION.md`.
 
@@ -27,7 +27,7 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
 3. Déployer le conteneur à partir du SHA autorisé. Si le terminal reste inaccessible lorsque le conteneur est `unhealthy` faute de schéma, utiliser **l'exécution de commande administrative sur le conteneur prévu à cet effet**, plutôt que désactiver les gardes de sécurité. L'application sans base migrée n'est pas `ready`.
 4. **Contrôler le registre sans modifier la base.** Identifier la base dédiée et la révision de référence dans Coolify. Sur une console privée de cette même version, définir `FACTURATIONS_MIGRATION_DATABASE_URL` pour le seul processus de contrôle (compte opérateur distinct du rôle applicatif, avec lecture du registre). Sur une connexion distante, le contrôle impose TLS avec vérification du certificat. Le seul paramètre d’URL admis est `sslmode=verify-full`, avec `disable` également accepté en boucle locale. Ne jamais donner au rôle applicatif accès au registre.
 5. Pour préparer **uniquement la base Facturations**, donner au processus opérateur `FACTURATIONS_MIGRATION_DATABASE_URL` (compte migrateur distinct), `FACTURATIONS_RUNTIME_DB_ROLE`, `FACTURATIONS_RUNTIME_DB_PASSWORD`. Sauvegarde et contrôle du nom de base avant tout changement.
-   Pour `npm run check:runtime-db` (contrôle des privilèges, lecture seule), l'opérateur fournit `FACTURATIONS_RUNTIME_DATABASE_URL` : l'URL du **rôle runtime** de la base dédiée (jamais celle du migrateur); le script échoue avec `FACTURATIONS_RUNTIME_DATABASE_URL_REQUIRED` si elle est absente. Valeur privée, jamais committée.
+   Pour `npm run check:runtime-db` (précontrôle privé en lecture seule sur la base Facturations dédiée), l'opérateur utilise `FACTURATIONS_DATABASE_URL` avec **l'identité du rôle runtime** (jamais celle du migrateur); les secrets restent privés et le précontrôle ne les affiche pas. **Ne pas confondre** avec `FACTURATIONS_RUNTIME_DATABASE_URL`, qui sert uniquement au script isolé `node scripts/verify-runtime-db-privileges.js` : ce dernier exige `127.0.0.1` ou `localhost` et la base jetable `facturations_test`, et refuse toute cible de production.
 6. Commandes opérateur, uniquement dans la ressource dédiée, après contrôle de l'accès et autorisation :
    ```bash
    npm run check:migrations
@@ -37,11 +37,12 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
 7. Si le registre est complet, passer directement au contrôle du rôle applicatif. En cas d’écart, inspecter en privé la cible et la cause. Ne jamais lancer une migration automatiquement en réponse à un échec du contrôle. Une base neuve ou incomplète requiert une intervention distincte et autorisée, après sauvegarde chiffrée et essai de restauration. Ne jamais réécrire les migrations verrouillées ni supprimer un marqueur STARTED sans réconciliation.
    - Pour la préparation autorisée uniquement, utiliser le compte migrateur dédié et les variables privées `FACTURATIONS_RUNTIME_DB_ROLE` et `FACTURATIONS_RUNTIME_DB_PASSWORD`. Exécuter `npm run ops:prepare-db -- --confirm=APPLY_FACTURATIONS_MIGRATIONS`, puis répéter `npm run ops:verify-migrations`.
    - Retirer les identifiants opérateur de la session. Exécuter `npm run check:runtime-db` avec le compte applicatif dans `FACTURATIONS_DATABASE_URL`. Le contrôle vérifie aussi les droits effectifs par colonne, dont les trois mises à jour autorisées sur la table TOTP.
-8. Redémarrer le conteneur, installer/renouveler un certificat public valide pour **facturations.bolon.ca**, vérifier le routage du proxy, bloquer l'exposition directe du port Node, puis exécuter :
+8. Vérifier le routage du proxy, le certificat public de **facturations.bolon.ca** et l'absence d'exposition directe du port Node. Dans l’environnement de la sonde, définir `FACTURATIONS_EXPECTED_SHA` avec la révision approuvée obtenue indépendamment du site. Pour vérifier le déploiement, exécuter les deux lignes ensemble.
    ```bash
-   npm run ops:verify-production
+   FACTURATIONS_EXPECTED_SHA="${FACTURATIONS_EXPECTED_SHA:?SHA complet du déploiement requis}" \
+     npm run ops:verify-production
    ```
-   Ce contrôle public utilise TLS vérifié et exige **HTTP 200 + JSON `ok:true`** sur **/health et /ready**. Le workflow GitHub `Public production HTTPS evidence` permet une confirmation externe. **Si l'un échoue, ne pas déclarer LIVE.**
+   Exiger TLS valide, **HTTP 200** et **`ok:true`** sur **/health et /ready**, puis **`releaseShaVerified:true`** avec le SHA attendu. Le workflow GitHub `Public production HTTPS evidence` permet une confirmation externe.
 9. Initialiser le premier propriétaire avec MFA par la cérémonie privée `npm run ops:bootstrap-owner` (code personnel nécessaire), puis vérifier en vrai le login FR/EN, la gestion du répertoire client, la saisie des brouillons et l'isolation des droits. Les secrets de compte et TOTP ne doivent pas figurer dans GitHub.
 10. Stripe **live seulement si réellement configuré et autorisé** : attacher le webhook signé au même compte marchand avec son `FACTURATIONS_STRIPE_WEBHOOK_SECRET` réel; laisser `FACTURATIONS_STRIPE_ALLOW_TEST_MODE` absent. Le code existant valide des **preuves de paiement**, mais ne permet pas à lui seul de lancer un Checkout ni de facturer. Ne pas afficher de faux paiement ou de reçu.
 11. Ne déclarer les fonctions « clients, factures, produits, taxes, paiements » finalisées qu'après leur propre test fonctionnel réel et les vérifications d'identité, taxe, données, conformité et rapprochement, et non en se fondant sur `/ready` uniquement.
@@ -89,6 +90,50 @@ Exécuter `npm run ops:verify-production` avec `FACTURATIONS_EXPECTED_SHA` défi
 - Les deux réponses HTTPS doivent réussir et annoncer exactement le même SHA complet que celui fourni à la sonde pour obtenir `releaseShaVerified=true`.
 - Sans variable attendue, la commande mesure la disponibilité et conserve `releaseShaVerified=false`, même si le serveur annonce une révision. Si les réponses divergent, `servedBuild` vaut `unknown`. Les deux observations restent séparées dans `evidence`.
 
-La tâche GitHub planifiée ne fournit aucun SHA attendu. Pour contrôler une version, utiliser la commande ci-dessus depuis une machine disposant d’un accès HTTPS, avec le SHA du déploiement approuvé. Deux réponses cohérentes ne prouvent pas que toutes les instances ont été remplacées.
+Dans cette version du workflow GitHub, le lancement manuel, la tâche planifiée et les push ciblés sur `main` imposent tous le SHA complet de l’exécution. Un SHA omis, mal formé ou différent de `GITHUB_SHA` fait échouer la sonde avec `WORKFLOW_SHA_INVALID` avant toute requête. Les pull requests et les autres branches ne lancent aucune sonde externe. Une relance d’un ancien job garde sa révision d’origine. Vérifier que le SHA du job correspond bien au déploiement approuvé.
+
+Les résultats historiques ci-dessous proviennent d’une version antérieure du workflow. Pour contrôler une version déployée différente du `main` actuel, utiliser la commande de l’étape 8 hors de GitHub Actions avec le SHA approuvé. Deux réponses cohérentes ne prouvent pas que toutes les instances ont été remplacées.
 
 Vérifier séparément les migrations, les droits PostgreSQL, la restauration et les parcours authentifiés. Le contrôle public ne déclenche aucune opération de facturation.
+
+
+## Reprise de preuve LIVE — 11 décembre 2026, 09 h 14 HNE
+
+Le workflow planifié `Public production HTTPS evidence` run [48723600140](https://github.com/takatakca/Facturations/actions/runs/48723600140), sur le HEAD `50b63fa011b26bb1eb5341653ce8b1aaafecad03`, a d'abord échoué sur `HTTP_502`. Le job public en échec a été relancé en lecture seule (job `150035854233`) et a ensuite terminé avec succès.
+
+Sortie observée à `2026-12-11T14:14:29Z` :
+- `/health` : HTTP 200, `ok:true`, build `50b63fa011b26bb1eb5341653ce8b1aaafecad03`.
+- `/ready` : HTTP 200, `ok:true`, même build complet.
+- TLS autorisé sur les deux réponses; certificat annoncé jusqu'au `2027-03-06T20:06:13Z`.
+- Le SHA exposé correspond exactement au SHA `main` checkout par le runner.
+
+Réserve : le workflow planifié fournit déjà `FACTURATIONS_PROBE_SHA`, mais son ancien script shell ne le passait à `FACTURATIONS_EXPECTED_SHA` que pour l'événement `push`. Le log affiche donc `releaseShaVerified:false`, malgré la correspondance explicite des deux valeurs. Une PR de durcissement du workflow est préparée pour transmettre systématiquement le SHA attendu et n'exécuter la preuve publique que sur `main`. Après son intégration, un nouveau run devra afficher `releaseShaVerified:true`.
+
+La première tentative `HTTP_502` et le succès du rerun sont conservés; le succès ponctuel ne prouve pas la stabilité 24/7. La lecture du domaine depuis le bac à sable reste bloquée par DNS (`ENOTFOUND`). Aucun accès à l'interface Coolify, aux conteneurs, aux logs de déploiement ou au compte opérateur n'est disponible ici : image/révision Coolify non relevées.
+
+Les éléments suivants demeurent non prouvés sur l'infrastructure réelle : migrations PostgreSQL 001–060, droits runtime, backup chiffré/restauration, bootstrap OWNER/MFA, E2E métier et validation fiscale/légale. Aucun changement de production, aucune migration, aucun paiement, aucune émission ni aucun envoi n'a été exécuté.
+
+
+## Revalidation publique — 11 décembre 2026, 11 h 51 HNE
+
+Dernier job public disponible sur le SHA main `50b63fa011b26bb1eb5341653ce8b1aaafecad03` : run [48723600140](https://github.com/takatakca/Facturations/actions/runs/48723600140), job `150140108521`, succès. Sortie `checkedAt=2026-12-11T16:51:10.008Z` :
+- `GET /health` : HTTP 200, `ok:true`, build égal au SHA main complet.
+- `GET /ready` : HTTP 200, `ok:true`, même build complet.
+- TLS approuvé; certificat annoncé jusqu'au `2027-03-06T20:06:13.000Z`.
+- `releaseShaVerified=false` : le workflow actuel de main transmet le SHA attendu seulement pour `push`, pas pour `schedule`. La première tentative du run avait renvoyé HTTP 502; le job GET-only relancé a réussi.
+
+Le correctif de workflow est présent dans les branches ouvertes #302/#303/#304, pas dans main. Leurs jobs pull request montrent le test de régression réussi et le job public LIVE sauté, ce qui est le comportement attendu. Il faut une fusion autorisée sur main puis un run push/schedule strict affichant `releaseShaVerified:true`; les runs PR ne constituent pas une preuve LIVE.
+
+Coolify reste non inspectable depuis cette session : aucun connecteur ni onglet ouvert; SHA/digest déployé, ID de déploiement, journaux et auto-déploiement restent à relever par l'opérateur. Aucun accès à la base réelle ni aucune migration n'a eu lieu. Google Drive reste `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false` : aucun miroir Drive mis à jour.
+
+
+## CI documentaire mise à jour — 11 décembre 2026
+
+Après mise à jour des notes sur la branche #303, les cinq workflows pull_request sur le head `4e27f4859e3ca1ea8b05d3eb8b1acbe532aea31e` ont tous terminé en succès : runs `48832432872`, `48832432808`, `48832432948`, `48832432828` et `48832432699`. Le job `public-https-and-readiness` du run PR a été `skipped` comme attendu; aucune preuve LIVE n'est produite par ces exécutions. La tête #303 reste en attente de revue/autorisation OWNER. Le contrôle direct depuis le bac à sable ne résout pas le DNS de `facturations.bolon.ca` (`Could not resolve host`); la dernière preuve extérieure exploitable reste le runner GitHub du run `48723600140` à `16:51:10Z`. Le workflow strict n'est toujours pas dans main. Aucun déploiement, migration, privilège ou effet financier n'a été exécuté.
+
+
+## Nouvelle preuve GET-only — 11 décembre 2026, 12 h 35 HNE
+
+Rerun du job public `150169888918` dans le run [48723600140](https://github.com/takatakca/Facturations/actions/runs/48723600140), terminé `success`. Sortie `checkedAt=2026-12-11T17:35:51.794Z` : `/health` et `/ready` ont retourné HTTP 200, `ok:true`, TLS approuvé et même build complet `50b63fa011b26bb1eb5341653ce8b1aaafecad03`, identique à main. Certificat annoncé jusqu'au `2027-03-06T20:06:13Z`. Le champ `releaseShaVerified` reste `false`, car le workflow planifié sur main omet toujours le SHA attendu. Il s'agit d'un nouveau contrôle ponctuel, pas d'une preuve 24/7 ni d'une inspection Coolify/DB.
+
+Sur la tête courante #303 `2c4bc4198a647ab77e13015576bb770c84ba2da0`, les cinq workflows PR sont tous success (runs `48834639633`, `48834639828`, `48834639626`, `48834639851`, `48834639695`). La partie de preuve LIVE est sautée sur une PR; la correction stricte n'est pas encore sur main. Aucun avis OWNER ne permet une fusion. Contrôle direct local : DNS de `facturations.bolon.ca` non résolu. Drive demeure `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`, Coolify non accessible. Prochain geste : revue/autorisation OWNER #303 et vérifications opérateur Coolify + DB dédiées avant certification.

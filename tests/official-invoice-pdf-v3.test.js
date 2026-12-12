@@ -177,13 +177,16 @@ test('v3 refuses absent or non-verified issuers and remains an explicitly opt-in
   assert.ok(!text.includes(encoded('Fournisseur: WAVE')));
 });
 
-test('v3 supports newline-separated notes without PDF control-byte injection', () => {
-  const invoice = fixture({ notes: 'Première ligne\nDeuxième ligne' });
+test('v3 preserves existing notes validation and encodes text safely as hex', () => {
+  // previewDraft rejects newlines in notes. The v3 candidate must never weaken
+  // that existing immutable snapshot invariant merely to improve PDF layout.
+  assert.throws(() => fixture({ notes: 'Première ligne\nDeuxième ligne' }),
+    { code: 'INVALID_NOTES' });
+  const invoice = fixture({ notes: 'Merci (essai) > Tj ET' });
   const pdf = renderIssuedInvoicePdfV3({ invoice, language: 'fr', issuerProfile }).bytes;
   const text = readPages(pdf).flat().join(' ');
-  assert.ok(text.includes(encoded('Première ligne')));
-  assert.ok(text.includes(encoded('Deuxième ligne')));
-  assert.ok(!pdf.toString('ascii').includes('Première ligne\nDeuxième ligne'));
+  assert.ok(text.includes(encoded(invoice.snapshot.notes)));
+  assert.ok(!pdf.toString('ascii').includes('Merci (essai) > Tj ET'));
 });
 
 test('oversized verified identity blocks fail closed instead of overlapping pages', () => {

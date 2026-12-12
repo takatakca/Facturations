@@ -6,14 +6,14 @@ const assert = require('node:assert/strict');
 const { createDeliveryExecutor, DeliveryExecutorError } = require('../src/delivery-executor');
 const { DeliveryAttemptError } = require('../src/delivery-attempt-store');
 
-function fakeAttemptStore() {
+function fakeAttemptStore(provider = 'SIMULATED_EMAIL') {
   let state = 'PREPARED';
   const base = {
     id: '11111111-1111-4111-8111-111111111111',
     authorizationId: '22222222-2222-4222-8222-222222222222',
     issuedInvoiceId: '33333333-3333-4333-8333-333333333333',
     qualifiedDocumentId: '44444444-4444-4444-8444-444444444444',
-    provider: 'SIMULATED_EMAIL',
+    provider,
     operationKey: 'mail_test_operation_key_abcdefghijklmnopqrstuvwxyz',
   };
   const current = extra => Object.freeze({ ...base, state, ...extra });
@@ -106,4 +106,135 @@ test('inconclusive reconciliation keeps an ambiguous delivery blocked', async ()
       error.code === 'RECONCILIATION_INCONCLUSIVE' &&
       error.statusCode === 409
   );
+});
+
+// Restart with the same durable state but without the original fault injection.
+// Neither an IN_PROGRESS attempt nor a final one may be replayed or reconciled.
+async function checkBlockedAfterRestart(attemptStore, adapter, attemptId, state) {
+  const restarted = createDeliveryExecutor({ attemptStore, adapter });
+  assert.equal((await attemptStore.get({ attemptId })).state, state);
+  await assert.rejects(restarted.execute({ attemptId }),
+    { code: 'INVALID_ATTEMPT_STATE', statusCode: 409 });
+  await assert.rejects(restarted.reconcile({
+    attemptId, result: { status: 'FAILED', reasonCode: 'SMTP_REJECTED' },
+  }), { code: 'AMBIGUOUS_ATTEMPT_REQUIRED', statusCode: 409 });
+  assert.equal((await attemptStore.get({ attemptId })).state, state);
+}
+
+test('lost response after starting a delivery leaves it blocked before the adapter is called', async () => {
+  const store = fakeAttemptStore('SMTP');
+  const attemptId = (await store.get()).id;
+  let calls = 0;
+  const adapter = { async sendDocument() { calls += 1; } };
+  const executor = createDeliveryExecutor({
+    adapter,
+    attemptStore: {
+      ...store,
+      async start(input) {
+        await store.start(input);
+        throw new Error('synthetic lost start acknowledgement');
+      },
+    },
+  });
+
+  await assert.rejects(executor.execute({ attemptId }),
+    { code: 'ATTEMPT_START_FAILED', statusCode: 503 });
+  await checkBlockedAfterRestart(store, adapter, attemptId, 'IN_PROGRESS');
+  assert.equal(calls, 0);
+});
+
+for (const committed of [false, true]) {
+  const failure = committed ? 'lost confirmation acknowledgement' : 'failed confirmation write';
+  test(`SMTP acceptance followed by ${failure} never triggers a second adapter call`, async () => {
+    const store = fakeAttemptStore('SMTP');
+    const { id: attemptId, operationKey } = await store.get();
+    const providerMessageId = `<${operationKey}@example.test>`;
+    const calls = [];
+    const adapter = {
+      async sendDocument(attempt) {
+        calls.push([attempt.provider, attempt.attemptId, attempt.operationKey]);
+        return { status: 'CONFIRMED', providerMessageId };
+      },
+    };
+    const fault = new Error(failure);
+    const executor = createDeliveryExecutor({
+      adapter,
+      attemptStore: {
+        ...store,
+        async markConfirmed(input) {
+          assert.deepEqual(input, { attemptId, providerMessageId });
+          if (committed) await store.markConfirmed(input);
+          throw fault;
+        },
+      },
+    });
+
+    await assert.rejects(executor.execute({ attemptId }), error => error === fault);
+    await checkBlockedAfterRestart(store, adapter, attemptId, committed ? 'CONFIRMED' : 'IN_PROGRESS');
+    assert.deepEqual(calls, [['SMTP', attemptId, operationKey]]);
+  });
+}
+
+test('lost SMTP acknowledgement and failed ambiguity write never become a definite rejection', async () => {
+  const store = fakeAttemptStore('SMTP');
+  const attemptId = (await store.get()).id;
+  let calls = 0;
+  const adapter = {
+    async sendDocument() {
+      calls += 1;
+      return { status: 'AMBIGUOUS', reasonCode: 'SMTP_ACCEPTANCE_UNKNOWN' };
+    },
+  };
+  const fault = new Error('synthetic ambiguity write failure');
+  const executor = createDeliveryExecutor({
+    adapter,
+    attemptStore: {
+      ...store,
+      async markAmbiguous(input) {
+        assert.deepEqual(input, { attemptId, reasonCode: 'SMTP_ACCEPTANCE_UNKNOWN' });
+        throw fault;
+      },
+    },
+  });
+
+  await assert.rejects(executor.execute({ attemptId }), error => error === fault);
+  await checkBlockedAfterRestart(store, adapter, attemptId, 'IN_PROGRESS');
+  assert.equal(calls, 1);
+});
+
+test('an old IN_PROGRESS timestamp cannot justify replay or reconciliation while the SMTP adapter is running', async () => {
+  const store = fakeAttemptStore('SMTP');
+  const { id: attemptId, operationKey } = await store.get();
+  const attemptStore = {
+    ...store,
+    async get(input) {
+      const row = await store.get(input);
+      return Object.freeze({ ...row, startedAt: '2000-01-01T00:00:00.000Z' });
+    },
+  };
+  let entered, release;
+  const inFlight = new Promise(resolve => { entered = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  let calls = 0;
+  const adapter = {
+    async sendDocument() {
+      calls += 1;
+      entered();
+      if (calls === 1) await gate;
+      return { status: 'CONFIRMED', providerMessageId: `<${operationKey}@example.test>` };
+    },
+  };
+  const executor = createDeliveryExecutor({ attemptStore, adapter });
+  const active = executor.execute({ attemptId });
+  try {
+    await Promise.race([inFlight, active]);
+    // A second executor can see the same row before the first one finishes.
+    await checkBlockedAfterRestart(attemptStore, adapter, attemptId, 'IN_PROGRESS');
+    assert.equal(calls, 1);
+  } finally {
+    release();
+    await active;
+  }
+  await checkBlockedAfterRestart(attemptStore, adapter, attemptId, 'CONFIRMED');
+  assert.equal(calls, 1);
 });

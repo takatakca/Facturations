@@ -8,6 +8,14 @@
 
 Les réponses de téléversement indiquent toujours `REVIEW_REQUIRED`, `accountingPosted:false`, `customerMessageSent:false`, `paymentTriggered:false`. Aucun OCR automatique, aucune dépense créée, aucune écriture comptable et aucune communication externe.
 
+## Revue et correction par le propriétaire
+
+Dans `/internal/receipts/review`, le dépôt signale un nouveau reçu (201) ou retrouve la même pièce (200). Un lien actualise la liste sur demande. Le formulaire de téléversement ne peut joindre que l’origine de l’application lorsque le coffre est activé.
+
+Pour une même entreprise et un même reçu, la création et la décision prennent le même verrou transactionnel PostgreSQL. Le service revérifie la session OWNER après l’attente, puis relit les révisions. Une décision concerne uniquement la dernière révision en attente. Après un refus, le formulaire reprend les valeurs et transmet l’identifiant du brouillon refusé dans `previousDraftId`. La correction crée une révision distincte. Une soumission périmée ou répétée renvoie 409 et propose d’actualiser la page.
+
+Une approbation antérieure empêche une nouvelle approbation ou la création d’un autre brouillon. L’approbation prépare une revue comptable sans inscrire de dépense au grand livre. Ces garanties concernent les écritures passant par le service. Elles ne modifient ni les données historiques ni les droits SQL. Les essais sur dossier temporaire avec clé éphémère ne certifient pas la restauration du volume de production et de son trousseau.
+
 ## Configuration privée
 
 Les quatre variables suivantes doivent être définies ensemble, sinon l'API reste désactivée :

@@ -88,7 +88,8 @@ function attachBrowserReceiptIntake(server,{origin,businessId,encryptionKeyHex,s
         if(prior){
           const existingBytes=vault.get({businessId:tenant,fingerprint:evidence.fingerprint});
           if(existingBytes.length!==Number(prior.size_bytes))return deny(res,503);
-          return sendJson(res,200,{id:prior.id,duplicate:true,status:'REVIEW_REQUIRED',accountingPosted:false});
+          return sendJson(res,200,{id:prior.id,duplicate:true,status:'REVIEW_REQUIRED',accountingPosted:false,
+            customerMessageSent:false,paymentTriggered:false});
         }
         const stored=vault.put({businessId:tenant,fingerprint:evidence.fingerprint,bytes});
         if(typeof stored.keyId!=='string')return deny(res,503);

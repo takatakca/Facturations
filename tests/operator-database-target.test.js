@@ -51,9 +51,9 @@ test('wrong database, host, port, login and ambiguous target parameters fail bef
 
 test('both operator commands reject unsafe TLS without disclosing the URL', () => {
   for (const script of [prepare, verify]) {
-    const result = spawnSync(process.execPath, [script, confirm], {
-      env: { FACTURATIONS_MIGRATION_DATABASE_URL: operator + '?sslmode=no-verify' }, encoding: 'utf8',
-    });
+    const result = completedCommand(spawnSync(process.execPath, [script, confirm], {
+      env: { FACTURATIONS_MIGRATION_DATABASE_URL: operator + '?sslmode=no-verify' }, encoding: 'utf8', timeout: 20000,
+    }));
     assert.equal(result.status, 1);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /^FAIL: UNSAFE_MIGRATION_TARGET\n/);
@@ -76,6 +76,45 @@ test('inventory sample distinguishes same-size substitutions, wrong kinds and mi
   assert.deepEqual(inventorySummary(rows), { ...clear, missingTables: 1, missingViews: 1, invalid: 2, extra: 2 });
 });
 
+// spawnSync can time out after emitting a plausible partial diagnostic.
+// Report the failure class without echoing command arguments or raw output.
+function completedCommand(result) {
+  if (result.error?.code === 'ETIMEDOUT') throw new Error('CLI_TIMEOUT');
+  if (result.error) throw new Error('CLI_SPAWN_FAILED');
+  if (result.signal || !Number.isInteger(result.status)) throw new Error('CLI_INTERRUPTED');
+  return result;
+}
+
+function assertEmptyInventory(result) {
+  completedCommand(result);
+  if (result.status !== 1) throw new Error('CLI_UNEXPECTED_EXIT');
+  if (result.stdout !== '') throw new Error('CLI_UNEXPECTED_OUTPUT');
+  const counters = {
+    missingTables: EXPECTED_TABLES.length, missingViews: EXPECTED_VIEWS.length, missingLedger: true,
+    invalid: 0, extra: 0, truncated: false,
+  };
+  const expected = 'INVENTORY_SAMPLE=' + JSON.stringify(counters) + '\nFAIL: PUBLIC_INVENTORY_MISMATCH\n';
+  if (result.stderr !== expected) throw new Error('CLI_INVENTORY_CHANGED');
+}
+
+test('operator inventory rejects expected output from a timed out, interrupted or unsuccessful probe', () => {
+  const empty = inventorySummary([]);
+  const report = sample => 'INVENTORY_SAMPLE=' + JSON.stringify(sample) + '\nFAIL: PUBLIC_INVENTORY_MISMATCH\n';
+  const completed = { status: 1, signal: null, stderr: report(empty), stdout: '' };
+  assertEmptyInventory(completed);
+  for (const [change, expected] of [
+    [{ status: null, signal: 'SIGTERM', error: { code: 'ETIMEDOUT', message: 'fixture_private' } }, /CLI_TIMEOUT/],
+    [{ status: null, signal: 'SIGTERM' }, /CLI_INTERRUPTED/],
+    [{ error: { code: 'EIO' } }, /CLI_SPAWN_FAILED/],
+    [{ status: 0 }, /CLI_UNEXPECTED_EXIT/],
+    [{ stderr: report({ ...empty, missingTables: empty.missingTables - 1 }) }, /CLI_INVENTORY_CHANGED/],
+    [{ stdout: 'fixture_private' }, /CLI_UNEXPECTED_OUTPUT/],
+  ]) {
+    assert.throws(() => assertEmptyInventory({ ...completed, ...change }), error =>
+      expected.test(error.message) && !error.message.includes('fixture_private'));
+  }
+});
+
 const source = process.env.FACTURATIONS_TEST_DATABASE_URL;
 test('operator CLI prepares a disposable database, checks drift and refuses to expose object names',
   { skip: !source, timeout: 90000 }, async () => {
@@ -92,23 +131,25 @@ test('operator CLI prepares a disposable database, checks drift and refuses to e
       await admin.query('CREATE DATABASE ' + name);
       created = true;
       url.pathname = '/' + name;
-      const run = (script, ...args) => spawnSync(process.execPath, [script, ...args], {
+      const run = (script, ...args) => completedCommand(spawnSync(process.execPath, [script, ...args], {
         env: { PATH: process.env.PATH, FACTURATIONS_MIGRATION_DATABASE_URL: url.href },
         encoding: 'utf8', timeout: 20000,
-      });
-      assert.match(run(prepare).stderr, /^FAIL: CONFIRMATION_REQUIRED/);
-      assert.match(run(verify).stderr, /"missingLedger":true/);
+      }));
+      const unconfirmed = run(prepare);
+      assert.equal(unconfirmed.status, 1);
+      assert.match(unconfirmed.stderr, /^FAIL: CONFIRMATION_REQUIRED/);
+      assertEmptyInventory(run(verify));
       // A missing psql binary must stop the optional role path before any DDL.
-      const unavailable = spawnSync(process.execPath, [prepare, confirm], {
+      const unavailable = completedCommand(spawnSync(process.execPath, [prepare, confirm], {
         env: { PATH: '/no-such-fixture-directory', FACTURATIONS_MIGRATION_DATABASE_URL: url.href,
           FACTURATIONS_RUNTIME_DB_ROLE: 'fixture_app', FACTURATIONS_RUNTIME_DB_PASSWORD: 'synthetic-password-for-this-fixture' },
-        encoding: 'utf8',
-      });
+        encoding: 'utf8', timeout: 20000,
+      }));
       assert.equal(unavailable.status, 1);
       assert.match(unavailable.stderr, /PSQL_TARGET_UNVERIFIED/);
-      assert.match(run(verify).stderr, /"missingLedger":true/);
+      assertEmptyInventory(run(verify));
       const ready = run(prepare, confirm);
-      assert.equal(ready.status, 0, ready.stderr);
+      assert.equal(ready.status, 0);
       assert.equal(run(verify).status, 0);
       client = new Client({ connectionString: url.href });
       await client.connect();

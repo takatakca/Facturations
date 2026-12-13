@@ -136,6 +136,11 @@ test('every page carries the official v3 title and keeps every full description 
     let next = 1;
     pages.forEach((page, index) => {
       assert.equal(page[1], encoded('FACTURA / INVOICE'));
+      // The reference from page one must be visibly repeated on every
+      // continuation page, not hidden in metadata or dropped by pagination.
+      if (index > 0) {
+        assert.equal(page[2], encoded('Referencia: TEST-1001'));
+      }
       assert.ok(page.at(-1).startsWith(encoded('Página ' + (index + 1) + ' / ' + pages.length)));
       const starts = page.filter(row => /^\d+\. W/.test(row)).length;
       const ends = page.filter(row => row.endsWith(' = 100.00 CAD')).length;
@@ -150,6 +155,26 @@ test('every page carries the official v3 title and keeps every full description 
     const totals = pages.find(page => page.includes('Total: 5748.75 CAD'));
     assert.ok(totals.join('').includes('50. ' + invoice.snapshot.lines[49].description));
   }
+});
+
+test('v3 prints two measured reference lines on continuation pages without truncating', () => {
+  const invoice = fixture({ count: 50, description: 'Service synthétique ' });
+  invoice.officialInvoiceNumber = 'W'.repeat(56);
+  const { bytes } = renderIssuedInvoicePdfV3({ invoice, language: 'es', issuerProfile });
+  const pages = readPages(bytes);
+  assert.ok(pages.length > 1);
+  for (const page of pages.slice(1)) {
+    assert.equal(page[1], encoded('FACTURA / INVOICE'));
+    const header = page.slice(2, 4).join('').replace(/\s/gu, '');
+    assert.equal(header, encoded('Referencia:' + invoice.officialInvoiceNumber));
+  }
+});
+
+test('v3 refuses identifiers that exceed reserved continuation header space', () => {
+  const invoice = fixture({ count: 50 });
+  invoice.officialInvoiceNumber = 'W'.repeat(250);
+  assert.throws(() => renderIssuedInvoicePdfV3({ invoice, language: 'fr', issuerProfile }),
+    { code: 'PDF_V3_CONTINUATION_REF_TOO_LONG', statusCode: 409 });
 });
 
 test('historical v1 and v2 synthetic bytes retain the pre-preview SHA-256 fingerprints', () => {

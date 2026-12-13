@@ -54,8 +54,18 @@ La vérification en lecture seule et la préparation utilisent le même contrôl
 Pour une base distante, employer un nom d’hôte couvert par le certificat et `sslmode=verify-full`. Le seul paramètre accepté dans l’URL opérateur est `sslmode`. Monter le certificat CA approuvé en lecture seule dans la console privée. Définir `NODE_EXTRA_CA_CERTS` pour Node dès son lancement et `PGSSLROOTCERT` pour psql avec les chemins des certificats de confiance. Ne pas mettre ces chemins, les URL, les mots de passe ou les clés dans les notes. Seule une connexion locale de test peut désactiver TLS. Le contrôle opérateur ne modifie pas la configuration TLS du serveur applicatif.
 
 1. Confirmer en privé la cible dédiée et les copies chiffrées restaurables. Exécuter `npm run ops:verify-migrations` en lecture seule. Un refus `UNSAFE_MIGRATION_TARGET` précède toute connexion.
-2. En cas de `PUBLIC_INVENTORY_MISMATCH`, les compteurs `INVENTORY_SAMPLE` indiquent les tables ou vues absentes, le registre manquant, les types ou persistances invalides et les objets en trop. Si `truncated` vaut vrai, les résultats portent sur un échantillon borné. Vérifier l’inventaire complet en privé. Un écart de séquences peut produire le même refus sans compteurs. Aucun de ces résultats ne désigne une migration à rejouer.
+2. En cas de `PUBLIC_INVENTORY_MISMATCH`, consulter `INVENTORY_SAMPLE` si présent. Le contrôle retient d’abord les 61 noms attendus (58 tables, 2 vues et le registre), puis des objets supplémentaires jusqu’à la limite de 62. Il compte séparément les noms absents et les objets présents de type ou de persistance incorrects. Si `truncated` vaut vrai, `extra` est un minimum. Confirmer le total en privé. Un écart parmi les 10 séquences peut entraîner le même refus sans compteurs. Dans les deux cas, aucune entrée du registre n’est lue.
 3. Pour une préparation distinctement autorisée avec attribution de droits, psql vérifie sa propre connexion avant la première écriture. Si `PSQL_TARGET_UNVERIFIED` apparaît, vérifier le binaire, la confiance CA et la cible. Une fois les changements terminés, vérifier de nouveau le registre et lancer `npm run check:runtime-db` avec le rôle applicatif. Ne publier que des codes fixes, des totaux et la révision.
+
+### Interpréter un refus du registre
+
+Après validation de la cible, des relations et des séquences, un refus de validation des entrées produit `LEDGER_SAMPLE` avec le code d’erreur habituel. La commande reste en lecture seule et échoue. Elle n’affiche aucun nom de fichier ni aucune empreinte d’entrée.
+
+- `observed` compte les entrées examinées. Si `capped` vaut vrai, la limite de lecture est atteinte (61 pour le verrou actuel de 60) et les compteurs peuvent être partiels.
+- `verifiedPrefix` mesure la suite initiale 001 à N dont l’ordre, le nom, l’empreinte, l’état APPLIED et la date finie sont conformes. `gaps` compte les numéros absents avant le dernier numéro reconnu. Une fin de registre manquante ne crée pas de trou intérieur.
+- `duplicates` et `outOfRange` comptent les doublons de numéros reconnus et les numéros étrangers au verrou. `wrongName` et `wrongHash` comparent chaque numéro reconnu à sa propre entrée. `notApplied` et `invalidDate` concernent toutes les lignes observées. Les écarts peuvent se cumuler sur une ligne.
+
+Par exemple, `MIGRATIONS_PENDING` avec 59 lignes observées, un préfixe vérifié de 58 et une date invalide impose aussi une vérification de la ligne 059. Ne pas déduire de ces compteurs une migration à rejouer. Préserver le registre et les fichiers verrouillés, dont 047, jusqu’à réconciliation.
 
 ## Preuves à relever, dans l'ordre (rien de ceci n'est encore prouvé au 7 décembre)
 

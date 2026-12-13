@@ -112,6 +112,34 @@ test('operator CLI prepares a disposable database, checks drift and refuses to e
       assert.equal(run(verify).status, 0);
       client = new Client({ connectionString: url.href });
       await client.connect();
+      // The ledger exists only in this newly created disposable database.
+      const ledger = 'public.facturations_schema_migrations';
+      const { rows: [{ n }] } = await client.query('SELECT count(*)::int AS n FROM ' + ledger);
+      await client.query("UPDATE " + ledger +
+        " SET filename='fixture_private.sql', git_blob_sha1='private_digest', state='STARTED', applied_at=NULL" +
+        " WHERE sequence=$1", [n]);
+      const invalid = run(verify);
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, '');
+      assert.match(invalid.stderr, /FAIL: MIGRATION_LEDGER_DRIFT/);
+      assert.doesNotMatch(invalid.stderr, /fixture_private|private_digest|facturations_test_target_/);
+      const sample = JSON.parse(invalid.stderr.match(/^LEDGER_SAMPLE=(.*)$/m)[1]);
+      assert.deepEqual(sample, {
+        observed: n, capped: false, verifiedPrefix: n - 1, gaps: 0, duplicates: 0, outOfRange: 0,
+        wrongName: 1, wrongHash: 1, notApplied: 1, invalidDate: 1,
+      });
+
+      // A short prefix takes precedence over the date check. Both facts matter.
+      await client.query('DELETE FROM ' + ledger + ' WHERE sequence=$1', [n]);
+      await client.query('UPDATE ' + ledger + ' SET applied_at=NULL WHERE sequence=$1', [n - 1]);
+      const partial = run(verify);
+      assert.equal(partial.status, 1);
+      assert.match(partial.stderr, /FAIL: MIGRATIONS_PENDING/);
+      assert.deepEqual(JSON.parse(partial.stderr.match(/^LEDGER_SAMPLE=(.*)$/m)[1]), {
+        observed: n - 1, capped: false, verifiedPrefix: n - 2, gaps: 0, duplicates: 0, outOfRange: 0,
+        wrongName: 0, wrongHash: 0, notApplied: 0, invalidDate: 1,
+      });
+
       await client.query('ALTER TABLE public.facturations_quote_delivery_drafts RENAME TO private_synthetic_name');
       const drift = run(verify);
       assert.equal(drift.status, 1);
@@ -122,6 +150,24 @@ test('operator CLI prepares a disposable database, checks drift and refuses to e
       assert.equal(refused.status, 1);
       assert.match(refused.stderr, /FOREIGN_SCHEMA_DETECTED/);
       assert.doesNotMatch(drift.stderr + refused.stderr, /private_synthetic_name|facturations_test_target_/);
+      // The existing ledger error must stay hidden on ANY catalog failure.
+      await client.query('CREATE VIEW public.aaa_private_one AS SELECT 1 AS id');
+      await client.query('CREATE VIEW public.aaa_private_two AS SELECT 2 AS id');
+      await client.query('CREATE VIEW public.aaa_private_three AS SELECT 3 AS id');
+      for (const missing of [1, 0]) {
+        if (!missing) {
+          await client.query('ALTER TABLE public.private_synthetic_name RENAME TO facturations_quote_delivery_drafts');
+        }
+        const crowded = run(verify);
+        assert.equal(crowded.status, 1);
+        assert.equal(crowded.stdout, '');
+        assert.match(crowded.stderr, /FAIL: PUBLIC_INVENTORY_MISMATCH/);
+        assert.doesNotMatch(crowded.stderr, /LEDGER_SAMPLE|private_|facturations_test_target_/);
+        assert.deepEqual(JSON.parse(crowded.stderr.match(/^INVENTORY_SAMPLE=(.*)$/m)[1]), {
+          missingTables: missing, missingViews: 0, missingLedger: false,
+          invalid: 0, extra: 1 + missing, truncated: true,
+        });
+      }
     } finally {
       await client?.end();
       try {

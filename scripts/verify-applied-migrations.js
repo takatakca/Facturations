@@ -37,6 +37,43 @@ function inventorySummary(rows) {
   };
 }
 
+// Describe the bounded, ordered result only. Comparing each row against its
+// own sequence avoids counting every row after a gap as a changed file.
+function ledgerSummary(locked, rows) {
+  const seen = new Set();
+  const summary = {
+    observed: rows.length, capped: rows.length > locked.length,
+    verifiedPrefix: 0, gaps: 0, duplicates: 0, outOfRange: 0,
+    wrongName: 0, wrongHash: 0, notApplied: 0, invalidDate: 0,
+  };
+  let highest = 0;
+  for (const [index, row] of rows.entries()) {
+    const seq = row.sequence;
+    if (row.state !== 'APPLIED') summary.notApplied++;
+    if (row.dated !== true) summary.invalidDate++;
+    if (!Number.isInteger(seq) || seq < 1 || seq > locked.length) {
+      summary.outOfRange++;
+      continue;
+    }
+    if (seen.has(seq)) summary.duplicates++;
+    seen.add(seq);
+    highest = Math.max(highest, seq);
+    const expected = locked[seq - 1];
+    if (row.filename !== expected.file) summary.wrongName++;
+    if (row.git_blob_sha1 !== expected.sha1) summary.wrongHash++;
+    if (summary.verifiedPrefix === index && seq === index + 1 &&
+        row.filename === expected.file && row.git_blob_sha1 === expected.sha1 &&
+        row.state === 'APPLIED' && row.dated === true) {
+      summary.verifiedPrefix++;
+    }
+  }
+  summary.gaps = highest - seen.size;
+  return summary;
+}
+
+// Only errors produced by the in-memory validator may carry CLI counters.
+const ledgerSamples = new WeakMap();
+
 async function verifyAppliedMigrations(client, expectedDatabase) {
   const lock = verifyMigrationIntegrity();
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -56,8 +93,12 @@ async function verifyAppliedMigrations(client, expectedDatabase) {
     const objects = await client.query(
       "SELECT c.relname, c.relkind, c.relpersistence FROM pg_catalog.pg_class c " +
       "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace " +
-      "WHERE n.nspname = 'public' AND c.relkind IN ('r','p','f','v','m') LIMIT $1",
-      [inventory.size + 1]
+      "WHERE n.nspname = 'public' AND c.relkind IN ('r','p','f','v','m') " +
+      // Names are unique in a schema. Include every expected name before
+      // sampling extras, even if there are more than 62 public relations.
+      'ORDER BY (c.relname::text COLLATE "C" = ANY($2::text[])) DESC, ' +
+      'c.relname COLLATE "C" LIMIT $1',
+      [inventory.size + 1, [...inventory.keys()]]
     );
     const summary = inventorySummary(objects.rows);
     if (summary.missingTables || summary.missingViews || summary.missingLedger ||
@@ -73,9 +114,14 @@ async function verifyAppliedMigrations(client, expectedDatabase) {
       'FROM ONLY public.facturations_schema_migrations ORDER BY sequence LIMIT $1',
       [lock.lockedThrough + 1]
     );
-    const pending = planPendingMigrations(lock.migrations, ledger.rows);
-    if (pending.length) throw new Error('MIGRATIONS_PENDING');
-    if (ledger.rows.some(row => row.dated !== true)) throw new Error('MIGRATION_DATE_MISSING');
+    try {
+      const pending = planPendingMigrations(lock.migrations, ledger.rows);
+      if (pending.length) throw new Error('MIGRATIONS_PENDING');
+      if (ledger.rows.some(row => row.dated !== true)) throw new Error('MIGRATION_DATE_MISSING');
+    } catch (error) {
+      ledgerSamples.set(error, ledgerSummary(lock.migrations, ledger.rows));
+      throw error;
+    }
     return { applied: ledger.rows.length, total: lock.lockedThrough, proofSha256: lock.proofSha256 };
   } finally {
     await client.query('ROLLBACK');
@@ -108,9 +154,12 @@ if (require.main === module) {
     if (error.message === 'PUBLIC_INVENTORY_MISMATCH' && error.inventory) {
       console.error('INVENTORY_SAMPLE=' + JSON.stringify(error.inventory));
     }
+    if (ledgerSamples.has(error)) {
+      console.error('LEDGER_SAMPLE=' + JSON.stringify(ledgerSamples.get(error)));
+    }
     console.error('FAIL: ' + (safe.has(error.message) ? error.message : 'MIGRATION_CHECK_FAILED'));
     process.exitCode = 1;
   });
 }
 
-module.exports = { verifyAppliedMigrations, connectionOptions, inventorySummary };
+module.exports = { verifyAppliedMigrations, connectionOptions, inventorySummary, ledgerSummary };

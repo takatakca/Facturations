@@ -47,6 +47,16 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
 10. Stripe **live seulement si réellement configuré et autorisé** : attacher le webhook signé au même compte marchand avec son `FACTURATIONS_STRIPE_WEBHOOK_SECRET` réel; laisser `FACTURATIONS_STRIPE_ALLOW_TEST_MODE` absent. Le code existant valide des **preuves de paiement**, mais ne permet pas à lui seul de lancer un Checkout ni de facturer. Ne pas afficher de faux paiement ou de reçu.
 11. Ne déclarer les fonctions « clients, factures, produits, taxes, paiements » finalisées qu'après leur propre test fonctionnel réel et les vérifications d'identité, taxe, données, conformité et rapprochement, et non en se fondant sur `/ready` uniquement.
 
+## Contrôle de la cible opérateur avant toute écriture
+
+La vérification en lecture seule et la préparation utilisent le même contrôle de cible. Si les deux URL sont fournies, les noms de base, hôtes et ports doivent correspondre et les comptes doivent être distincts. Un éventuel rôle à provisionner doit correspondre au compte applicatif. En présence d’un pooler ou d’un alias qui diffère, faire valider la topologie par l’opérateur avant de poursuivre. Ne jamais masquer un écart en retirant une variable.
+
+Pour une base distante, employer un nom d’hôte couvert par le certificat et `sslmode=verify-full`. Le seul paramètre accepté dans l’URL opérateur est `sslmode`. Monter le certificat CA approuvé en lecture seule dans la console privée. Définir `NODE_EXTRA_CA_CERTS` pour Node dès son lancement et `PGSSLROOTCERT` pour psql avec les chemins des certificats de confiance. Ne pas mettre ces chemins, les URL, les mots de passe ou les clés dans les notes. Seule une connexion locale de test peut désactiver TLS. Le contrôle opérateur ne modifie pas la configuration TLS du serveur applicatif.
+
+1. Confirmer en privé la cible dédiée et les copies chiffrées restaurables. Exécuter `npm run ops:verify-migrations` en lecture seule. Un refus `UNSAFE_MIGRATION_TARGET` précède toute connexion.
+2. En cas de `PUBLIC_INVENTORY_MISMATCH`, les compteurs `INVENTORY_SAMPLE` indiquent les tables ou vues absentes, le registre manquant, les types ou persistances invalides et les objets en trop. Si `truncated` vaut vrai, les résultats portent sur un échantillon borné. Vérifier l’inventaire complet en privé. Un écart de séquences peut produire le même refus sans compteurs. Aucun de ces résultats ne désigne une migration à rejouer.
+3. Pour une préparation distinctement autorisée avec attribution de droits, psql vérifie sa propre connexion avant la première écriture. Si `PSQL_TARGET_UNVERIFIED` apparaît, vérifier le binaire, la confiance CA et la cible. Une fois les changements terminés, vérifier de nouveau le registre et lancer `npm run check:runtime-db` avec le rôle applicatif. Ne publier que des codes fixes, des totaux et la révision.
+
 ## Preuves à relever, dans l'ordre (rien de ceci n'est encore prouvé au 7 décembre)
 
 | # | Étape | Preuve attendue | Statut au 2026-12-07 |

@@ -185,7 +185,7 @@ function layout(invoice, profile, label) {
 }
 
 // Hex strings keep all variable text out of PDF instructions.
-function pageStream(page, index, count, label) {
+function pageStream(page, index, count, label, continuationReference) {
   const commands = ['0.024 0.051 0.122 rg 0 757 595 85 re f',
     '0.122 0.545 1 rg 0 754 595 3 re f', 'BT', '1 1 1 rg'];
   function write({ text, font, size, y }) {
@@ -195,6 +195,14 @@ function pageStream(page, index, count, label) {
   write({ text: 'GROUPE TAKATAK', font: 'F2', size: 10, y: 810 });
   write({ text: label.banner, font: 'F2', size: 16, y: 778 });
   commands.push('0.043 0.106 0.239 rg');
+  // Every continuation page must identify its own invoice. The measured
+  // reference fits in at most two lines in the unused space below the banner,
+  // never inside the body or outside the printable margin.
+  if (index > 0) {
+    continuationReference.forEach((line, i) => {
+      write({ text: line.text, font: 'F2', size: 9, y: 746 - 12 * i });
+    });
+  }
   page.forEach(write);
   commands.push('0.082 0.396 0.847 rg');
   write({ text: label.page + ' ' + (index + 1) + ' / ' + count + '     ' + RENDER_VERSION,
@@ -205,7 +213,7 @@ function pageStream(page, index, count, label) {
 
 // Dedicated versioned PDF writer; all variable text is escaped as WinAnsi hex.
 // No delivery or immutable archive is created by this pure function.
-function writePdfV3(pages, label, language) {
+function writePdfV3(pages, label, language, continuationReference) {
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R /Lang (' + language + ') >>',
     '<< /Type /Pages /Count ' + pages.length + ' /Kids [' +
@@ -214,7 +222,7 @@ function writePdfV3(pages, label, language) {
       '<< /Type /Font /Subtype /Type1 /BaseFont /' + font + ' /Encoding /WinAnsiEncoding >>'),
   ];
   pages.forEach((page, index) => {
-    const stream = pageStream(page, index, pages.length, label);
+    const stream = pageStream(page, index, pages.length, label, continuationReference);
     objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] ' +
       '/Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ' +
       (7 + index * 2) + ' 0 R >>');
@@ -249,7 +257,16 @@ function renderIssuedInvoicePdfV3({ invoice, language, issuerProfile } = {}) {
   }
   const label = LABELS[language];
   const pages = layout({ ...invoice, snapshot }, profile, label);
-  const bytes = writePdfV3(pages, label, language);
+  // Avoid losing the identifying reference on pages 2+ of a long invoice.
+  // If the reference cannot fit in the reserved two-line header, reject the
+  // candidate rather than truncating or letting it overlap the first item.
+  const continuationReference = pages.length > 1
+    ? rows(label.reference + ': ' + invoice.officialInvoiceNumber, 'F2', 9)
+    : [];
+  if (continuationReference.length > 2) {
+    throw new OfficialInvoicePdfError('PDF_V3_CONTINUATION_REF_TOO_LONG', 409);
+  }
+  const bytes = writePdfV3(pages, label, language, continuationReference);
   if (bytes.length > 2_097_152) {
     throw new OfficialInvoicePdfError('PDF_V3_TOO_LARGE', 409);
   }

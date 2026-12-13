@@ -163,10 +163,19 @@ test('v3 prints two measured reference lines on continuation pages without trunc
   const { bytes } = renderIssuedInvoicePdfV3({ invoice, language: 'es', issuerProfile });
   const pages = readPages(bytes);
   assert.ok(pages.length > 1);
-  for (const page of pages.slice(1)) {
+  const streams = [...bytes.toString('ascii').matchAll(/\nstream\n([\s\S]*?)\nendstream/g)]
+    .map(([, stream]) => stream);
+  assert.equal(streams.length, pages.length);
+  for (const [index, page] of pages.entries()) {
+    if (index === 0) continue;
     assert.equal(page[1], encoded('FACTURA / INVOICE'));
     const header = page.slice(2, 4).join('').replace(/\s/gu, '');
     assert.equal(header, encoded('Referencia:' + invoice.officialInvoiceNumber));
+    // The two header baselines (744/732 pt) are above the first body baseline
+    // (700 pt), with no loss of the 80 pt bottom margin.
+    assert.match(streams[index], /1 0 0 1 50 744 Tm </);
+    assert.match(streams[index], /1 0 0 1 50 732 Tm </);
+    assert.match(streams[index], /1 0 0 1 50 700 Tm </);
   }
 });
 

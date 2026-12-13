@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createRecurringInvoiceStore,makePayload}=require('../src/recurring-invoice-store');
 const O='11111111-1111-4111-8111-111111111111',C='22222222-2222-4222-8222-222222222222',T='33333333-3333-4333-8333-333333333333',TOKEN='A'.repeat(43);
-function fixture(){let state='CREATED';const calls=[];const client={async query(sql,v=[]){calls.push({sql,v});if(['BEGIN','COMMIT','ROLLBACK'].includes(sql))return {rows:[]};if(sql.includes('facturations_staff_sessions'))return {rows:[{id:O}]};if(sql.includes('invoice_customers'))return {rows:v[1]===C?[{id:C,email_normalized:'customer@example.test'}]:[]};if(sql.includes('INSERT INTO facturations_recurring_templates'))return {rows:[{id:T,frequency:'MONTHLY',start_date:'2026-01-31'}]};if(sql.includes('INSERT INTO facturations_recurring_template_events')){state=v[2]||'CREATED';return {rows:[{id:T,created_at:'2026-01-02'}]};}if(sql.includes('SELECT event_type FROM facturations_recurring_template_events'))return {rows:[{event_type:state}]};if(sql.includes('facturations_recurring_templates WHERE'))return {rows:[{id:T}]};return {rows:[]};},release(){}};return {calls,pool:{connect:async()=>client,query:async(sql,v=[])=>{calls.push({sql,v});return {rows:[]};}}};}
+function fixture(){let state='CREATED';const calls=[];const client={async query(sql,v=[]){calls.push({sql,v});if(['BEGIN','COMMIT','ROLLBACK'].includes(sql))return {rows:[]};if(sql.includes('facturations_staff_sessions'))return {rows:[{id:O}]};if(sql.includes('invoice_customers'))return {rows:v[1]===C?[{id:C,email_normalized:'customer@example.test'}]:[]};if(sql.includes('INSERT INTO facturations_recurring_templates'))return {rows:[{id:T,frequency:'MONTHLY',start_date:'2026-01-31'}]};if(sql.includes('INSERT INTO facturations_recurring_template_events')){state=v[2]||'CREATED';return {rows:[{id:T,created_at:'2026-01-02'}]};}if(sql.includes('SELECT event_type, created_at::text AS event_time'))return {rows:[{event_type:state}]};if(sql.includes('facturations_recurring_templates WHERE'))return {rows:[{id:T}]};return {rows:[]};},release(){}};return {calls,pool:{connect:async()=>client,query:async(sql,v=[])=>{calls.push({sql,v});return {rows:[]};}}};}
 const payload={currency:'CAD',customer:{name:'Test Customer',email:'customer@example.test',address:'1 Example St'},invoiceDate:'2026-01-31',dueDate:'2026-02-28',notes:'Service',lines:[{description:'Service',quantity:1,unitPriceCents:10000,discountCents:0,taxable:true}],taxes:[{code:'TPS',label:'TPS',rateMilliPercent:5000},{code:'TVQ',label:'TVQ',rateMilliPercent:9975}]};
 test('OWNER creates tenant-scoped draft template without issuing or sending',async()=>{const {pool,calls}=fixture(),s=createRecurringInvoiceStore({pool,businessId:'biz-a',draftStore:{createDraft(){throw Error('unexpected');}}});const r=await s.createTemplate({sessionToken:TOKEN,ownerId:O,customerId:C,frequency:'MONTHLY',startDate:'2026-01-31',payload});assert.equal(r.status,'DRAFT');assert.equal(r.approved,false);assert.ok(calls.some(x=>x.sql.includes('INSERT INTO facturations_recurring_templates')&&x.v[0]==='biz-a'));});
 test('template lifecycle is append-only and rejects invalid transitions',async()=>{const {pool}=fixture(),s=createRecurringInvoiceStore({pool,businessId:'biz-a',draftStore:{createDraft(){}}});for(const eventType of ['APPROVED','PAUSED','APPROVED','STOPPED'])await s.recordTemplateEvent({sessionToken:TOKEN,ownerId:O,templateId:T,eventType});await assert.rejects(()=>s.recordTemplateEvent({sessionToken:TOKEN,ownerId:O,templateId:T,eventType:'APPROVED'}),{code:'INVALID_TRANSITION'});});
@@ -19,6 +19,11 @@ test('a stored template plans a draft and rejects tampering before any write', a
       async createDraft(input, key) {
         drafts.push({ input, key });
         return { id: T };
+      },
+      async createLinkedDraft(input, key, link) {
+        const row = await this.createDraft(input, key);
+        await link(pool, row);
+        return row;
       },
     },
   });
@@ -40,6 +45,14 @@ test('a stored template plans a draft and rejects tampering before any write', a
         ? Promise.resolve({ rows: [row] })
         : client.query(sql, values),
     };
+  };
+  pool.query = async (sql, values) => {
+    if (sql.includes('pg_advisory_xact_lock')) return { rows: [] };
+    assert.equal(values[0], 'biz-a');
+    if (sql.startsWith('SELECT event_type,')) return { rows: [{ event_type: 'APPROVED' }] };
+    if (sql.startsWith('SELECT j.invoice_draft_id')) return { rows: [] };
+    assert.match(sql, /INSERT INTO facturations_recurring_draft_jobs/);
+    return { rows: [{ invoice_draft_id: values[4] }] };
   };
   const planned = await store.planDueDrafts({ ...access, asOf: '2026-01-31' });
   assert.deepEqual(planned, [{
@@ -68,9 +81,13 @@ test('PostgreSQL: an approved recurring template creates one draft per period ac
     const pool = new Pool({ connectionString: databaseUrl });
     const businessId = 'recurring-test-' + randomUUID();
     const password = 'fictional-strong-password-2026';
+    const runtimeUrl = new URL(process.env.FACTURATIONS_RUNTIME_DATABASE_URL || databaseUrl);
+    assert.ok(['localhost', '127.0.0.1'].includes(runtimeUrl.hostname));
+    assert.equal(runtimeUrl.pathname, '/facturations_test');
+    const runtimePool = new Pool({ connectionString: runtimeUrl.href });
     const staff = createStaffAuthStore({ pool, businessId });
-    const draftStore = createDraftStore({ pool, businessId });
-    const store = createRecurringInvoiceStore({ pool, businessId, draftStore });
+    const draftStore = createDraftStore({ pool: runtimePool, businessId });
+    const store = createRecurringInvoiceStore({ pool: runtimePool, businessId, draftStore });
     try {
       const email = 'owner@example.test';
       const owner = await staff.createPendingStaff({ email, password, role: 'OWNER' });
@@ -109,7 +126,20 @@ test('PostgreSQL: an approved recurring template creates one draft per period ac
       assert.ok(auto.every(d => d.status === 'DRAFT' && !d.issued && !d.emailed));
       const count = async () => (await pool.query('SELECT count(*)::int AS n FROM facturations_recurring_draft_jobs WHERE business_id=$1', [businessId])).rows[0].n;
       assert.equal(await count(), 3);
-      await store.recordTemplateEvent({ ...access, templateId: template.id, eventType: 'PAUSED' });
+      // The OWNER pauses after selection but before the scheduler links a new April draft.
+      // The earlier occurrences stay recorded; the in-flight April draft must roll back.
+      const interrupted = createRecurringInvoiceStore({ pool: runtimePool, businessId, draftStore: {
+        ...draftStore,
+        async createLinkedDraft(...args) {
+          await store.recordTemplateEvent({ ...access, templateId: template.id, eventType: 'PAUSED' });
+          return draftStore.createLinkedDraft(...args);
+        },
+      } });
+      const beforePause = await pool.query('SELECT count(*)::int AS n FROM invoice_drafts WHERE business_id=$1', [businessId]);
+      const afterPause = await interrupted.planDueDraftsAutomatic({ asOf: '2026-04-30' });
+      assert.deepEqual(afterPause, auto);
+      const afterPauseCount = await pool.query('SELECT count(*)::int AS n FROM invoice_drafts WHERE business_id=$1', [businessId]);
+      assert.equal(afterPauseCount.rows[0].n, beforePause.rows[0].n);
       assert.deepEqual(await store.planDueDraftsAutomatic({ asOf: '2026-04-30' }), []);
       assert.equal(await count(), 3);
       assert.deepEqual(await stranger.planDueDraftsAutomatic({ asOf: '2026-04-30' }), []);
@@ -119,11 +149,11 @@ test('PostgreSQL: an approved recurring template creates one draft per period ac
       await assert.rejects(store.listTemplates(access), { code: 'OWNER_AUTH_REQUIRED' });
       await assert.rejects(plan(), { code: 'OWNER_AUTH_REQUIRED' });
     } finally {
-      await pool.end();
+      await Promise.all([runtimePool.end(), pool.end()]);
     }
   });
 
-test('PostgreSQL: an approved recurring template a job already recorded for the same occurrence (other key) never aborts planning',
+test('PostgreSQL: a recurring job stored under another key reuses its own verified draft',
   { skip: !databaseUrl }, async () => {
     const url = new URL(databaseUrl);
     assert.ok(['localhost', '127.0.0.1'].includes(url.hostname));
@@ -158,10 +188,52 @@ test('PostgreSQL: an approved recurring template a job already recorded for the 
       const early = await draftStore.createDraft(payload, 'recurring-test-early');
       await pool.query('INSERT INTO facturations_recurring_draft_jobs(business_id,template_id,scheduled_for,idempotency_key,invoice_draft_id) VALUES($1,$2,$3,$4,$5)',
         [businessId, template.id, '2026-01-31', 'f'.repeat(64), early.id]);
+      {
+        // Model a stale first read. The winning job and all writes use real PostgreSQL.
+        // A losing insert must roll back its draft before the winner is read again.
+        let stale = true;
+        const racingPool = {
+          connect: () => pool.connect(),
+          async query(sql, values) {
+            if (stale && sql.startsWith('SELECT j.invoice_draft_id')) {
+              assert.deepEqual(values, [businessId, template.id, '2026-01-31']);
+              stale = false;
+              return { rows: [] };
+            }
+            return pool.query(sql, values);
+          },
+        };
+        const linkedStore = require('../src/draft-store').createDraftStore({ pool, businessId });
+        const racing = createRecurringInvoiceStore({ pool: racingPool, businessId, draftStore: linkedStore });
+        const result = await racing.planDueDrafts({ ...access, asOf: '2026-01-31' });
+        assert.equal(stale, false);
+        assert.equal(result[0].draftId, early.id);
+        const ids = async () => (await pool.query(
+          'SELECT id FROM invoice_drafts WHERE business_id=$1', [businessId]
+        )).rows.map(row => row.id).sort();
+        assert.deepEqual(await ids(), [source.id, early.id].sort());
+        // A link failure must not commit a draft, even when no competing job exists.
+        const failure = new Error('simulated link failure');
+        await assert.rejects(linkedStore.createLinkedDraft(payload,
+          'recurring-rollback-20260228', async () => { throw failure; }), err => err === failure);
+        assert.deepEqual(await ids(), [source.id, early.id].sort());
+      }
       const planned = await store.planDueDrafts({ ...access, asOf: '2026-02-28' });
       assert.deepEqual(planned.map(draft => draft.scheduledFor), ['2026-01-31', '2026-02-28']);
+      assert.equal(planned[0].draftId, early.id, 'must return the draft attached to the existing job');
+      const again = await store.planDueDraftsAutomatic({ asOf: '2026-02-28' });
+      assert.deepEqual(again, planned);
+      const drafts = await pool.query('SELECT id FROM invoice_drafts WHERE business_id=$1', [businessId]);
+      assert.deepEqual(drafts.rows.map(d => d.id).sort(), [source.id, early.id, planned[1].draftId].sort());
+      // An inconsistent existing job must not silently select a different period's snapshot.
+      await pool.query('INSERT INTO facturations_recurring_draft_jobs(business_id,template_id,scheduled_for,idempotency_key,invoice_draft_id) VALUES($1,$2,$3,$4,$5)',
+        [businessId, template.id, '2026-03-31', 'd'.repeat(64), source.id]);
+      await assert.rejects(store.planDueDraftsAutomatic({ asOf: '2026-03-31' }),
+        { code: 'RECURRING_DRAFT_MISMATCH' });
+      const after = await pool.query('SELECT count(*)::int AS total FROM invoice_drafts WHERE business_id=$1', [businessId]);
+      assert.equal(after.rows[0].total, 3);
       const jobs = await pool.query('SELECT count(*)::int AS total FROM facturations_recurring_draft_jobs WHERE business_id=$1', [businessId]);
-      assert.equal(jobs.rows[0].total, 2);
+      assert.equal(jobs.rows[0].total, 3);
     } finally {
       await pool.end();
     }

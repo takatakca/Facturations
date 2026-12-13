@@ -2,7 +2,7 @@
 
 // Static guard over .github/workflows/*.yml (text heuristics, no YAML parser, no network, no database).
 // Goal: CI workflows stay least-privilege, pinned and bounded, and the live production probe never
-// runs on pull_request / push. A heuristic: it does not replace reviewing workflow changes.
+// runs on a pull request. A heuristic: it does not replace reviewing workflow changes.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -67,7 +67,7 @@ function auditWorkflow(name, raw) {
 }
 
 // The live probe step (npm run ops:verify-production) must sit in a job excluded from pull requests
-// and the workflow must not trigger it on push.
+// and pushes must be restricted to main and explicit paths.
 function liveProbeProblems(name, raw) {
   const text = stripComments(raw);
   const problems = [];
@@ -107,7 +107,7 @@ for (const file of files) {
   });
 }
 
-test('live production probe never runs on pull_request or push', () => {
+test('live production probe excludes pull requests and limits pushes to main and explicit paths', () => {
   let seen = 0;
   for (const file of files) {
     const raw = fs.readFileSync(path.join(DIR, file), 'utf8');
@@ -115,6 +115,14 @@ test('live production probe never runs on pull_request or push', () => {
     assert.deepEqual(liveProbeProblems(file, raw), []);
   }
   assert.ok(seen >= 1, 'expected a workflow running ops:verify-production');
+});
+
+test('the public job requires main and binds the workflow SHA directly to the probe', () => {
+  const raw = stripComments(fs.readFileSync(path.join(DIR, 'production-readonly-proof.yml'), 'utf8'));
+  const job = raw.split(/^  public-https-and-readiness:\s*$/m)[1]?.split(/^  \S/m)[0];
+  assert.ok(job);
+  assert.match(job, /^    if: github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main'\s*$/m);
+  assert.match(job, /^          FACTURATIONS_EXPECTED_SHA: \$\{\{ github\.sha \}\}\n        run: npm run ops:verify-production\s*$/m);
 });
 
 test('detector is not vacuous: bad workflows are flagged', () => {

@@ -308,6 +308,16 @@ test('PostgreSQL serializes OWNER expense corrections and decisions per receipt'
     const missing = createReceiptVault({ directory: restored, keys: { k2: randomBytes(32) }, activeKeyId: 'k2' });
     assert.throws(() => missing.get(lookup), { code: 'UNKNOWN_KEY_ID' });
     assert.deepEqual(createReceiptVault({ directory: restored, ...keyring }).get(lookup), pdf);
+    const { reconcileReceiptRestore } = require('../scripts/reconcile-receipt-restore');
+    const inventory = await reconcileReceiptRestore({
+      directory: restored, keys: { ...keyring.keys, k2: randomBytes(32) }, activeKeyId: 'k2',
+      businessId, rows: [{ ...receipt, business_id: businessId }], expectedRows: 1,
+      maxEntries: 8, maxBytes: 8192,
+    });
+    assert.equal(inventory.ok, true);
+    assert.equal(inventory.verified, 1);
+    assert.equal(inventory.retainedKey, 1);
+
 
     const review = intake + '/review?lang=fr';
     const page = await request(review);

@@ -44,6 +44,18 @@ Le dépôt synchronise le fichier et son répertoire avant de confirmer sa réf�
 
 Avant téléchargement ou confirmation d’un doublon, le service vérifie la correspondance entre la référence PostgreSQL et l’objet dérivé pour cette entreprise, la clé authentifiée, la taille, la signature du format et l’empreinte recalculée. Une pièce déjà présente sans ligne en base ne peut être reprise que si les octets concordent. Un écart bloque la demande avec HTTP 503, sans remplacement ni divulgation de la pièce. Vérifier ensemble la base restaurée, le volume et le trousseau avant de reprendre. Ces contrôles d’intégrité ne détectent pas les logiciels malveillants.
 
+## Rapprochement hors ligne après restauration
+
+Sur une copie isolée et stable du coffre dédié à **une seule entreprise**, arrêter les écritures. Le module `scripts/reconcile-receipt-restore.js` ne se connecte à aucun service et n’expose aucune route. Il réutilise les contrôles du coffre sur un dossier privé en mode `0700`, accessible en lecture et en écriture au compte de service. Le module effectue uniquement des lectures. Aucune pièce n’est supprimée, renommée ou recréée.
+
+Appeler `await reconcileReceiptRestore({ directory, businessId, rows, expectedRows, keys, activeKeyId, maxEntries, maxBytes })` depuis l’exercice de récupération local. Fournir en mémoire le trousseau de récupération et l’ensemble des lignes de l’entreprise du même instantané. Chaque ligne doit contenir `business_id`, `fingerprint`, `object_key`, `encryption_key_id`, `size_bytes` et `mime_type`. Fournir séparément le nombre attendu de lignes. Un coffre partagé ou une extraction partielle fausseraient le décompte des objets sans référence.
+
+Définir pour cet exercice un plafond de lignes et d’entrées du dossier (`maxEntries`, au plus 100 000) et un budget cumulé d’octets chiffrés à lire pour les objets référencés (`maxBytes`). Une limite dépassée, un décompte incohérent ou une lecture interrompue donne `complete: false` sans compteurs partiels. Un inventaire vide ne valide pas la reprise.
+
+Le rapport indique les reçus vérifiés, dont ceux utilisant une clé antérieure, et le nombre de clés distinctes effectivement vérifiées. Il distingue références sans objet, objets sans référence, objets corrompus ou incohérents, clés inconnues, fichiers temporaires et entrées inattendues. Une clé inconnue peut aussi signaler une anomalie d’en-tête. Si `ok` vaut `false`, conserver les objets et examiner les écarts sur la copie isolée. Ce résultat ne confirme ni la provenance de l’instantané ni l’état du volume en production.
+
+Les scénarios fictifs sont reproductibles avec `node --test tests/reconcile-receipt-restore.test.js`.
+
 ## Limites du premier incrément (historique)
 
 - Pas d'interface utilisateur de revue ni de liste des reçus dans ce commit.

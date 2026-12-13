@@ -2,7 +2,7 @@
 
 // Operator console only. The application role must NOT be granted ledger access.
 const { Client } = require('pg');
-const { databaseTarget } = require('../src/postgres-runtime-security');
+const { operatorTarget } = require('./operator-database-target');
 const { planPendingMigrations } = require('../src/dedicated-db-migrator');
 const { verifyMigrationIntegrity } = require('./verify-migration-integrity');
 const { EXPECTED_TABLES, EXPECTED_VIEWS, verifySequenceInventory } = require('./verify-runtime-db-privileges');
@@ -15,22 +15,25 @@ const inventory = new Map([
 ]);
 
 function connectionOptions(raw, runtime) {
-  const target = databaseTarget(raw);
-  const url = new URL(raw);
-  const user = decodeURIComponent(url.username);
-  // Do not allow query-string overrides of host, user, database or TLS options.
-  const modes = url.searchParams.getAll('sslmode');
-  if (!url.hostname || [...url.searchParams.keys()].some(key => key !== 'sslmode') ||
-      modes.length > 1 || (modes.length && modes[0] !== 'verify-full' &&
-        !(target.loopback && modes[0] === 'disable')) ||
-      (runtime && decodeURIComponent(new URL(runtime).username) === user)) {
-    throw new Error('UNSAFE_MIGRATION_TARGET');
+  return { ...operatorTarget(raw, runtime), connectionTimeoutMillis: 5000, query_timeout: 15000 };
+}
+
+// Only counters leave the operator console. Treat a wrong type or durability
+// as a mismatch even when the object counts and names agree.
+function inventorySummary(rows) {
+  const found = new Set();
+  let extra = 0;
+  let invalid = 0;
+  for (const { relname, relkind, relpersistence } of rows) {
+    if (!inventory.has(relname) || found.has(relname)) { extra++; continue; }
+    found.add(relname);
+    if (relpersistence !== 'p' || inventory.get(relname) !== relkind) invalid++;
   }
   return {
-    host: url.hostname, port: Number(url.port || 5432), user,
-    password: decodeURIComponent(url.password), database: target.database,
-    ssl: target.loopback && modes[0] !== 'verify-full' ? false : { rejectUnauthorized: true },
-    connectionTimeoutMillis: 5000, query_timeout: 15000,
+    missingTables: EXPECTED_TABLES.filter(name => !found.has(name)).length,
+    missingViews: EXPECTED_VIEWS.filter(name => !found.has(name)).length,
+    missingLedger: !found.has(LEDGER),
+    invalid, extra, truncated: rows.length > inventory.size,
   };
 }
 
@@ -56,9 +59,12 @@ async function verifyAppliedMigrations(client, expectedDatabase) {
       "WHERE n.nspname = 'public' AND c.relkind IN ('r','p','f','v','m') LIMIT $1",
       [inventory.size + 1]
     );
-    if (objects.rows.length !== inventory.size || objects.rows.some(row =>
-      row.relpersistence !== 'p' || inventory.get(row.relname) !== row.relkind)) {
-      throw new Error('PUBLIC_INVENTORY_MISMATCH');
+    const summary = inventorySummary(objects.rows);
+    if (summary.missingTables || summary.missingViews || summary.missingLedger ||
+        summary.invalid || summary.extra) {
+      const error = new Error('PUBLIC_INVENTORY_MISMATCH');
+      error.inventory = summary;
+      throw error;
     }
     await verifySequenceInventory(client, 'PUBLIC_INVENTORY_MISMATCH');
     const ledger = await client.query(
@@ -99,9 +105,12 @@ if (require.main === module) {
       'MIGRATIONS_PENDING', 'MIGRATION_DATE_MISSING', 'INTERRUPTED_MIGRATION', 'MIGRATION_LEDGER_DRIFT',
       'MIGRATION_CONTENT_DRIFT', 'MIGRATION_SET_DRIFT', 'MIGRATION_LOCK_INVALID', 'DATABASE_URL_REQUIRED',
       'DATABASE_URL_INVALID']);
+    if (error.message === 'PUBLIC_INVENTORY_MISMATCH' && error.inventory) {
+      console.error('INVENTORY_SAMPLE=' + JSON.stringify(error.inventory));
+    }
     console.error('FAIL: ' + (safe.has(error.message) ? error.message : 'MIGRATION_CHECK_FAILED'));
     process.exitCode = 1;
   });
 }
 
-module.exports = { verifyAppliedMigrations, connectionOptions };
+module.exports = { verifyAppliedMigrations, connectionOptions, inventorySummary };

@@ -3,6 +3,7 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { readJsonBody } = require('./http-json-body');
+const { buildIdentifier, normalizeBuildId } = require('./build-info');
 const { listBusinesses, WaveError } = require('./wave-client');
 const { previewDraft, DraftValidationError } = require('./draft-preview');
 const { StoreError } = require('./draft-store');
@@ -97,8 +98,9 @@ function resolveIntegrationPrincipal(request, config) {
 
 function createServer({ config, fetchImpl = globalThis.fetch, draftStore = null, dashboardStore = null,
   staffAuthStore = null, customerDirectory = null, approvalLedger = null,
-  integrationReplayGuard = null, readinessCheck = null, issuanceReadStore = null } = {}) {
+  integrationReplayGuard = null, readinessCheck = null, issuanceReadStore = null, buildId } = {}) {
   if (!config) throw new Error('Server config is required');
+  const build = (buildId === undefined ? buildIdentifier() : normalizeBuildId(buildId)) ?? 'unknown';
 
   return http.createServer(async (request, response) => {
     let url;
@@ -108,7 +110,7 @@ function createServer({ config, fetchImpl = globalThis.fetch, draftStore = null,
     if (require('./browser-privacy').handlePrivacy(request, response, url, config.browserOrigin)) return;
     if (path === '/health') {
       if (request.method !== 'GET') return sendJson(response, 405, { error: 'METHOD_NOT_ALLOWED' });
-      return sendJson(response, 200, { ok: true, service: 'takatak-wave', phase: 3 });
+      return sendJson(response, 200, { ok: true, service: 'takatak-wave', phase: 3, build });
     }
     if (path === '/ready') {
       if (request.method !== 'GET') return sendJson(response, 405, { error: 'METHOD_NOT_ALLOWED' });
@@ -116,8 +118,8 @@ function createServer({ config, fetchImpl = globalThis.fetch, draftStore = null,
         return sendJson(response, 503, { ok: false, service: 'takatak-wave' });
       }
       let ready = false;
-      try { ready = await readinessCheck(); } catch { ready = false; }
-      return sendJson(response, ready ? 200 : 503, { ok: ready, service: 'takatak-wave' });
+      try { ready = (await readinessCheck()) === true; } catch { ready = false; }
+      return sendJson(response, ready ? 200 : 503, { ok: ready, service: 'takatak-wave', ...(ready ? { build } : {}) });
     }
 
     const isPreview = path === '/api/drafts/preview';

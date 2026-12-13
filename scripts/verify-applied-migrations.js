@@ -5,7 +5,7 @@ const { Client } = require('pg');
 const { databaseTarget } = require('../src/postgres-runtime-security');
 const { planPendingMigrations } = require('../src/dedicated-db-migrator');
 const { verifyMigrationIntegrity } = require('./verify-migration-integrity');
-const { EXPECTED_TABLES, EXPECTED_VIEWS } = require('./verify-runtime-db-privileges');
+const { EXPECTED_TABLES, EXPECTED_VIEWS, verifySequenceInventory } = require('./verify-runtime-db-privileges');
 
 const LEDGER = 'facturations_schema_migrations';
 const inventory = new Map([
@@ -60,6 +60,7 @@ async function verifyAppliedMigrations(client, expectedDatabase) {
       row.relpersistence !== 'p' || inventory.get(row.relname) !== row.relkind)) {
       throw new Error('PUBLIC_INVENTORY_MISMATCH');
     }
+    await verifySequenceInventory(client, 'PUBLIC_INVENTORY_MISMATCH');
     const ledger = await client.query(
       'SELECT sequence, filename, git_blob_sha1, state, ' +
       'applied_at IS NOT NULL AND isfinite(applied_at) AS dated ' +

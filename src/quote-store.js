@@ -123,37 +123,80 @@ function createQuoteStore({ pool, businessId, draftStore = null, now = () => new
   // fake a customer acceptance, change the quote state, issue, deliver, email or charge anything.
   // One conversion per quote; repeating returns the same draft.
   async function convertToDraft({ sessionToken, ownerId, quoteId } = {}) {
-    if (typeof draftStore?.createDraft !== 'function') throw new TypeError('Draft store required');
+    if (typeof draftStore?.createLinkedDraft !== 'function') throw new TypeError('Transactional draft store required');
     if (!UUID.test(quoteId || '')) throw new QuoteError('INVALID_QUOTE');
     const id = quoteId.toLowerCase();
-    const loaded = await tx(async (client) => {
+    const key = crypto.createHash('sha256').update(`${tenant}:quote:${id}:rev:1`).digest('hex');
+    const draftKey = `quote_${key.slice(0, 56)}`;
+
+    async function readConversion(client) {
       await requireOwner(client, { sessionToken, ownerId });
       const quote = (await client.query(
-        `SELECT q.snapshot,q.snapshot_hash,q.expires_on::text AS expires_on,
+        `SELECT q.snapshot,q.snapshot_hash,q.customer_id,q.expires_on::text AS expires_on,
                 (SELECT state FROM facturations_quote_events e WHERE e.business_id=q.business_id AND e.quote_id=q.id
                   ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS state,
-                (SELECT invoice_draft_id FROM facturations_quote_conversions v WHERE v.business_id=q.business_id AND v.quote_id=q.id) AS draft_id
-           FROM facturations_quotes q WHERE q.business_id=$1 AND q.id=$2`, [tenant, id])).rows[0];
+                v.invoice_draft_id AS linked_id,d.id AS draft_id,d.customer_id AS draft_customer,
+                d.snapshot AS draft_snapshot,d.request_hash AS draft_hash
+           FROM facturations_quotes q
+           LEFT JOIN facturations_quote_conversions v ON v.business_id=q.business_id AND v.quote_id=q.id
+           LEFT JOIN invoice_drafts d ON d.business_id=q.business_id AND d.idempotency_key=$3
+          WHERE q.business_id=$1 AND q.id=$2`, [tenant, id, draftKey])).rows[0];
       if (!quote) throw new QuoteError('QUOTE_NOT_FOUND', 404);
-      return quote;
-    });
-    if (loaded.draft_id) return { quoteId: id, draftId: loaded.draft_id, status: 'DRAFT', alreadyConverted: true, issued: false, emailed: false };
-    if (loaded.state !== 'INTERNALLY_APPROVED') throw new QuoteError('QUOTE_NOT_APPROVED', 409);
-    if (loaded.expires_on < now().toISOString().slice(0, 10)) throw new QuoteError('QUOTE_EXPIRED', 409);
-    if (loaded.snapshot?.status !== 'PREVIEW_ONLY' ||
-        !verifyPersistedDraftSnapshot({ ...loaded.snapshot, status: 'DRAFT', persisted: true }, loaded.snapshot_hash)) {
-      throw new QuoteError('SNAPSHOT_INTEGRITY', 503);
+      if (quote.snapshot?.status !== 'PREVIEW_ONLY' || quote.snapshot.persisted !== false ||
+          !verifyPersistedDraftSnapshot({ ...quote.snapshot, status: 'DRAFT', persisted: true }, quote.snapshot_hash)) {
+        throw new QuoteError('SNAPSHOT_INTEGRITY', 503);
+      }
+      if (quote.linked_id && quote.linked_id !== quote.draft_id) throw new QuoteError('QUOTE_DRAFT_MISMATCH', 409);
+      const today = now().toISOString().slice(0, 10);
+      if (!quote.linked_id) {
+        if (quote.state !== 'INTERNALLY_APPROVED') throw new QuoteError('QUOTE_NOT_APPROVED', 409);
+        if (quote.expires_on < today) throw new QuoteError('QUOTE_EXPIRED', 409);
+      }
+      // A previous version could commit the draft before the link. Preserve that draft's
+      // original business date on retry, after checking the customer and complete snapshot.
+      const date = quote.draft_id ? quote.draft_snapshot?.invoiceDate : today;
+      if (!realDay(date) || date > quote.expires_on || (!quote.linked_id && date > today)) {
+        throw new QuoteError('QUOTE_DRAFT_MISMATCH', 409);
+      }
+      const payload = makePayload(quote.snapshot, date);
+      if (quote.draft_id) {
+        const expectedHash = computeDraftPreviewHash(previewDraft(payload));
+        if (quote.draft_customer !== quote.customer_id || quote.draft_hash !== expectedHash ||
+            !verifyPersistedDraftSnapshot(quote.draft_snapshot, expectedHash)) {
+          throw new QuoteError('QUOTE_DRAFT_MISMATCH', 409);
+        }
+      }
+      return { linkedId: quote.linked_id, draftId: quote.draft_id, payload };
     }
-    const key = crypto.createHash('sha256').update(`${tenant}:quote:${id}:rev:1`).digest('hex');
-    const draft = await draftStore.createDraft(makePayload(loaded.snapshot, now().toISOString().slice(0, 10)), `quote_${key.slice(0, 56)}`);
-    const draftId = await tx(async (client) => {
-      await requireOwner(client, { sessionToken, ownerId });
-      await client.query(
-        `INSERT INTO facturations_quote_conversions(business_id,quote_id,invoice_draft_id,idempotency_key,converted_by)
-         VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, [tenant, id, draft.id, key, ownerId.toLowerCase()]);
-      return (await client.query('SELECT invoice_draft_id FROM facturations_quote_conversions WHERE business_id=$1 AND quote_id=$2', [tenant, id])).rows[0].invoice_draft_id;
+
+    const result = (draftId, alreadyConverted) => ({
+      quoteId: id, draftId, status: 'DRAFT', alreadyConverted, issued: false, emailed: false,
     });
-    return { quoteId: id, draftId, status: 'DRAFT', alreadyConverted: false, issued: false, emailed: false };
+    const initial = await tx(readConversion);
+    if (initial.linkedId) return result(initial.linkedId, true);
+    let createdLink = false;
+    try {
+      const draft = await draftStore.createLinkedDraft(initial.payload, draftKey, async (client, row) => {
+        const current = await readConversion(client);
+        if (current.draftId !== row.id) throw new QuoteError('QUOTE_DRAFT_MISMATCH', 409);
+        if (current.linkedId) return;
+        const inserted = await client.query(
+          `INSERT INTO facturations_quote_conversions(business_id,quote_id,invoice_draft_id,idempotency_key,converted_by)
+           VALUES($1,$2,$3,$4,$5) ON CONFLICT (business_id,quote_id) DO NOTHING RETURNING invoice_draft_id`,
+          [tenant, id, row.id, key, ownerId.toLowerCase()]);
+        createdLink = inserted.rowCount === 1;
+        if (!createdLink && (await readConversion(client)).linkedId !== row.id) {
+          throw new QuoteError('QUOTE_DRAFT_MISMATCH', 409);
+        }
+      });
+      return result(draft.id, !createdLink);
+    } catch (error) {
+      // Concurrent requests on opposite sides of midnight can calculate different dates.
+      if (error.code !== 'IDEMPOTENCY_CONFLICT') throw error;
+      const winner = await tx(readConversion);
+      if (!winner.linkedId) throw error;
+      return result(winner.linkedId, true);
+    }
   }
 
   // Prepares (records) the customer delivery of an INTERNALLY_APPROVED quote as a DRAFT.

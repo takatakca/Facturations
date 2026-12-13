@@ -48,6 +48,20 @@ test('real disposable PostgreSQL: durable drafts, same-key retries and tenant is
         error => error instanceof StoreError && error.code === 'DRAFT_NOT_FOUND');
       const count = await pool.query('SELECT count(*)::integer AS count FROM invoice_drafts WHERE business_id=$1', [businessId]);
       assert.equal(count.rows[0].count, 1);
+
+      // A historical draft can have the right request hash and the wrong stored total.
+      // A retry must refuse its first link before writing a dependent row.
+      const orphanKey = crypto.randomUUID();
+      await pool.query(
+        `INSERT INTO invoice_drafts (business_id,customer_id,idempotency_key,request_hash,snapshot)
+         SELECT business_id,customer_id,$3,request_hash,jsonb_set(snapshot,'{totalCents}','1'::jsonb)
+         FROM invoice_drafts WHERE business_id=$1 AND id=$2`,
+        [businessId, first.id, orphanKey]
+      );
+      let linked = false;
+      await assert.rejects(store.createLinkedDraft(makeDraft(), orphanKey, () => { linked = true; }),
+        { code: 'DRAFT_SNAPSHOT_MISMATCH', statusCode: 409 });
+      assert.equal(linked, false);
     } finally {
       await pool.end();
     }

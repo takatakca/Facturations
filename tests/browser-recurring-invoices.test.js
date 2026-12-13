@@ -46,6 +46,31 @@ test('buildCreate yields a payload accepted by previewDraft with only legal TPS/
   }
 });
 
+function createDates(start, end = '', terms = '0') {
+  return buildCreate(new URLSearchParams({ csrf, intent: 'CREATE', customer: CUSTOMER,
+    frequency: 'MONTHLY', start, end, terms, description: 'Service', quantity: '1', price: '10.00' }), customers);
+}
+
+test('buildCreate rejects impossible calendar dates and reversed periods with 422', () => {
+  for (const [start, end] of [
+    ['2026-13-01', ''], ['2026-02-29', ''], ['2026-04-31', ''],
+    ['2026-01-01', '2026-02-29'], ['2026-01-01', '2026-13-01'], ['2026-01-01', '2025-12-31'],
+  ]) {
+    assert.throws(() => createDates(start, end), error => error === 422, start + ' / ' + end);
+  }
+});
+
+test('buildCreate rejects terms that push the due date past year 9999', () => {
+  assert.throws(() => createDates('9999-12-31', '', '1'), error => error === 422);
+});
+
+test('buildCreate supports leap days, inclusive end dates and the last four-digit due date', () => {
+  assert.equal(createDates('2028-02-28', '2028-02-29', '1').payload.dueDate, '2028-02-29');
+  assert.equal(createDates('2028-02-29', '2028-02-29', '1').payload.dueDate, '2028-03-01');
+  assert.equal(createDates('9999-12-30', '', '1').payload.dueDate, '9999-12-31');
+  assert.equal(createDates('9999-12-31').payload.dueDate, '9999-12-31');
+});
+
 test('page escapes data, is trilingual and states that only drafts are produced', () => {
   const templates = [{ id: TEMPLATE, customerName: '<script>x</script>', frequency: 'MONTHLY', startDate: '2027-01-15', endDate: null,
     status: 'CREATED', draftsPlanned: 0, totalCents: 2300, lineCount: 1 }];
@@ -218,5 +243,16 @@ test('PLAN distinguishes customer, draft and integrity errors, with a warning ab
       assert.equal((await request(base, '/internal/recurring?' + query, { headers: cookie })).status, 422);
     }
     assert.ok(calls.every(call => call === 'list' || call[0] === 'plan'));
+  });
+});
+
+test('invalid calendar dates return 422 without creating a template', async () => {
+  await withServer({}, async (base, calls) => {
+    for (const start of ['2026-13-01', '2026-02-29', '9999-12-31']) {
+      const create = new URLSearchParams({ csrf, intent: 'CREATE', customer: CUSTOMER,
+        frequency: 'MONTHLY', start, terms: '1', description: 'Service', quantity: '1', price: '10.00' });
+      assert.equal((await post(base, create)).status, 422);
+    }
+    assert.deepEqual(calls, []);
   });
 });

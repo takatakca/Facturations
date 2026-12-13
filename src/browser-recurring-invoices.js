@@ -9,6 +9,7 @@ const { languageNav } = require('./browser-language');
 const { readStaffSessionCookie } = require('./staff-session-cookie');
 const { escapeHtml } = require('./dashboard-view');
 const { torontoDate } = require('./recurring-scheduler');
+const { occurrenceDate } = require('./recurring-schedule');
 const { RecurringInvoiceError } = require('./recurring-invoice-store');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -123,6 +124,8 @@ function parseCents(value) {
 function addDays(day, days) {
   const d = new Date(`${day}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
+  // Extended ISO years would otherwise be truncated to a malformed date.
+  if (d.getUTCFullYear() > 9999) throw 422;
   return d.toISOString().slice(0, 10);
 }
 
@@ -210,8 +213,16 @@ function buildCreate(params, customers) {
   const quantity = params.get('quantity');
   const cents = parseCents(params.get('price'));
   const taxable = params.get('taxable');
-  if (!customer || !FREQUENCIES.includes(frequency) || !DAY.test(start) || (end !== null && !DAY.test(end)) ||
+  if (!customer || !FREQUENCIES.includes(frequency) || !DAY.test(start) || (end !== null && (!DAY.test(end) || end < start)) ||
       !/^\d{1,2}$/.test(terms) || !/^\d{1,4}$/.test(quantity) || cents === null || ![null, '1'].includes(taxable)) throw 422;
+  // Apply the store's calendar rules before Date can normalize an impossible day.
+  try {
+    occurrenceDate(start, frequency, 0);
+    if (end !== null) occurrenceDate(end, frequency, 0);
+  } catch (error) {
+    if (error instanceof RangeError) throw 422;
+    throw error;
+  }
   return {
     customerId: customer.id, frequency, startDate: start, endDate: end,
     payload: {

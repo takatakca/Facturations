@@ -65,6 +65,33 @@ const asPdf = text => suggestExpenseDraft({
   mimeType: 'application/pdf', run: async () => text,
 });
 
+test('direct parsing never pre-fills fields from an oversized receipt prefix', () => {
+  const text = TEXT.padEnd(20000, ' ') + '\nUSD';
+  const out = parseReceiptText(text);
+  assert.deepEqual(out.fields, {
+    date: null, vendor: null, currency: null, subtotalCents: null, totalCents: null, taxes: [],
+  });
+  assert.deepEqual(out.missing, ['date', 'vendor', 'subtotalCents', 'totalCents']);
+  assert.deepEqual(parseReceiptText(TEXT.padEnd(20001, ' ')), out);
+});
+
+test('PDF extraction rejects oversized text before a missing currency or conflicting total can be hidden', async () => {
+  for (const suffix of ['\nUSD', '\nTotal 120,00', ' ']) {
+    const out = await asPdf(TEXT.padEnd(20000, ' ') + suffix);
+    assert.deepEqual(out, { status: 'OCR_FAILED', draft: null, extracted: null, booked: false, approved: false });
+  }
+});
+
+test('a complete receipt at exactly 20000 characters remains eligible for review', async () => {
+  const text = TEXT.padEnd(20000, ' ');
+  assert.deepEqual(parseReceiptText(text), parseReceiptText(TEXT));
+  const out = await asPdf(text);
+  assert.equal(out.status, 'SUGGESTION_PENDING_REVIEW');
+  assert.equal(out.draft.totalCents, 11498);
+  assert.equal(out.booked, false);
+  assert.equal(out.approved, false);
+});
+
 test('money labels require full unambiguous amounts and one consistent value per field', async () => {
   const header = 'Example Shop\n2026-12-01\n';
   for (const summary of [
@@ -132,4 +159,26 @@ test('Tesseract language fallback can exit zero with partial text and must not p
   assert.equal(spawn.mock.callCount(), 1);
   assert.equal(spawn.mock.calls[0].arguments[0], 'tesseract');
   assert.deepEqual(out, { status: 'OCR_FAILED', draft: null, extracted: null, booked: false, approved: false });
+});
+
+test('a payment label can identify a non-CAD currency outside the total line', async () => {
+  for (const line of ['Payment in XOF', 'Paid in BHD', 'Paiement en DKK', 'Pago en XOF', 'Payment  in:XOF', 'Paid in CAD / Paid in XOF']) {
+    const out = await asPdf(TEXT + '\n' + line);
+    assert.equal(out.draft, null);
+    assert.equal(out.extracted.fields.currency, null);
+  }
+  for (const line of ['Payment in CAD', 'Paid in full', 'All items', 'Payment in cash']) {
+    assert.equal((await asPdf(TEXT + '\n' + line)).status, 'SUGGESTION_PENDING_REVIEW');
+  }
+});
+
+test('a tax, currency or total line cannot supply the missing vendor', async () => {
+  for (const summary of ['Total 12.00', 'CAD\nMontant total 12.00', 'GST 1.00\nGrand total 12.00',
+    'Currency: CAD\nTotal 12.00', 'Payment in CAD\nTotal 12.00']) {
+    const out = await asPdf('2026-12-01\n' + summary);
+    assert.equal(out.draft, null);
+    assert.equal(out.extracted.fields.vendor, null);
+    assert.ok(out.extracted.missing.includes('vendor'));
+  }
+  assert.equal((await asPdf('Total Example Shop\n2026-12-01\nTotal 12.00')).draft.vendor, 'Total Example Shop');
 });

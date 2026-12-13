@@ -65,8 +65,9 @@ async function extractText({ bytes, mimeType, run = localRunner }) {
   if (!Buffer.isBuffer(bytes) || !bytes.length) throw new ReceiptOcrError('INVALID_RECEIPT_BYTES');
   const [command, args] = commandFor(mimeType);
   const text = await run(command, args, bytes);
-  if (typeof text !== 'string') throw new ReceiptOcrError('OCR_FAILED');
-  return text.slice(0, MAX_TEXT_CHARS);
+  // A truncated receipt could hide a currency marker or conflicting total.
+  if (typeof text !== 'string' || text.length > MAX_TEXT_CHARS) throw new ReceiptOcrError('OCR_FAILED');
+  return text;
 }
 
 // Consume the whole value. Matching only a numeric suffix loses a minus sign
@@ -79,7 +80,11 @@ function summaryAmount(value, isTax) {
 }
 
 const currencies = new Set(Intl.supportedValuesOf('currency'));
+const PAYMENT_CURRENCY = /\b(?:(?:payment|paid)\s+in|(?:paiement|pago)\s+en)(?:\s*:\s*|\s+)([a-z]{3})\b/gu;
 function foreignCurrency(line) {
+  for (const [, code] of line.matchAll(PAYMENT_CURRENCY)) {
+    if (code !== 'cad' && currencies.has(code.toUpperCase())) return true;
+  }
   // Reject explicit non-CAD currency markers even on a separate line.
   return /(?!\$)\p{Sc}|\b(?:usd|eur|gbp|aud|nzd|mxn|chf|cny|jpy|inr|hkd)\b|\bus\$|\$us\b/u.test(line) ||
     /^(?:currency|devise)\b[\s:]*(?!cad\b|ca\$)[a-z]{3}\b/u.test(line) ||
@@ -99,17 +104,32 @@ function findDate(text) {
   return match ? `${match[1]}-${match[2]}-${match[3]}` : null;
 }
 
+function rejectedSummary() {
+  // Do not offer partial values from a rejected summary for pre-filling.
+  return Object.freeze({
+    fields: Object.freeze({ date: null, vendor: null, currency: null, subtotalCents: null, totalCents: null, taxes: [] }),
+    missing: Object.freeze(['date', 'vendor', 'subtotalCents', 'totalCents']), reliability: 'LOW',
+  });
+}
+
 function parseReceiptText(text) {
   if (typeof text !== 'string') throw new ReceiptOcrError('INVALID_TEXT');
-  const lines = text.slice(0, MAX_TEXT_CHARS).split(/\r?\n/u).map(l => l.trim()).filter(Boolean);
+  if (text.length > MAX_TEXT_CHARS) return rejectedSummary();
+  const lines = text.split(/\r?\n/u).map(l => l.trim()).filter(Boolean);
   const found = { tps: null, tvq: null, subtotal: null, total: null };
+  let vendor = null;
   let unsafe = false;
   for (const line of lines) {
     const lower = line.normalize('NFD').replace(/[̀-ͯ]/gu, '').toLowerCase();
     if (foreignCurrency(lower)) { unsafe = true; break; }
-    if (!/\d/u.test(lower)) continue;
     // Compact only for detecting damaged labels, never for accepting amounts.
-    if (!/^(?:tps|gst|tvq|qst|soustotal|subtotal|total|montanttotal|grandtotal)/u.test(lower.replace(/[\s-]/gu, ''))) continue;
+    const summary = /\d/u.test(lower) &&
+      /^(?:tps|gst|tvq|qst|soustotal|subtotal|total|montanttotal|grandtotal)/u.test(lower.replace(/[\s-]/gu, ''));
+    if (!summary) {
+      const currencyLine = /^(?:cad$|currency\b|devise\b)/u.test(lower) || lower.match(PAYMENT_CURRENCY) !== null;
+      if (!vendor && !currencyLine && /[A-Za-z]{3}/u.test(line) && !/\d{4}/u.test(line)) vendor = line;
+      continue;
+    }
     const label = lower.match(/^(tps|gst|tvq|qst|sous[- ]?total|subtotal|total|montant total|grand total)(?=[\s:])[\s:]*/u);
     if (!label) { unsafe = true; break; }
     const field = SUMMARY_FIELDS[label[1]];
@@ -117,14 +137,7 @@ function parseReceiptText(text) {
     if (amount === null || (found[field] !== null && found[field] !== amount)) { unsafe = true; break; }
     found[field] = amount;
   }
-  if (unsafe) {
-    // Do not offer partial values from a rejected summary for pre-filling.
-    return Object.freeze({
-      fields: Object.freeze({ date: null, vendor: null, currency: null, subtotalCents: null, totalCents: null, taxes: [] }),
-      missing: Object.freeze(['date', 'vendor', 'subtotalCents', 'totalCents']), reliability: 'LOW',
-    });
-  }
-  const vendor = lines.find(l => /[A-Za-z]{3}/u.test(l) && !/\d{4}/u.test(l)) ?? null;
+  if (unsafe) return rejectedSummary();
   const date = findDate(text);
   const taxes = [];
   if (found.tps !== null) taxes.push({ code: 'TPS', cents: found.tps });

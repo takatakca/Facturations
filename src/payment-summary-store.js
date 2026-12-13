@@ -56,22 +56,35 @@ function createPaymentSummaryStore({pool,businessId}={}){
   }
   const tenant=businessId.trim();
 
-  async function getByIssuedInvoice(input){
+  async function readSummary(input,liveCheckout){
     if(!input || typeof input!=='object' || Array.isArray(input) ||
        Object.keys(input).join(',')!=='issuedInvoiceId'){
       throw new PaymentSummaryError('INVALID_PAYMENT_SUMMARY_LOOKUP');
     }
     const issuedInvoiceId=uuid(input.issuedInvoiceId,'INVALID_ISSUED_INVOICE_ID');
     const found=await pool.query(
-      `SELECT * FROM facturations_payment_evidence_summary
-        WHERE business_id=$1 AND issued_invoice_id=$2`,
+      // A verified event can coexist with synthetic rows. Check the entire provenance
+      // in the same SQL snapshot as the balance, without changing ordinary reports.
+      liveCheckout
+        ? `SELECT s.* FROM facturations_payment_evidence_summary AS s
+            WHERE s.business_id=$1 AND s.issued_invoice_id=$2
+              AND NOT EXISTS (
+                SELECT 1 FROM facturations_payment_evidence AS e
+                WHERE e.business_id=$1 AND e.issued_invoice_id=$2
+                  AND e.source_mode IS DISTINCT FROM 'VERIFIED_PROVIDER_WEBHOOK'
+              )`
+        : `SELECT * FROM facturations_payment_evidence_summary
+            WHERE business_id=$1 AND issued_invoice_id=$2`,
       [tenant,issuedInvoiceId]
     );
     if(!found.rows.length) throw new PaymentSummaryError('PAYMENT_SUMMARY_NOT_FOUND',404);
     return resultOf(found.rows[0]);
   }
 
-  return Object.freeze({getByIssuedInvoice});
+  return Object.freeze({
+    getByIssuedInvoice:input=>readSummary(input,false),
+    getForLiveCheckout:input=>readSummary(input,true),
+  });
 }
 
 module.exports={createPaymentSummaryStore,PaymentSummaryError};

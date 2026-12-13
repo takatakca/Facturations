@@ -59,3 +59,77 @@ test('default runner reports unavailable binary without throwing details', async
   const out = await suggestExpenseDraft({ businessId: 'b', receiptFingerprint: FP, bytes: PNG, mimeType: 'image/png' });
   assert.ok(['OCR_UNAVAILABLE', 'OCR_FAILED', 'INCOMPLETE_MANUAL_ENTRY_REQUIRED'].includes(out.status));
 });
+
+const asPdf = text => suggestExpenseDraft({
+  businessId: 'b', receiptFingerprint: FP, bytes: Buffer.from('synthetic'),
+  mimeType: 'application/pdf', run: async () => text,
+});
+
+test('money labels require full unambiguous amounts and one consistent value per field', async () => {
+  const header = 'Example Shop\n2026-12-01\n';
+  for (const summary of [
+    'Total -114.98', 'Total +114.98', 'Total −114.98', 'Total (114.98)', 'Total 114.98-',
+    'Subtotal -100.00\nGST -5.00\nQST -9.98\nTotal -114.98',
+    'Subtotal 1,234.56\nTotal 1,234.56', 'Total 1.234,56', 'Total 1 00.00', 'Total 114.980',
+    'Total 100.00 114.98', 'Total 100.00\nGrand total 114.98',
+    'Subtotal 90.00\nSubtotal 100.00\nTotal 90.00',
+    'Subtotal 100.00\nGST 5.00\nGST 6.00\nTotal 105.00',
+    'S ous-total 1 00,00\nTPS 5,00\nTVQ 9,98\nTotal114,98',
+    'S ous-total 100,00\nTPS 5,00\nTVQ 9,98\nTotal 114,98',
+    'S ubtotal 100.00\nTotal 100.00', 'Subtotal 100.00\nTotal100.00',
+    'Total 114.98\nTotal114.99',
+  ]) {
+    const out = await asPdf(header + summary);
+    assert.match(out.status, /_MANUAL_ENTRY_REQUIRED$/, summary);
+    assert.equal(out.draft, null, summary);
+    assert.equal(out.extracted.fields.totalCents, null, summary);
+    assert.equal(out.booked, false);
+    assert.equal(out.approved, false);
+  }
+});
+
+test('an explicit non-CAD currency is never relabeled as a CAD expense', async () => {
+  for (const summary of [
+    'Total USD 114.98', 'Total 114.98 EUR', 'Total US$114.98', 'Total 114,98 €',
+    'Currency USD\nSubtotal $100.00\nTotal $100.00', 'Devise : XOF\nTotal 114.98',
+    'USD\nTotal 114.98', 'Total 114.98\nPayment in GBP', 'XOF\nTotal 114.98',
+  ]) {
+    const out = await asPdf('Example Shop\n2026-12-01\n' + summary);
+    assert.match(out.status, /_MANUAL_ENTRY_REQUIRED$/, summary);
+    assert.equal(out.draft, null, summary);
+    assert.notEqual(out.extracted.fields.currency, 'CAD', summary);
+  }
+});
+
+test('explicit CAD, grouped spaces, tax percentages and repeated matching totals stay review-only', async () => {
+  const english = await asPdf('Example Shop\n2026-12-01\nSubtotal $100.00\nGST 5% $5.00\nQST 9.975% $9.98\nTotal CAD 114.98\nGrand Total: $114.98');
+  assert.equal(english.draft.totalCents, 11498);
+  assert.equal(english.draft.subtotalCents, 10000);
+  assert.deepEqual(english.draft.taxes, [{ code: 'TPS', cents: 500 }, { code: 'TVQ', cents: 998 }]);
+  const french = await asPdf('Épicerie Exemple\n2026-12-01\nSous-total 1 234,56 $\nMontant total : 1\u202f234,56 CAD');
+  assert.equal(french.draft.totalCents, 123456);
+  assert.equal(french.draft.status, 'DRAFT_PENDING_REVIEW');
+  assert.equal(french.draft.booked, false);
+  const shortVendor = await asPdf('XYZ\n2026-12-01\nCAD\nTotal 12.00');
+  assert.equal(shortVendor.draft.vendor, 'XYZ');
+});
+
+test('Tesseract language fallback can exit zero with partial text and must not produce a draft', async t => {
+  const { EventEmitter } = require('node:events');
+  const { PassThrough } = require('node:stream');
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(),
+  });
+  const spawn = t.mock.method(require('node:child_process'), 'spawn', () => {
+    queueMicrotask(() => {
+      child.stderr.end("Failed loading language 'fra'\nprivate diagnostic");
+      child.stdout.end(TEXT);
+      child.emit('close', 0);
+    });
+    return child;
+  });
+  const out = await suggestExpenseDraft({ businessId: 'b', receiptFingerprint: FP, bytes: PNG, mimeType: 'image/png' });
+  assert.equal(spawn.mock.callCount(), 1);
+  assert.equal(spawn.mock.calls[0].arguments[0], 'tesseract');
+  assert.deepEqual(out, { status: 'OCR_FAILED', draft: null, extracted: null, booked: false, approved: false });
+});

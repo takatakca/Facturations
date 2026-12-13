@@ -428,6 +428,22 @@ test('disposable PostgreSQL: Stripe-signed payment becomes VERIFIED evidence end
         `INSERT INTO facturations_payment_evidence (business_id,issued_invoice_id,provider_key,provider_event_id,provider_transaction_id,event_type,amount_cents,currency,occurred_at,source_mode,evidence_hash,webhook_body_sha256,verification_scheme)
          VALUES ($1,$2,'SYNTHETIC_PROCESSOR','evt-y','txn-y','PAYMENT_RECEIVED',1,'CAD',now(),'SYNTHETIC_TEST',$3,$3,'STRIPE_SIGNATURE_V1')`,
         [businessId, issued.id, 'c'.repeat(64)]), error => error.code === '23514');
+
+      // A mixed summary still says VERIFIED_PROVIDER_PRESENT. It must never price a live session.
+      const lookup = { issuedInvoiceId: issued.id };
+      const verified = await summaries.getForLiveCheckout(lookup);
+      assert.equal(verified.issuedInvoiceId, issued.id);
+      await syntheticStore.ingestSynthetic({ ...lookup, event: {
+        providerKey: 'SYNTHETIC_PROCESSOR', eventId: 'evt-' + crypto.randomUUID(),
+        providerTransactionId: 'txn-' + crypto.randomUUID(), eventType: 'PAYMENT_RECEIVED',
+        amountCents: 1, currency: 'CAD', occurredAt: '2026-09-26T16:00:00.000Z',
+      } });
+      const mixed = await summaries.getByIssuedInvoice(lookup);
+      assert.equal(mixed.proofScope, 'VERIFIED_PROVIDER_PRESENT');
+      assert.equal(mixed.balanceCents, verified.balanceCents - 1);
+      await assert.rejects(summaries.getForLiveCheckout(lookup),
+        error => error.code === 'PAYMENT_SUMMARY_NOT_FOUND');
+      assert.equal((await summaries.getForLiveCheckout({ issuedInvoiceId: issued2.id })).issuedInvoiceId, issued2.id);
     } finally {
       await new Promise(resolve => server.close(resolve));
     }

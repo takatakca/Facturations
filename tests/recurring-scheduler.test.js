@@ -59,12 +59,15 @@ test('automatic planning runs without a session, skips non-approved templates an
   const drafts = [];
   const pool = {
     async connect() {
-      return { async query(sql, v) { queries.push(sql); return { rows: [] }; }, release() {} };
+      return { async query(sql) {
+        queries.push(sql);
+        return { rows: sql.includes('AS budget') ? [{ cutoff: '2026-12-10 00:00:00+00', budget: 0 }] : [] };
+      }, release() {} };
     },
     async query(sql) { queries.push(sql); return { rows: [] }; },
   };
   const store = createRecurringInvoiceStore({
-    pool, businessId: 'biz-a', draftStore: { async createDraft(i, k) { drafts.push(k); return { id: 'd' }; } },
+    pool, businessId: 'biz-a', draftStore: { async createLinkedDraft(i, k) { drafts.push(k); return { id: 'd' }; } },
   });
   assert.deepEqual(await store.planDueDraftsAutomatic({ asOf: '2026-12-10' }), []);
   assert.equal(drafts.length, 0);

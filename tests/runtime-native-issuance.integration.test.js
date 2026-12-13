@@ -12,6 +12,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 
+const { createDeliveryAuthorizationStore } = require('../src/delivery-authorization-store');
+const { createDeliveryAttemptStore } = require('../src/delivery-attempt-store');
 const { Pool } = require('pg');
 const { createStaffAuthStore } = require('../src/staff-auth-store');
 const { createStaffInvitationStore } = require('../src/staff-invitation-store');
@@ -30,7 +32,7 @@ const GUARDS = [
 
 test('runtime role issues a FACTURATIONS invoice end to end (option C)', {
   skip: !OWNER_DATABASE || !RUNTIME_DATABASE,
-}, async () => {
+}, async (t) => {
   for (const raw of [OWNER_DATABASE, RUNTIME_DATABASE]) {
     const url = new URL(raw);
     assert.ok(['127.0.0.1', 'localhost'].includes(url.hostname));
@@ -161,6 +163,36 @@ test('runtime role issues a FACTURATIONS invoice end to end (option C)', {
     assert.equal(pdf.officialInvoiceNumber, 'FAC-1');
     assert.equal(pdf.contentSha256, issued.qualifiedDocumentSha256);
     assert.equal(pdf.pdfBytes.subarray(0, 5).toString('ascii'), '%PDF-');
+
+    // #182: characterize both known privilege failures until the separate
+    // delivery guard decision. Replace the denials with positive runtime
+    // checks when reviewed. This is NOT a successful SMTP delivery test.
+    await t.test('SMTP blocked before transport: 044 and 034 roll back independently', async () => {
+      const scope = { pool: runtimePool, businessId, provider: 'SMTP' };
+      const consents = createDeliveryAuthorizationStore(scope);
+      const input = { ...identity, qualifiedDocumentId: pdf.id, expectedRecipientEmail: email,
+        confirmation: 'SEND_ARCHIVED_PDF_SMTP' };
+      const lockDenied = guard => error => error.code === '42501' &&
+        error.where?.includes(guard + '()') && error.where.includes('FOR KEY SHARE');
+
+      // No transport is constructed, even if a privilege unexpectedly changes.
+      await assert.rejects(consents.authorize({ ...input, expectedRecipientEmail: 'other@example.test' }),
+        { code: 'RECIPIENT_MISMATCH' });
+      await assert.rejects(consents.authorize(input),
+        lockDenied('facturations_validate_delivery_authorization_hash'));
+      await assert.rejects(consents.getByQualifiedDocument({ qualifiedDocumentId: pdf.id }),
+        { code: 'DELIVERY_AUTHORIZATION_NOT_FOUND' });
+
+      // Seed only the missing synthetic prerequisite in the isolated fixture
+      // so a failure at the first guard cannot hide a failure at the second.
+      const seeded = await createDeliveryAuthorizationStore({ ...scope, pool: ownerPool }).authorize(input);
+      assert.equal(seeded.emailed, false);
+      await assert.rejects(createDeliveryAttemptStore(scope).prepare({ authorizationId: seeded.id }),
+        lockDenied('facturations_validate_delivery_attempt_lineage'));
+      const after = await ownerPool.query(
+        'SELECT id FROM facturations_delivery_attempts WHERE business_id=$1', [businessId]);
+      assert.equal(after.rowCount, 0);
+    });
   } finally {
     await runtimePool.end();
     await ownerPool.end();

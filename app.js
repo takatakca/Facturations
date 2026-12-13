@@ -44,6 +44,7 @@ const { createCustomerContactStore } = require('./src/customer-contact-store');
 const { createApprovalLedger } = require('./src/approval-ledger');
 const { createClientPortalAuthStore } = require('./src/client-portal-auth-store');
 const { createClientPortalReadStore } = require('./src/client-portal-read-store');
+const { resolveLanguage } = require('./src/browser-language');
 const { attachBrowserClientPortal } = require('./src/browser-client-portal');
 const { createReadinessProbe } = require('./src/readiness-probe');
 const { installGracefulShutdown } = require('./src/graceful-shutdown');
@@ -206,7 +207,7 @@ if (require.main === module) {
       origin: config.browserOrigin, businessId: config.businessId,
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, ledgerStore,
     });
-    attachBrowserClientPortal(server, { origin: config.browserOrigin,
+    attachBrowserClientPortal(server, { origin: config.browserOrigin, resolveLanguage,
       authStore: clientPortalAuthStore, readStore: clientPortalReadStore });
   }
   if (config.stripeWebhookSecret && pool) {

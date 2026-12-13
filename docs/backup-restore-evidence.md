@@ -1,64 +1,26 @@
 # Backup and restore evidence
 
-A backup is not considered operationally useful until restoration has been demonstrated.
+## What the automated exercise checks
 
-## Automated CI drill
+`npm run test:backup-restore` runs two independent recovery exercises against disposable PostgreSQL 16. Both require the exact local test target `facturations_test` on port 5432, disposable credentials and no application or migration connection settings. The only accepted hosts are `localhost` and `127.0.0.1`. The connection uses IPv4 loopback. URL options and fragments are rejected.
 
-`npm run test:backup-restore` is deliberately restricted to:
+1. **Synthetic business data.** The ordinary CI database contains the schema and rows created during testing. The exercise reads it without creating or replacing tables. It compares columns, constraints, indexes, triggers, views, functions, sequences, row counts and table content digests after a full restore. Each table digest covers its sorted, fixed-width row hashes, including duplicates. Equal row counts alone cannot pass when a value changes.
+2. **Migration registry and application access.** The ordinary test setup does not maintain an operator registry. The exercise builds a separate reference database using the locked migrator and records the metadata of a synthetic encrypted receipt through the application store. It checks the migration registry both before and after restore. It compares the restored schema and contents, then tests a new application role. The readiness probe must fail before grants. After the exercise applies the reviewed `ops/runtime-db-grants.sql` to the disposable recovery database, the full role preflight and readiness probe must pass. The application role must read the receipt metadata for the expected business only.
 
-- PostgreSQL on `localhost` or `127.0.0.1`;
-- port 5432;
-- database `facturations_test`;
-- disposable credentials;
-- absence of `FACTURATIONS_DATABASE_URL`.
+The source vault and restored vault use two separate private temporary directories. The drill retains the encrypted object in memory and removes the source directory before database recovery. It checks that a missing object, altered ciphertext and a keyring missing the original key are all rejected. With the original key retained alongside a new active key, the restored bytes must match the synthetic input exactly. Repeating the write must preserve the original key ID, ciphertext and database record. No user documents or configured vault keys are read.
 
-The drill:
+The exercise creates unique databases for each new target. Cleanup applies only to resources the run successfully created. A collision fails without dropping the existing database. The source business test database is never replaced. The role has a fresh random name and credential. A failed restore must be investigated, never treated as evidence of a working backup.
 
-1. creates one synthetic marker in the disposable database;
-2. captures a canonical proof of public schema structure and row counts;
-3. runs PostgreSQL 16 `pg_dump` in custom format;
-4. creates `facturations_restore_test`;
-5. restores with PostgreSQL 16 `pg_restore --exit-on-error`;
-6. verifies the synthetic marker;
-7. compares columns, constraints, indexes, triggers, views, functions, sequences and table row counts;
-8. hashes the proof with SHA-256;
-9. deletes the restored database and dump artifact.
+## Archive handling
 
-No row contents are printed to CI logs.
+The CI command runs the pinned PostgreSQL 16 tools in containers. A custom-format dump goes through authenticated AES-256-GCM encryption and decryption in memory with a disposable key. Authentication finishes before any input reaches `pg_restore`. Restoration uses a single transaction and stops at the first error. The dump is limited to 128 MiB for this exercise. No dump is written to a host directory. The archive omits ownership and privileges, so permissions are deliberately provisioned and tested separately.
 
-## What this proves
+The command reports aggregate counts, a SHA-256 proof and the result of the registry and access checks. It never prints individual rows, database URLs, keys or driver errors. Unit tests also cover altered bytes, a wrong decryption key, unchanged row counts with altered data, insertion order, cleanup after failure and preservation of an existing target.
 
-The CI evidence proves that, for the current synthetic schema and data:
+## Evidence still required in production
 
-- a logical dump can be created;
-- the dump can be restored into a fresh database;
-- important schema objects survive;
-- row counts survive;
-- a known synthetic record survives.
+These exercises use synthetic data and ephemeral keys. They cannot certify the production volume, scheduled backups, key custody, off-host copies, retention, or an actual recovery time. Never point this command at a live system. Use the private hosting and operations environment for authorized recovery.
 
-It also catches migration changes that make the current logical restore procedure fail.
+Before launch, record the responsible operator, recovery point and recovery time targets, backup version and date, protected storage location, retention policy and escalation contact. Confirm backup credentials are separate from application credentials. Verify encryption in transit and at rest, key availability, access logging and an independent copy. Keep all credentials, connection strings, documents, customer records and raw dumps out of tickets.
 
-## What this does not prove
-
-It does **not** prove production backup coverage.
-
-Before production, GROUPE TAKATAK must record and verify:
-
-- where production backups are stored;
-- encryption at rest and in transit;
-- backup credentials separated from application credentials;
-- retention policy;
-- RPO and RTO targets;
-- scheduled backup frequency;
-- off-host/off-account copy strategy;
-- access control and audit trail;
-- restore procedure into an isolated recovery environment;
-- periodic restore drills using approved non-production copies;
-- deletion/retention obligations for personal information;
-- responsible person and escalation path when a backup or restore fails.
-
-Production restore evidence must identify the backup version/date and the recovery environment without placing customer data, credentials or database dumps in GitHub.
-
-## Safety boundary
-
-The repository drill must never be relaxed to accept a production hostname or database name. A real production backup job belongs in the private hosting/operations layer, not in this public repository.
+Restore an authorized copy into an isolated recovery environment with external delivery and payment actions disabled. Confirm the registry, effective runtime permissions, readiness, data integrity and recovery timing. Restore the receipt volume and keyring separately and reconcile the files with their database records. Record the results and remaining exceptions, including any unverified privacy and retention obligations.

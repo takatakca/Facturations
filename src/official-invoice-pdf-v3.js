@@ -69,6 +69,9 @@ const LABELS = {
 
 const PRINT_WIDTH = 495; // A4, 50 pt margin on either side.
 const BODY_TOP = 724;
+// Reserve a separate header area on every continuation page for up to two
+// measured reference lines. Do not push body text into the footer margin.
+const CONTINUATION_BODY_TOP = 700;
 const BODY_BOTTOM = 80;
 
 function rows(text, font = 'F1', size = 10) {
@@ -126,8 +129,11 @@ function layout(invoice, profile, label) {
     const height = lines.reduce((sum, line) => sum + line.height, 0);
     if (height > BODY_TOP - BODY_BOTTOM) throw new OfficialInvoicePdfError('PDF_V3_BLOCK_TOO_TALL', 409);
     if (y - height < BODY_BOTTOM) {
+      if (height > CONTINUATION_BODY_TOP - BODY_BOTTOM) {
+        throw new OfficialInvoicePdfError('PDF_V3_BLOCK_TOO_TALL', 409);
+      }
       pages.push([]);
-      y = BODY_TOP;
+      y = CONTINUATION_BODY_TOP;
     }
     for (const line of lines) {
       pages.at(-1).push({ ...line, y });
@@ -200,7 +206,7 @@ function pageStream(page, index, count, label, continuationReference) {
   // never inside the body or outside the printable margin.
   if (index > 0) {
     continuationReference.forEach((line, i) => {
-      write({ text: line.text, font: 'F2', size: 9, y: 746 - 12 * i });
+      write({ text: line.text, font: 'F2', size: 9, y: 744 - 12 * i });
     });
   }
   page.forEach(write);

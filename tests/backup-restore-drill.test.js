@@ -9,6 +9,7 @@ const {
   restoredDatabaseUrl,
   adminDatabaseUrl,
   captureTableProof,
+  captureColumnProof,
   withRestoreDatabase,
   sealDump,
   openDump,
@@ -77,6 +78,39 @@ test('cleanup applies only to the unique database created by that run, including
   assert.notEqual(names[0], names[1]);
   assert.deepEqual(queries, names.flatMap(n => ['CREATE DATABASE ' + n, 'DROP DATABASE ' + n]));
 });
+
+test('the backup proof distinguishes column rules even when restored tables are empty',
+  { skip: !process.env.FACTURATIONS_TEST_DATABASE_URL }, async () => {
+    const { Client } = require('pg');
+    const target = validateTestDatabaseUrl(process.env.FACTURATIONS_TEST_DATABASE_URL);
+    const client = new Client({ connectionString: target.raw });
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      async function snapshot({ length = 64, scale = 2, mode = 'ALWAYS', offset = 1 } = {}) {
+        await client.query(`CREATE TEMP TABLE proof_columns (
+          id bigint GENERATED ${mode} AS IDENTITY,
+          marker char(${length}), amount numeric(12,${scale}),
+          derived bigint GENERATED ALWAYS AS (id + ${offset}) STORED
+        )`);
+        const { rows: [temp] } = await client.query(
+          'SELECT nspname FROM pg_catalog.pg_namespace WHERE oid=pg_my_temp_schema()');
+        const columns = await captureColumnProof(client, temp.nspname, 'proof_columns');
+        await client.query('DROP TABLE pg_temp.proof_columns');
+        assert.equal(columns.length, 4);
+        return columns;
+      }
+      const baseline = await snapshot();
+      assert.deepEqual(await snapshot(), baseline);
+      assert.notDeepEqual(await snapshot({ length: 65 }), baseline);
+      assert.notDeepEqual(await snapshot({ scale: 3 }), baseline);
+      assert.notDeepEqual(await snapshot({ mode: 'BY DEFAULT' }), baseline);
+      assert.notDeepEqual(await snapshot({ offset: 2 }), baseline);
+    } finally {
+      await client.query('ROLLBACK');
+      await client.end();
+    }
+  });
 
 test('the backup proof detects changed values with equal counts, ignores insertion order and hides data',
   { skip: !process.env.FACTURATIONS_TEST_DATABASE_URL }, async () => {

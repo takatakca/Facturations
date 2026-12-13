@@ -77,13 +77,25 @@ async function captureTableProof(pool, table, schema = 'public') {
   return { table, ...result.rows[0] };
 }
 
+// Empty tables cannot reveal changes to type modifiers, identity rules or
+// computed values through their row hashes. Keep object OIDs out of the proof.
+async function captureColumnProof(pool, schema = 'public', table = null) {
+  const result = await pool.query(`
+      SELECT c.table_name,c.column_name,c.ordinal_position,c.data_type,c.udt_name,
+             c.is_nullable,c.column_default,c.character_maximum_length,a.atttypmod,
+             c.is_identity,c.identity_generation,c.is_generated,c.generation_expression
+        FROM information_schema.columns c
+        JOIN pg_catalog.pg_namespace n ON n.nspname=c.table_schema
+        JOIN pg_catalog.pg_class t ON t.relnamespace=n.oid AND t.relname=c.table_name
+        JOIN pg_catalog.pg_attribute a ON a.attrelid=t.oid AND a.attnum=c.ordinal_position
+       WHERE c.table_schema=$1 AND ($2::text IS NULL OR c.table_name=$2)
+       ORDER BY c.table_name,c.ordinal_position
+    `, [schema, table]);
+  return result.rows;
+}
+
 async function captureDatabaseProof(pool) {
-  const columns = await pool.query(`
-      SELECT table_name,column_name,ordinal_position,data_type,udt_name,is_nullable,column_default
-        FROM information_schema.columns
-       WHERE table_schema='public'
-       ORDER BY table_name,ordinal_position
-    `);
+  const columns = await captureColumnProof(pool);
   const constraints = await pool.query(`
       SELECT c.conrelid::regclass::text AS table_name,c.conname,c.contype,
              pg_get_constraintdef(c.oid,true) AS definition
@@ -141,7 +153,7 @@ async function captureDatabaseProof(pool) {
   }
 
   return Object.freeze({
-    columns: columns.rows,
+    columns,
     constraints: constraints.rows,
     indexes: indexes.rows,
     triggers: triggers.rows,
@@ -394,5 +406,5 @@ if (require.main === module) {
 
 module.exports = {
   SOURCE_DB, RESTORE_DB, validateTestDatabaseUrl, restoredDatabaseUrl, adminDatabaseUrl,
-  captureTableProof, captureDatabaseProof, withRestoreDatabase, sealDump, openDump, runDrill,
+  captureTableProof, captureColumnProof, captureDatabaseProof, withRestoreDatabase, sealDump, openDump, runDrill,
 };

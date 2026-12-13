@@ -205,3 +205,38 @@ test('Spanish login page keeps the formal usted register used by the other pages
     assert.doesNotMatch(text, /\b(?:Accede|tu espacio|tus datos|Inténtalo)\b/);
   });
 });
+
+test('root leads only to the configured sign-in page without authenticating or forwarding secrets', async () => {
+  await withServer(async ({ base, calls }) => {
+    for (const suffix of ['', '?lang=fr', '?lang=en', '?lang=es']) {
+      const response = await fetch(base + '/' + suffix, { redirect: 'manual' });
+      assert.equal(response.status, 302);
+      assert.equal(response.headers.get('location'), '/internal/login' + suffix);
+      assert.equal(response.headers.get('cache-control'), 'private, no-store');
+      assert.equal(response.headers.get('set-cookie'), null);
+      assert.equal(await response.text(), '');
+      const page = await fetch(base + '/' + suffix, { headers: { 'Accept-Language': 'es-CA' } });
+      assert.equal(page.status, 200);
+      const lang = suffix ? suffix.slice(-2) : 'es';
+      const html = await page.text();
+      assert.ok(html.includes('<html lang="' + lang + '">'));
+      assert.ok(html.includes('action="/internal/login?lang=' + lang + '"'));
+      assert.ok(html.includes('autocomplete="one-time-code"'));
+      if (!suffix) assert.equal(page.headers.get('set-cookie'), null);
+    }
+    const head = await fetch(base + '/', { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal(await head.text(), '');
+    for (const query of ['?lang=de', '?lang=fr&lang=en', '?next=https://example.test', '?token=' + TOKEN]) {
+      const refused = await fetch(base + '/' + query, { redirect: 'manual' });
+      assert.equal(refused.status, 422);
+      assert.equal(refused.headers.get('location'), null);
+      assert.ok(!(await refused.text()).includes(TOKEN));
+    }
+    const postRoot = await fetch(base + '/', { method: 'POST', redirect: 'manual' });
+    assert.equal(postRoot.status, 405);
+    assert.equal(postRoot.headers.get('location'), null);
+    assert.equal((await fetch(base + '/unrelated')).status, 404);
+    assert.ok(Object.values(calls).every(count => count === 0));
+  });
+});

@@ -88,7 +88,7 @@ function isBefore(left, right) {
 
 function isNonRelationFromExpression(body, match) {
   const prefix = body.slice(Math.max(0, match.index - 40), match.index);
-  if (/\\bDISTINCT\\s+$/i.test(prefix)) return true;
+  if (/\bDISTINCT\s+$/i.test(prefix)) return true;
 
   const lowerBody = body.toLowerCase();
   const substringStart = lowerBody.lastIndexOf('substring(', match.index);
@@ -182,7 +182,7 @@ test('the three migration-051 SECURITY DEFINER guards remain narrowly scoped and
     assert.match(definition.header, /\bSET\s+search_path\s*=\s*pg_catalog\s*,\s*public\b/i,
       definition.name + ' must keep the reviewed search_path allowlist');
 
-    const relationMatches = [...definition.body.matchAll(/\\b(?:FROM|JOIN)\\s+([a-z_][a-z0-9_$.]*)/gi)];
+    const relationMatches = [...definition.body.matchAll(/\b(?:FROM|JOIN)\s+([a-z_][a-z0-9_$.]*)/gi)];
     const relations = relationMatches
       .filter(match => !isNonRelationFromExpression(definition.body, match))
       .map(match => match[1].toLowerCase());

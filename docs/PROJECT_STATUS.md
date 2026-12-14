@@ -79,3 +79,8 @@ Prochaines actions : revalider les workflows PR + Push du nouveau HEAD #316 apr�
 ## Correction HEAD documentaire — 2026-12-14 03:12 EST
 
 Après ajout du complément de compatibilité adaptateur/refund/RLS et de la baseline d'inventaire des privilèges runtime, le HEAD #316 est \`064050ee24a49f0a8ed22612b51bee3b4a44bf85\`. Ses huit workflows exact-head (4 pull_request + 4 push) sont QUEUED au dernier relevé; les résultats des commits antérieurs ne se transfèrent pas. Le plan identifie 58 relations accordées en SELECT dans \`ops/runtime-db-grants.sql\` (56 tables + 2 vues) comme baseline minimale, avec 2 tables MFA recovery séparées hors privilèges runtime. Aucun RLS n'est activé.
+
+
+## Revalidation exacte avant dernier relevé — 2026-12-14 03:15 EST
+
+PR #316 est OPEN/DRAFT au HEAD \`adbf420ca5c0fad2f6232ab339a78c496730e981\`. Sur ce SHA, 4 workflows pull_request et 4 push sont déclenchés : les jobs restent QUEUED/IN_PROGRESS au relevé; combined status ne retourne aucun statut consolidé. Aucun résultat d'un commit précédent ne certifie ce HEAD. Le job push MFA/PostgreSQL est le run \`49243011026\`; les autres runs sont \`49243011056\`, \`49243011107\`, \`49243011199\` et PR \`49243014595\`, \`49243014476\`, \`49243014629\`, \`49243014633\`. Cette note crée un nouveau HEAD documentaire qui devra être contrôlé séparément.

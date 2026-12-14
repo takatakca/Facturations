@@ -19,3 +19,13 @@ Les sondes planifiée et relancée en lecture seule, run [49207464800](https://g
 Le chemin de preuve fournisseur vérifié dans main est Stripe signé. Aucun adaptateur Interac vérifié ni contrat bancaire autorisé n'est attesté. L'import CSV/OFX ne rapproche que les débits contre des dépenses approuvées; les crédits entrants ne sont pas des paiements de facture dans le flux actuel. Business Request Money et l'API Instant Payments BMO nécessitent un onboarding bancaire; pour l'API BMO Interac, `ACCC` est le statut terminal documenté, pas `ACTC` ou `ACSP`.
 
 Prochaines actions : inspection READ-ONLY de la ressource Coolify et de la base dédiée par l'opérateur; confirmation du rail et onboarding par le propriétaire; puis adaptateur et tests PostgreSQL synthétiques sur documentation bancaire officielle. Aucun merge, déploiement, paiement ou courriel n'est autorisé par cette passe.
+
+
+## Revalidation indépendante — 14 décembre 2026
+
+- PR #317 [test PostgreSQL tenant/Interac](https://github.com/takatakca/Facturations/pull/317) : OPEN/DRAFT, HEAD 5bd5460f65b52fddd57f439dac03b46493846ea4, 4/4 PR + 4/4 push SUCCESS. Le test PostgreSQL réel sur base jetable passe sous Node 20 et 22; suites 734/733 pass/0 fail/1 skipped. Vérifie import concurrent idempotent, isolation de deux tenants, refus de session OWNER étrangère, crédit positif refusé côté store et trigger migration 055, aucun paiement/grand livre.
+- RLS PostgreSQL : non activée / non vérifiée. Aucune instruction ENABLE ROW LEVEL SECURITY ni CREATE POLICY trouvée dans les migrations. L'isolation testée est au niveau application/store, pas RLS.
+- Remboursements : les tests d'intégration main vérifient les événements synthétiques, la filiation, les remboursements partiels, le trop-perçu, les conflits et les protections append-only; aucun remboursement réel ni adaptateur Interac.
+- Anciennes PR : #13/#16/#17/#19 fermées et fusionnées (CI historique 2/2 PR + 2/2 push chacune); #18 fermée non fusionnée (CI historique PR + push en échec). Aucun réouverture/modification.
+- Dernière sonde planifiée main [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), job 151471954048 : HTTP_503 à 07:34:24Z; la route fautive n'est pas publiée. GET web sur racine, /health et /ready inaccessibles; aucune preuve SHA servi. Toujours NOT LIVE-CERTIFIED / NO-GO.
+- Revue concurrentielle officielle Canada actualisée le 14 décembre dans COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md. Aucun accès bancaire/fournisseur demandé.

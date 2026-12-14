@@ -132,7 +132,7 @@ test('approval lookup validates draft id and returns minimized status', async ()
     emailed: false,
     paid: false,
   });
-  assert.deepEqual(seen[0].params, [BUSINESS, '22222222-2222-4222-8222-222222222222']);
+  assert.deepEqual(seen[2].params, [BUSINESS, '22222222-2222-4222-8222-222222222222']);
   await assert.rejects(
     () => ledger.getApprovalByDraftId('not-a-uuid'),
     error => error instanceof ApprovalLedgerError && error.code === 'INVALID_DRAFT_ID'

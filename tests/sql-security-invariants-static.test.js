@@ -188,7 +188,7 @@ test('the locked migration inventory covers the reviewed 001–060 baseline with
   assert.equal(new Set(prefixes).size, prefixes.length, 'migration sequence numbers must be unique');
   assert.deepEqual(actualFiles, lockedFiles, 'db/ migration files must match the integrity lock exactly');
 
-  for (let number = 1; number <= 60; number += 1) {
+  for (let number = 1; number <= lock.lockedThrough; number += 1) {
     const prefix = String(number).padStart(3, '0');
     const file = lock.migrations.find(item => item.file.startsWith(prefix + '_'))?.file;
     assert.ok(file, 'migration ' + prefix + ' is missing from the integrity lock');

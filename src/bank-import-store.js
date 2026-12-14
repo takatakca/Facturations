@@ -96,6 +96,34 @@ function createBankImportStore({pool,businessId}={}){
     return Object.freeze({transactions:transactions.rows,expenses:expenses.rows});
   }
 
+  async function getImportSummary({sessionToken,ownerId,importId}={}){
+    const access={sessionToken,ownerId};validateAccess(access);
+    if(typeof importId!=='string'||!UUID.test(importId)){
+      throw new BankImportStoreError('INVALID_IMPORT_ID');
+    }
+    const digest=crypto.createHash('sha256').update(sessionToken,'utf8').digest();
+    const owner=await pool.query(
+      "SELECT 1 FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'",
+      [tenant,ownerId,digest]);
+    if(!owner.rows.length)throw new BankImportStoreError('OWNER_AUTH_REQUIRED',403);
+    const found=await pool.query(
+      `SELECT i.id,i.accepted_count,i.rejected_count,
+              count(t.id)::int AS persisted_count
+         FROM facturations_bank_imports i
+         LEFT JOIN facturations_bank_transactions t
+           ON t.business_id=i.business_id AND t.bank_import_id=i.id
+        WHERE i.business_id=$1 AND i.id=$2
+        GROUP BY i.id,i.accepted_count,i.rejected_count`,
+      [tenant,importId.toLowerCase()]);
+    if(!found.rows.length)throw new BankImportStoreError('IMPORT_NOT_FOUND',404);
+    return Object.freeze({
+      id:found.rows[0].id,
+      accepted:Number(found.rows[0].accepted_count),
+      rejected:Number(found.rows[0].rejected_count),
+      persisted:Number(found.rows[0].persisted_count),
+    });
+  }
+
   async function reconcile({sessionToken,ownerId,bankTransactionId,expenseDraftId}={}){
     const access={sessionToken,ownerId};validateAccess(access);
     if(typeof bankTransactionId!=='string'||!UUID.test(bankTransactionId)||typeof expenseDraftId!=='string'||!UUID.test(expenseDraftId)){
@@ -125,6 +153,6 @@ function createBankImportStore({pool,businessId}={}){
     });
   }
 
-  return Object.freeze({importCsv,listForReconciliation,reconcile});
+  return Object.freeze({importCsv,listForReconciliation,getImportSummary,reconcile});
 }
 module.exports={createBankImportStore,BankImportStoreError,MAX_IMPORT_BYTES};

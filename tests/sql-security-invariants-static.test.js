@@ -276,7 +276,7 @@ test('SECURITY DEFINER declaration scanning handles nested and quoted parameter 
   const fixtureSql = [
     'CREATE OR REPLACE FUNCTION public.synthetic_guard(',
     '  p_amount numeric(12, 2),',
-    '  p_metadata jsonb DEFAULT \\'{"note":"parentheses (are data)"}\\'::jsonb',
+    '  p_metadata jsonb DEFAULT \'{"note":"parentheses (are data)"}\'::jsonb',
     ') RETURNS integer LANGUAGE plpgsql SECURITY DEFINER',
     'SET search_path = pg_catalog, public AS $synthetic$',
     'BEGIN RETURN 1; END;',

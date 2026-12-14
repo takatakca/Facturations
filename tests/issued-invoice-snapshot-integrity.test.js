@@ -40,8 +40,9 @@ test('official PDF render fails closed when issued snapshot no longer matches re
   let rolledBack=false;
   let released=false;
   const client={
-    async query(sql){
+    async query(sql,params){
       if(sql==='BEGIN') return {rows:[]};
+      if(sql.includes("set_config('app.business_id'")) return {rows:[{business_id:params[0]}]};
       if(sql==='ROLLBACK'){rolledBack=true;return {rows:[]};}
       if(sql.includes('FROM facturations_issued_invoices')){
         return {rows:[{

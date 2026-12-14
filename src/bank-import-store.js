@@ -4,6 +4,7 @@ const crypto=require('node:crypto');
 const {parseBankCsv}=require('./bank-csv-import');
 const {looksLikeOfx,ofxToCsv}=require('./bank-ofx-import');
 const {suggestBankMatch}=require('./expense-draft');
+const {withTenantTransaction}=require('./tenant-transaction');
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
@@ -14,7 +15,7 @@ class BankImportStoreError extends Error{
 }
 
 function createBankImportStore({pool,businessId}={}){
-  if(!pool||typeof pool.connect!=='function'||typeof pool.query!=='function')throw new TypeError('Dedicated PostgreSQL pool required');
+  if(!pool||typeof pool.connect!=='function')throw new TypeError('Dedicated PostgreSQL pool required');
   if(typeof businessId!=='string'||!businessId.trim()||businessId.trim().length>200)throw new TypeError('Dedicated business ID required');
   const tenant=businessId.trim();
 
@@ -31,12 +32,7 @@ function createBankImportStore({pool,businessId}={}){
       [tenant,a.ownerId,digest]);
     if(r.rows.length!==1)throw new BankImportStoreError('OWNER_AUTH_REQUIRED',403);
   }
-  async function transaction(work){
-    const c=await pool.connect();let begun=false;
-    try{await c.query('BEGIN');begun=true;const v=await work(c);await c.query('COMMIT');return v;}
-    catch(e){if(begun){try{await c.query('ROLLBACK');}catch{}}throw e;}
-    finally{c.release();}
-  }
+  async function transaction(work){return withTenantTransaction(pool,tenant,work);}
 
   async function importCsv({sessionToken,ownerId,csv}={}){
     const access={sessionToken,ownerId};validateAccess(access);
@@ -81,19 +77,19 @@ function createBankImportStore({pool,businessId}={}){
   async function listForReconciliation(access){
     validateAccess(access);
     const digest=crypto.createHash('sha256').update(access.sessionToken,'utf8').digest();
-    const owner=await pool.query(
-      "SELECT 1 FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'",
-      [tenant,access.ownerId,digest]);
-    if(!owner.rows.length)throw new BankImportStoreError('OWNER_AUTH_REQUIRED',403);
-    const [transactions,expenses]=await Promise.all([
-      pool.query(
+    return withTenantTransaction(pool,tenant,async client=>{
+      const owner=await client.query(
+        "SELECT 1 FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'",
+        [tenant,access.ownerId,digest]);
+      if(!owner.rows.length)throw new BankImportStoreError('OWNER_AUTH_REQUIRED',403);
+      const transactions=await client.query(
         'SELECT t.id,t.transaction_date::text AS date,t.description,t.amount_cents,t.currency,i.imported_at FROM facturations_bank_transactions t JOIN facturations_bank_imports i ON i.business_id=t.business_id AND i.id=t.bank_import_id LEFT JOIN facturations_bank_reconciliations r ON r.business_id=t.business_id AND r.bank_transaction_id=t.id WHERE t.business_id=$1 AND r.id IS NULL ORDER BY t.transaction_date DESC,t.id LIMIT 200',
-        [tenant]),
-      pool.query(
+        [tenant]);
+      const expenses=await client.query(
         "SELECT d.id,d.expense_date::text AS date,d.vendor,d.total_cents,d.currency FROM facturations_expense_drafts d JOIN facturations_expense_reviews v ON v.business_id=d.business_id AND v.expense_draft_id=d.id WHERE d.business_id=$1 AND v.decision='APPROVED_FOR_ENTRY_REVIEW' AND NOT EXISTS (SELECT 1 FROM facturations_bank_reconciliations r WHERE r.business_id=d.business_id AND r.expense_draft_id=d.id) ORDER BY d.expense_date DESC,d.id LIMIT 200",
-        [tenant]),
-    ]);
-    return Object.freeze({transactions:transactions.rows,expenses:expenses.rows});
+        [tenant]);
+      return Object.freeze({transactions:transactions.rows,expenses:expenses.rows});
+    });
   }
 
   async function reconcile({sessionToken,ownerId,bankTransactionId,expenseDraftId}={}){

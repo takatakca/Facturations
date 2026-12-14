@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const DATABASE = process.env.FACTURATIONS_TEST_DATABASE_URL;
 const DATE = '2026-12-14';
 const DESCRIPTION = 'PAPETERIE SYNTHETIQUE';
-const CSV = `date,description,amount\\n${DATE},${DESCRIPTION},114.98\\n`;
+const CSV = `date,description,amount\n${DATE},${DESCRIPTION},114.98\n`;
 const CONFIRMED_FIELDS = ['date', 'vendor', 'subtotalCents', 'taxes', 'totalCents'];
 
 async function createSyntheticOwner({ pool, businessId, label }) {

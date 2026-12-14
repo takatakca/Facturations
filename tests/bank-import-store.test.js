@@ -11,11 +11,13 @@ function fakePool(){
  const calls=[];let prior=false;
  const client={async query(sql,values=[]){
   calls.push({sql,values});
+  if(sql.includes("set_config('app.business_id'"))return {rows:[{business_id:values[0]}]};
   if(['BEGIN','COMMIT','ROLLBACK'].includes(sql))return {rows:[]};
   if(sql.includes('facturations_staff_sessions'))return {rows:[{id:OWNER}]};
   if(sql.includes('SELECT id,accepted_count,rejected_count FROM facturations_bank_imports'))return {rows:prior?[{id:BANK,accepted_count:1,rejected_count:0}]:[]};
   if(sql.includes('INSERT INTO facturations_bank_imports')){prior=true;return {rows:[{id:BANK}]};}
   if(sql.includes('INSERT INTO facturations_bank_transactions'))return {rows:[{id:'44444444-4444-4444-8444-444444444444'}]};
+  if(sql.includes('FROM facturations_bank_transactions t'))return {rows:[{id:BANK,date:'2026-12-01',description:'PAPETERIE EXEMPLE',amount_cents:'-11498',currency:'CAD'}]};
   if(sql.includes('FROM facturations_bank_transactions WHERE'))return {rows:[{id:BANK,date:'2026-12-01',description:'PAPETERIE EXEMPLE',amount_cents:'-11498'}]};
   if(sql.includes('FROM facturations_expense_drafts d'))return {rows:[{id:EXPENSE,date:'2026-12-01',vendor:'Papeterie Exemple',total_cents:'11498',currency:'CAD',decision:'APPROVED_FOR_ENTRY_REVIEW'}]};
   if(sql.includes('INSERT INTO facturations_bank_reconciliations'))return {rows:[{id:'55555555-5555-4555-8555-555555555555',reconciled_at:'2026-12-09T12:00:00Z'}]};
@@ -40,6 +42,16 @@ test('rejects malformed bank CSV before persistence',async()=>{
  const f=fakePool(),store=createBankImportStore({pool:f.pool,businessId:'biz-a'});
  await assert.rejects(()=>store.importCsv({sessionToken:TOKEN,ownerId:OWNER,csv:'bad'}),{code:'MISSING_COLUMNS'});
  assert.ok(!f.calls.some(c=>c.sql.includes('INSERT INTO facturations_bank_imports')));
+});
+test('lists reconciliation candidates inside one authenticated tenant transaction',async()=>{
+ const f=fakePool(),store=createBankImportStore({pool:f.pool,businessId:'biz-a'});
+ const result=await store.listForReconciliation({sessionToken:TOKEN,ownerId:OWNER});
+ assert.equal(result.transactions.length,1);
+ assert.equal(result.expenses.length,1);
+ assert.equal(f.calls.filter(c=>c.sql==='BEGIN').length,1);
+ assert.equal(f.calls.filter(c=>c.sql==='COMMIT').length,1);
+ assert.equal(f.calls.filter(c=>c.sql.includes("set_config('app.business_id'")).length,1);
+ assert.ok(f.calls.filter(c=>c.values?.[0]==='biz-a').length>=3);
 });
 test('reconciles only an approved expense with matching amount, date and vendor evidence',async()=>{
  const f=fakePool(),store=createBankImportStore({pool:f.pool,businessId:'biz-a'});

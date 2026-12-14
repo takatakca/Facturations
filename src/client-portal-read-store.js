@@ -4,6 +4,10 @@ const crypto=require('node:crypto');
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
+const FINANCIAL_STATES=new Set([
+  'NO_EVIDENCE','UNPAID','PARTIALLY_PAID','PAID','OVERPAID','FULLY_REFUNDED','REFUND_EXCEEDS_PAYMENTS',
+]);
+const PROOF_SCOPES=new Set(['NONE','SYNTHETIC_ONLY','VERIFIED_PROVIDER_PRESENT']);
 
 class ClientPortalReadError extends Error{
   constructor(code,statusCode=422){
@@ -28,6 +32,24 @@ function money(value,code){
   if(!Number.isSafeInteger(n)) throw new ClientPortalReadError(code,503);
   return n;
 }
+function paymentResult(row){
+  const financialState=row.financial_state;
+  const proofScope=row.proof_scope;
+  const externallyVerified=row.has_verified_provider_evidence===true;
+  if(!FINANCIAL_STATES.has(financialState) || !PROOF_SCOPES.has(proofScope) ||
+     (proofScope==='VERIFIED_PROVIDER_PRESENT')!==externallyVerified){
+    throw new ClientPortalReadError('PORTAL_PAYMENT_STATE_INVALID',503);
+  }
+  return Object.freeze({
+    paidCents:money(row.paid_cents,'INVALID_PORTAL_PAID_TOTAL'),
+    refundedCents:money(row.refunded_cents,'INVALID_PORTAL_REFUND_TOTAL'),
+    netPaidCents:money(row.net_paid_cents,'INVALID_PORTAL_NET_TOTAL'),
+    balanceCents:money(row.balance_cents,'INVALID_PORTAL_BALANCE_TOTAL'),
+    financialState,
+    proofScope,
+    externallyVerified,
+  });
+}
 function invoiceResult(row){
   const snapshot=row.issued_snapshot;
   if(!snapshot || typeof snapshot!=='object' || snapshot.currency!=='CAD' ||
@@ -44,15 +66,7 @@ function invoiceResult(row){
     totalCents:snapshot.totalCents,
     qualifiedDocumentSha256:row.qualified_document_sha256,
     publishedAt:row.authorized_at instanceof Date ? row.authorized_at.toISOString() : row.authorized_at,
-    payment:Object.freeze({
-      paidCents:money(row.paid_cents,'INVALID_PORTAL_PAID_TOTAL'),
-      refundedCents:money(row.refunded_cents,'INVALID_PORTAL_REFUND_TOTAL'),
-      netPaidCents:money(row.net_paid_cents,'INVALID_PORTAL_NET_TOTAL'),
-      balanceCents:money(row.balance_cents,'INVALID_PORTAL_BALANCE_TOTAL'),
-      financialState:row.financial_state,
-      proofScope:row.proof_scope,
-      externallyVerified:row.has_verified_provider_evidence===true,
-    }),
+    payment:paymentResult(row),
   });
 }
 

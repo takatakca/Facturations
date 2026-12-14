@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const { previewDraft, DraftValidationError } = require('./draft-preview');
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -40,7 +41,7 @@ function validateSubmission(input) {
 }
 
 function createWorkspaceSubmissionStore({ pool, businessId }) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
@@ -53,12 +54,9 @@ function createWorkspaceSubmissionStore({ pool, businessId }) {
   async function submit(input) {
     const fields = validateSubmission(input);
     const digest = crypto.createHash('sha256').update(fields.sessionToken, 'utf8').digest();
-    let client, inTransaction = false;
     try {
-      client = await pool.connect();
-      await client.query('BEGIN');
-      inTransaction = true;
-      const active = await client.query(
+      return await withTenantTransaction(pool, tenant, async client => {
+        const active = await client.query(
         `SELECT u.id FROM facturations_staff_sessions s
            JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id
           WHERE s.business_id=$1 AND s.token_hash=$2 AND s.revoked_at IS NULL
@@ -87,8 +85,6 @@ function createWorkspaceSubmissionStore({ pool, businessId }) {
       );
       if (prior.rows.length) {
         if (prior.rows[0].revision !== fields.expectedRevision) throw new SubmissionError('ALREADY_SUBMITTED', 409);
-        await client.query('COMMIT');
-        inTransaction = false;
         return Object.freeze({ draftId: prior.rows[0].draft_id, revision: workspace.revision,
           status: 'DRAFT', created: false, issued: false, waveSynced: false, emailed: false });
       }
@@ -123,18 +119,12 @@ function createWorkspaceSubmissionStore({ pool, businessId }) {
          VALUES ($1,$2,$3,$4,$5)`,
         [tenant, workspace.id, workspace.revision, draftId, ownerId]
       );
-      await client.query('COMMIT');
-      inTransaction = false;
-      return Object.freeze({ draftId, revision: workspace.revision,
-        status: 'DRAFT', created: true, issued: false, waveSynced: false, emailed: false });
+        return Object.freeze({ draftId, revision: workspace.revision,
+          status: 'DRAFT', created: true, issued: false, waveSynced: false, emailed: false });
+      });
     } catch (error) {
-      if (client && inTransaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve the original failure. */ }
-      }
       if (error instanceof SubmissionError || error instanceof DraftValidationError) throw error;
       throw new SubmissionError('STORAGE_UNAVAILABLE', 503);
-    } finally {
-      if (client) client.release();
     }
   }
   return Object.freeze({ submit });

@@ -138,12 +138,12 @@ GO uniquement après preuve horodatée et cohérente des domaines autorisés, TL
 
 ### 7.1 Frontière réelle de l'adaptateur
 
-Relecture au SHA main \`f5d6f0302686dcbcd67dbb57a150359bf9735703\` :
+Relecture au SHA main `f5d6f0302686dcbcd67dbb57a150359bf9735703` :
 
-- \`src/payment-evidence-store.js\` n'expose que \`ingestSynthetic\` et \`ingestVerifiedStripe\`; la fonction générique \`ingest\` reste privée. \`ingestVerifiedStripe\` exige \`providerKey=STRIPE\`, \`STRIPE_SIGNATURE_V1\` et le SHA-256 du corps brut.
-- \`db/046_verified_stripe_payment_evidence.sql\` n'autorise \`VERIFIED_PROVIDER_WEBHOOK\` que pour \`provider_key=STRIPE\`, avec hash et schéma Stripe. Un adaptateur Interac ne peut donc ni réutiliser le chemin Stripe ni simplement changer \`providerKey\`.
-- Le store exige actuellement une facture \`ISSUED_CONFIRMED\` dont \`facturations_issued_invoices.provider='WAVE'\`. Ici \`provider\` désigne l'émetteur de facture, pas le rail d'encaissement. Ces deux dimensions doivent rester distinctes.
-- Le normaliseur accepte uniquement \`PAYMENT_RECEIVED\` et \`REFUND_ISSUED\`, en CAD et centimes positifs. Il ne porte pas de référence de compte bancaire, statut de règlement/finalité, bénéficiaire ou identifiant de compte marchand. Un adaptateur dédié doit authentifier et classifier ces éléments avant normalisation.
+- `src/payment-evidence-store.js` n'expose que `ingestSynthetic` et `ingestVerifiedStripe`; la fonction générique `ingest` reste privée. `ingestVerifiedStripe` exige `providerKey=STRIPE`, `STRIPE_SIGNATURE_V1` et le SHA-256 du corps brut.
+- `db/046_verified_stripe_payment_evidence.sql` n'autorise `VERIFIED_PROVIDER_WEBHOOK` que pour `provider_key=STRIPE`, avec hash et schéma Stripe. Un adaptateur Interac ne peut donc ni réutiliser le chemin Stripe ni simplement changer `providerKey`.
+- Le store exige actuellement une facture `ISSUED_CONFIRMED` dont `facturations_issued_invoices.provider='WAVE'`. Ici `provider` désigne l'émetteur de facture, pas le rail d'encaissement. Ces deux dimensions doivent rester distinctes.
+- Le normaliseur accepte uniquement `PAYMENT_RECEIVED` et `REFUND_ISSUED`, en CAD et centimes positifs. Il ne porte pas de référence de compte bancaire, statut de règlement/finalité, bénéficiaire ou identifiant de compte marchand. Un adaptateur dédié doit authentifier et classifier ces éléments avant normalisation.
 - Idempotence existante : migration 023, unicité (tenant, fournisseur, ID événement); migration 030, unicité (tenant, fournisseur, ID transaction, type); migration 031, FK composite de la preuve de remboursement; migration 033, garde DB même facture/type paiement/fournisseur. Le contrat bancaire doit définir la portée des IDs. S'ils sont uniques seulement par compte, le schéma devra intégrer une référence de compte opaque/hashée dans les clés.
 - La migration 044 calcule un hash canonique v1 sur les champs actuels. Toute extension de provenance (compte, statut, bénéficiaire, rail) exige une version additive du hash, sans réécrire les preuves v1 ni modifier les migrations verrouillées 001–060.
 
@@ -151,7 +151,7 @@ Avant code : confirmer institution/produit exact, entité et compte bénéficiai
 
 ### 7.2 Remboursements — couverture actuelle et trous de tests
 
-Le test PostgreSQL synthétique \`tests/payment-evidence-store.integration.test.js\` couvre déjà : rejeu séquentiel idempotent, conflit d'ID événement, réutilisation d'ID transaction, parent absent, remboursement partiel, anomalie \`REFUND_EXCEEDS_PAYMENTS\`, filiation inter-facture refusée, parent de type remboursement refusé par trigger DB, isolation tenant et immutabilité append-only.
+Le test PostgreSQL synthétique `tests/payment-evidence-store.integration.test.js` couvre déjà : rejeu séquentiel idempotent, conflit d'ID événement, réutilisation d'ID transaction, parent absent, remboursement partiel, anomalie `REFUND_EXCEEDS_PAYMENTS`, filiation inter-facture refusée, parent de type remboursement refusé par trigger DB, isolation tenant et immutabilité append-only.
 
 Tests d'acceptation encore à préparer (aucun n'est déclaré exécuté ici) :
 
@@ -159,19 +159,19 @@ Tests d'acceptation encore à préparer (aucun n'est déclaré exécuté ici) :
 2. Même ID d'événement avec payload différent : conflit/quarantaine; même ID transaction avec événement différent : conflit atomique sous concurrence.
 3. Mapping de compte absent, ambigu ou lié à un autre tenant; mauvais bénéficiaire, référence facture, devise ou montant : aucun rapprochement.
 4. Statuts pending/non terminaux et statuts inconnus : aucune preuve de paiement. Pour BMO Instant Payments seulement, ACTC/ACSP restent non terminaux et ACCC signifie crédit bénéficiaire complété; ne pas transposer ces codes à Business Request Money.
-5. Remboursement reçu avant paiement : le store retourne actuellement \`REFUND_PAYMENT_EVIDENCE_REQUIRED\` (409). \`facturations_stripe_pending_reversals\` est Stripe-only; ne pas le réutiliser sans contrat.
-6. Plusieurs remboursements partiels concurrents, remboursement total, dépassement, échec/annulation et reversal. Préserver \`REFUND_EXCEEDS_PAYMENTS\` comme anomalie explicite; aucun plafonnement silencieux.
+5. Remboursement reçu avant paiement : le store retourne actuellement `REFUND_PAYMENT_EVIDENCE_REQUIRED` (409). `facturations_stripe_pending_reversals` est Stripe-only; ne pas le réutiliser sans contrat.
+6. Plusieurs remboursements partiels concurrents, remboursement total, dépassement, échec/annulation et reversal. Préserver `REFUND_EXCEEDS_PAYMENTS` comme anomalie explicite; aucun plafonnement silencieux.
 7. Si le rail n'offre pas de remboursement natif, traiter le remboursement comme paiement sortant distinct, avec approbation OWNER et preuve séparée liée au paiement initial; ne pas muter l'encaissement.
 8. Rollback SQL après insertion partielle, retry après timeout et vérification qu'une notification/import ne change ni le statut facture ni le grand livre.
 
 ### 7.3 RLS — prérequis d'architecture
 
-- \`src/config.js\` couple \`FACTURATIONS_DATABASE_URL\` et \`FACTURATIONS_BUSINESS_ID\`; les stores reçoivent un \`businessId\` fixe à la construction. L'architecture observée est une instance dédiée par entreprise, pas un sélecteur de tenant libre par requête. Le contexte RLS doit venir de configuration/session validée, jamais du corps HTTP.
-- Des lectures paiement utilisent encore \`pool.query\` : \`listByIssuedInvoice\`, \`findIssuedInvoiceByPaymentTransaction\`, \`hasEvidenceForTransaction\`, \`listPendingStripeReversals\` et \`payment-summary-store.getByIssuedInvoice\`; le store bancaire a aussi des lectures directes. \`set_config(..., true)\` ne s'applique qu'au même client et à la même transaction. Inventorier/refactorer ces chemins avant RLS.
-- Modèle candidat : transaction sur un seul client, contexte \`app.business_id\` transaction-local issu de l'identité serveur, toutes les requêtes sur ce client, puis COMMIT/ROLLBACK. Tester pool A → B → A et le rollback.
-- Limite : le rôle runtime peut modifier un GUC personnalisé. Ce mécanisme évite des oublis de prédicat, mais ne bloque pas seul une injection SQL arbitraire. Pour une frontière plus forte, évaluer une fonction \`SECURITY DEFINER\` à \`search_path\` fixe validant une session signée, ou des rôles DB séparés; revue dédiée obligatoire.
-- Activer et forcer RLS uniquement sur les tables tenant-scoped, avec \`USING\` et \`WITH CHECK\`; contexte absent/vide = refus; runtime non-owner/non-superuser/\`BYPASSRLS=false\`; rôle migration séparé. Auditer vues, fonctions \`SECURITY DEFINER\`, triggers et tâches de fond.
-- Toute migration éventuelle serait additive après 060 (061+), après inventaire automatisé de toutes les tables \`business_id\` et tests PostgreSQL sous le vrai rôle runtime. Aucune migration RLS n'est créée ici.
+- `src/config.js` couple `FACTURATIONS_DATABASE_URL` et `FACTURATIONS_BUSINESS_ID`; les stores reçoivent un `businessId` fixe à la construction. L'architecture observée est une instance dédiée par entreprise, pas un sélecteur de tenant libre par requête. Le contexte RLS doit venir de configuration/session validée, jamais du corps HTTP.
+- Des lectures paiement utilisent encore `pool.query` : `listByIssuedInvoice`, `findIssuedInvoiceByPaymentTransaction`, `hasEvidenceForTransaction`, `listPendingStripeReversals` et `payment-summary-store.getByIssuedInvoice`; le store bancaire a aussi des lectures directes. `set_config(..., true)` ne s'applique qu'au même client et à la même transaction. Inventorier/refactorer ces chemins avant RLS.
+- Modèle candidat : transaction sur un seul client, contexte `app.business_id` transaction-local issu de l'identité serveur, toutes les requêtes sur ce client, puis COMMIT/ROLLBACK. Tester pool A → B → A et le rollback.
+- Limite : le rôle runtime peut modifier un GUC personnalisé. Ce mécanisme évite des oublis de prédicat, mais ne bloque pas seul une injection SQL arbitraire. Pour une frontière plus forte, évaluer une fonction `SECURITY DEFINER` à `search_path` fixe validant une session signée, ou des rôles DB séparés; revue dédiée obligatoire.
+- Activer et forcer RLS uniquement sur les tables tenant-scoped, avec `USING` et `WITH CHECK`; contexte absent/vide = refus; runtime non-owner/non-superuser/`BYPASSRLS=false`; rôle migration séparé. Auditer vues, fonctions `SECURITY DEFINER`, triggers et tâches de fond.
+- Toute migration éventuelle serait additive après 060 (061+), après inventaire automatisé de toutes les tables `business_id` et tests PostgreSQL sous le vrai rôle runtime. Aucune migration RLS n'est créée ici.
 
 ### 7.4 Revalidation concurrentielle — sources officielles Canada
 

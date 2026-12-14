@@ -172,11 +172,13 @@ async function cdpPage(binary, html, label) {
     return expected.length;
   } finally {
     kill();
-    await Promise.race([
-      new Promise(resolve=>child.once('close',resolve)),
-      sleep(1000),
-    ]);
-    rmSync(dir,{recursive:true,force:true});
+    if (child.exitCode===null && child.signalCode===null) {
+      await Promise.race([
+        new Promise(resolve=>child.once('close',resolve)),
+        sleep(5000),
+      ]);
+    }
+    rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:100});
   }
 }
 async function checkKeyboardFocus(binary) {

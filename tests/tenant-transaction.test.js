@@ -60,7 +60,7 @@ test('tenant transaction rolls back and releases the connection when work fails'
   );
   assert.deepEqual(fake.calls.map(call => call.sql), [
     'BEGIN',
-    "SELECT set_config('app.business_id', $1, true) AS business_id',
+    "SELECT set_config('app.business_id', $1, true) AS business_id",
     'ROLLBACK',
   ]);
   assert.equal(fake.released, 1);

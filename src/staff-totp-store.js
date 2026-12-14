@@ -44,7 +44,7 @@ function oneTimeCode(secret, step) {
 // enrollment ceremony with secure secret delivery, not a public API or an email log.
 // The encryption key must be a separately stored random 32-byte server secret.
 function createStaffTotpStore({ pool, businessId, encryptionKeyHex, now = Date.now }) {
-  if (!pool || typeof pool.connect !== 'function') throw new TypeError('Dedicated PostgreSQL pool required');
+  if (!pool || (typeof pool.connect !== 'function' && typeof pool.query !== 'function')) throw new TypeError('Dedicated PostgreSQL pool required');
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
     throw new TypeError('Dedicated business ID required');
   }

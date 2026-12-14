@@ -209,3 +209,15 @@ Lecture seule de \`ops/runtime-db-grants.sql\` au main \`f5d6f0302686dcbcd67dbb5
 - Avant une migration : extraire automatiquement toutes les tables avec colonne \`business_id\` de l'intégralité du schéma 001–060; classifier tables tenant-scoped vs globales; rapprocher la liste du script de grants, des FK composites, vues, triggers, fonctions et séquences; échouer si une relation tenant-scoped n'a pas de politique testée. Les 58 relations runtime sont un point de départ, pas une certification de couverture.
 
 Aucun rôle, privilège, vue, table ou politique n'a été modifié.
+
+
+### 7.6 Étendue du refactor RLS — recherche statique des accès SQL
+
+Recherche GitHub au main \`f5d6f0302686dcbcd67dbb57a150359bf9735703\` :
+
+- Le motif \`pool.query(\` apparaît dans 99 fichiers retournés : 40 modules \`src/\`, 7 scripts et 52 tests. Le motif \`pool.connect()\` apparaît dans 36 fichiers : 31 modules \`src/\`, un script et quatre tests.
+- Les modules source repérés pour \`pool.query\` comprennent : \`approval-ledger\`, \`dashboard-store\`, \`readiness-probe\`, \`receipt-file-store\`, \`login-attempt-limit\`, \`staff-auth-store\`, \`integration-replay-guard\`, \`customer-directory\`, \`integration-issuance-read-store\`, \`bank-import-store\`, \`client-portal-read-store\`, \`smtp-delivery\`, \`payment-evidence-store\`, \`client-portal-auth-store\`, \`payment-summary-store\`, \`email-evidence-summary-store\`, \`recent-workspace-store\`, \`draft-store\`, \`issuer-profile-store\`, \`staff-totp-store\`, \`customer-contact-store\`, \`staff-invitation-store\`, \`expense-review-store\`, \`draft-approval-store\`, \`mfa-recovery-store\`, \`postgres-runtime-security\`, \`delivery-receipt-store\`, \`browser-submitted-workspace-guard\`, \`issued-invoice-registry\`, \`delivery-attempt-store\`, \`invoice-issuer-binding-store\`, \`issuance-authorization-store\`, \`recurring-invoice-store\`, \`issued-invoice-document-store\`, \`delivery-authorization-store\`, \`native-invoice-issuance\`, \`email-provider-evidence-store\`, \`client-portal-publication-store\`, \`provider-issuance-attempt-store\` et \`qualified-invoice-document-store\`.
+- Ces résultats sont une recherche de motifs, pas une preuve que chaque module touche une table tenant-scoped. Il faut classifier chaque requête par table, identité, transaction et rôle SQL. Les modules qui ont déjà \`pool.connect()\` ne sont pas automatiquement compatibles RLS : ils doivent poser le contexte sur le même client avant la première lecture tenant.
+- Étape préalable à toute migration : bâtir une matrice \`module → relation → opération SELECT/INSERT/UPDATE/DELETE → tenant source → rôle → transaction\`; couvrir aussi les scripts, les jobs, les vues, les fonctions et les chemins de readiness. Refuser l'activation si une requête tenant reste sur un client hors contexte.
+
+Cette recherche n'a modifié aucun code ni exécuté de requête sur la base.

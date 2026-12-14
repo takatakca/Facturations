@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createBankImportStore } = require('../src/bank-import-store');
+const { parseBankCsv } = require('../src/bank-csv-import');
 
 const TENANT = 'synthetic-interac-tenant';
 const OWNER = '11111111-1111-4111-8111-111111111111';
@@ -85,4 +86,41 @@ test('matching approved expense cannot reconcile an incoming credit; rolls back 
   assert.ok(calls.some(c => c.sql.includes('FROM facturations_expense_drafts d')));
   assert.equal(calls.filter(c => /^(INSERT|UPDATE|DELETE)/i.test(c.sql)).length, 0);
   assert.deepEqual(calls.slice(-2).map(c => c.sql), ['ROLLBACK', 'RELEASE']);
+});
+
+
+test('incoming credit fingerprint is stable across overlapping statement files', () => {
+  const target = DATE + ',INTERAC REF ABC123,125.00';
+  const first = parseBankCsv({
+    businessId: TENANT,
+    text: 'date,description,amount\n' + target + '\n',
+  });
+  const overlapping = parseBankCsv({
+    businessId: TENANT,
+    text: 'date,description,amount\n2026-12-13,UNRELATED,-10.00\n' + target + '\n',
+  });
+  assert.equal(first.lines[0].fingerprint, overlapping.lines[1].fingerprint);
+});
+
+test('two legitimate identical same-day incoming credits retain distinct occurrence fingerprints', () => {
+  const target = DATE + ',INTERAC REF ABC123,125.00';
+  const parsed = parseBankCsv({
+    businessId: TENANT,
+    text: 'date,description,amount\n' + target + '\n' + target + '\n',
+  });
+  assert.equal(parsed.lines.length, 2);
+  assert.notEqual(parsed.lines[0].fingerprint, parsed.lines[1].fingerprint);
+});
+
+test('same date and amount with different Interac reference text cannot collapse to one fingerprint', () => {
+  const a = parseBankCsv({
+    businessId: TENANT,
+    text: 'date,description,amount\n' + DATE + ',INTERAC REF ABC123,125.00\n',
+  });
+  const b = parseBankCsv({
+    businessId: TENANT,
+    text: 'date,description,amount\n' + DATE + ',INTERAC REF XYZ999,125.00\n',
+  });
+  assert.equal(a.lines[0].amountCents, b.lines[0].amountCents);
+  assert.notEqual(a.lines[0].fingerprint, b.lines[0].fingerprint);
 });

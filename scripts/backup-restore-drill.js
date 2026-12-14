@@ -26,7 +26,7 @@ function requireGithubActionsContext(env = process.env) {
     /^\d+$/.test(env.GITHUB_RUN_ID || '') &&
     env.GITHUB_REPOSITORY === 'takatakca/Facturations' &&
     typeof env.GITHUB_WORKFLOW_REF === 'string' &&
-    /\\.github\\/workflows\\/ci\\.yml@/.test(env.GITHUB_WORKFLOW_REF) &&
+    /\.github\/workflows\/ci\.yml@/.test(env.GITHUB_WORKFLOW_REF) &&
     env.GITHUB_JOB === 'test' &&
     ['pull_request', 'push'].includes(env.GITHUB_EVENT_NAME);
   if (!valid) {

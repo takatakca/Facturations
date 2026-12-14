@@ -166,7 +166,10 @@ test('the three migration-051 SECURITY DEFINER guards remain narrowly scoped and
     assert.match(definition.header, /\bSET\s+search_path\s*=\s*pg_catalog\s*,\s*public\b/i,
       definition.name + ' must keep the reviewed search_path allowlist');
 
-    const relations = [...definition.body.matchAll(/\b(?:FROM|JOIN)\s+([a-z_][a-z0-9_$.]*)/gi)].map(match => match[1].toLowerCase());
+    const relationMatches = [...definition.body.matchAll(/\b(?:FROM|JOIN)\s+([a-z_][a-z0-9_$.]*)/gi)];
+    const relations = relationMatches
+      .filter(match => !/\bDISTINCT\s+$/i.test(definition.body.slice(Math.max(0, match.index - 24), match.index)))
+      .map(match => match[1].toLowerCase());
     assert.ok(relations.length > 0, definition.name + ' should contain reviewed relation references');
     assert.ok(relations.every(name => name.startsWith('public.') || name.startsWith('pg_catalog.')),
       definition.name + ' contains an unqualified relation reference: ' + relations.join(', '));

@@ -43,6 +43,29 @@ test('dedicated database preparation on disposable PostgreSQL', { skip: !DATABAS
   const total = loadLock().migrations.length;
   const stagedTotal = total - 1;
 
+  await t.test('fresh database refuses one-shot 063 authorization before staged 061-062', async () => {
+    await withScratchDatabase(async (client) => {
+      const role = `fact_gate_${crypto.randomBytes(4).toString('hex')}`;
+      await assert.rejects(
+        prepareDedicatedDatabase({
+          client,
+          confirmation: CONFIRM,
+          runtimeRole: role,
+          runtimePassword: crypto.randomBytes(24).toString('base64url'),
+          rlsConfirmation: RLS_CONFIRMATION,
+        }),
+        code('RLS_STAGING_REQUIRED')
+      );
+      const ledger = await client.query(
+        'SELECT count(*)::integer AS n FROM facturations_schema_migrations'
+      );
+      assert.equal(ledger.rows[0].n, 0);
+      assert.equal((await client.query(
+        "SELECT to_regclass('public.invoice_drafts') AS t"
+      )).rows[0].t, null);
+    });
+  });
+
   await t.test('fresh database: applies every locked migration once, then is idempotent', async () => {
     await withScratchDatabase(async (client) => {
       const first = await prepareDedicatedDatabase({ client, confirmation: CONFIRM });

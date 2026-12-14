@@ -7,6 +7,7 @@ const { withTenantTransaction } = require('../src/tenant-transaction');
 function fakePool({ contextBusinessId } = {}) {
   const calls = [];
   let released = 0;
+  let releaseError = null;
   const client = {
     async query(sql, params) {
       calls.push({ sql, params });
@@ -16,7 +17,7 @@ function fakePool({ contextBusinessId } = {}) {
       if (sql === 'SELECT payload') return { rows: [{ payload: 'synthetic-ok' }] };
       return { rows: [] };
     },
-    release() { released += 1; },
+    release(error) { released += 1; releaseError = error || null; },
   };
   let connects = 0;
   return {
@@ -24,6 +25,7 @@ function fakePool({ contextBusinessId } = {}) {
     client,
     calls,
     get released() { return released; },
+    get releaseError() { return releaseError; },
     get connects() { return connects; },
   };
 }
@@ -45,6 +47,7 @@ test('tenant transaction sets server-derived context and runs the callback on th
   ]);
   assert.deepEqual(fake.calls[1].params, ['tenant-a']);
   assert.equal(fake.released, 1);
+  assert.equal(fake.releaseError, null);
 });
 
 test('tenant transaction rolls back and releases the connection when work fails', async () => {
@@ -57,10 +60,35 @@ test('tenant transaction rolls back and releases the connection when work fails'
   );
   assert.deepEqual(fake.calls.map(call => call.sql), [
     'BEGIN',
-    "SELECT set_config('app.business_id', $1, true) AS business_id",
+    "SELECT set_config('app.business_id', $1, true) AS business_id',
     'ROLLBACK',
   ]);
   assert.equal(fake.released, 1);
+  assert.equal(fake.releaseError, null);
+});
+
+test('tenant transaction destroys the client when rollback fails', async () => {
+  const rollbackFailure = new Error('synthetic rollback failure');
+  let releasedWith = null;
+  const client = {
+    async query(sql, params) {
+      if (sql.includes("set_config('app.business_id'")) {
+        return { rows: [{ business_id: params[0] }] };
+      }
+      if (sql === 'ROLLBACK') throw rollbackFailure;
+      return { rows: [] };
+    },
+    release(error) { releasedWith = error || null; },
+  };
+  const pool = { async connect() { return client; } };
+
+  await assert.rejects(
+    withTenantTransaction(pool, 'tenant-a', async () => {
+      throw new Error('synthetic work failure');
+    }),
+    /synthetic work failure/
+  );
+  assert.equal(releasedWith, rollbackFailure);
 });
 
 test('tenant transaction fails closed if PostgreSQL does not confirm the requested context', async () => {
@@ -73,6 +101,7 @@ test('tenant transaction fails closed if PostgreSQL does not confirm the request
   assert.equal(called, false);
   assert.equal(fake.calls.at(-1).sql, 'ROLLBACK');
   assert.equal(fake.released, 1);
+  assert.equal(fake.releaseError, null);
 });
 
 test('tenant transaction rejects invalid input before acquiring a connection', async () => {

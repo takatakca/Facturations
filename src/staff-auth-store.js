@@ -57,17 +57,23 @@ function createStaffAuthStore({ pool, businessId, totpStore = null }) {
 
   // Trusted provisioning code ONLY. Never expose this method as a public HTTP endpoint.
   // Accounts start unverified and cannot authenticate until a separate, audited email-verification flow exists.
-  async function createPendingStaff({ email, password, role = 'STAFF' }) {
+  async function createPendingStaff({ email, password, role = 'STAFF' }, queryClient = null) {
     const normalized = normalizeEmail(email);
     checkPassword(password);
     if (!['OWNER', 'STAFF'].includes(role)) throw new StaffAuthError('INVALID_ROLE', 422);
+    if (queryClient !== null && (!queryClient || typeof queryClient.query !== 'function')) {
+      throw new TypeError('A PostgreSQL query client is required');
+    }
     const salt = crypto.randomBytes(16);
     const passwordHash = await derive(password, salt);
     try {
-      const result = await withTenantTransaction(pool, tenant, client => client.query(
+      const insert = client => client.query(
         'INSERT INTO facturations_staff_users (business_id,email_normalized,role,password_salt,password_hash) VALUES ($1,$2,$3,$4,$5) RETURNING id, email_normalized, role, created_at',
         [tenant, normalized, role, salt, passwordHash]
-      ));
+      );
+      const result = queryClient
+        ? await insert(queryClient)
+        : await withTenantTransaction(pool, tenant, insert);
       return { id: result.rows[0].id, email: result.rows[0].email_normalized,
         role: result.rows[0].role, emailVerified: false, createdAt: result.rows[0].created_at };
     } catch (error) {

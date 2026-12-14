@@ -69,7 +69,7 @@ La séquence documente une disponibilité fluctuante au cours de la journée; le
 ## État GitHub et gates
 
 - `main` demeure `f5d6f0302686dcbcd67dbb57a150359bf9735703`.
-- **18 PR ouvertes** observées; aucune n’a été fusionnée dans cette relève. PR #314 et #316 sont des notes/diagnostic, et #318 est une préparation RLS, non un correctif de disponibilité déployé.
+- **18 PR ouvertes** observées avant la présente documentation; la création de cette relève #322 porte le total relevé ensuite à **19 PR OPEN**. Aucune n’a été fusionnée dans cette relève. PR #314 et #316 sont des notes/diagnostic, et #318 est une préparation RLS, non un correctif de disponibilité déployé.
 - **4 issues ouvertes** : #184 (P0 production), #319 (audit PostgreSQL/RLS), #182 (réconciliation migrations 047–060), #187 (reçus/dépenses). #184 reste ouverte.
 - Migrations du dépôt verrouillées 001–060 ne prouvent pas que la base de production les a toutes appliquées.
 - Les faits documentés dans le fil #319 restent non résolus : aucune lecture réelle du catalogue PostgreSQL dédié n’est fournie ici pour version, ledger appliqué, owners/ACLs et sauvegarde/restauration. RLS reste non certifié.

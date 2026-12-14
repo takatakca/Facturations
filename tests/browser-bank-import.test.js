@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),http=require('node:http'),crypto=require('node:crypto');
-const {attachBrowserBankImport,csrfFor,renderPage,indexExpensesByAmount,candidateExpenses}=require('../src/browser-bank-import');
+const {attachBrowserBankImport,csrfFor,renderPage,createNotice,readNotice,indexExpensesByAmount,candidateExpenses}=require('../src/browser-bank-import');
 const {createStaffSessionCookie}=require('../src/staff-session-cookie');
 const OWNER='11111111-1111-4111-8111-111111111111',TOKEN='A'.repeat(43),KEY='a'.repeat(64);
 const IMPORT='44444444-4444-4444-8444-444444444444';
@@ -145,4 +145,17 @@ test('banking deny pages are localized and structured for assistive technology',
  assert.match(response.body,/<main>/);
  assert.match(response.body,/role="alert"/);
  assert.match(response.body,/Servicio bancario no disponible/);
+});
+
+
+test('bank result notices are session-bound, tamper-evident and short-lived',()=>{
+ const root=Buffer.from(KEY,'hex');
+ const noticeKey=crypto.createHmac('sha256',root).update('facturations-bank-result-notice-key-v1').digest();
+ const now=1_000_000;
+ const notice=createNotice(noticeKey,TOKEN,'RECONCILED',RECONCILIATION,now);
+ assert.deepEqual(readNotice(noticeKey,TOKEN,notice,now+1),{kind:'RECONCILED',id:RECONCILIATION});
+ assert.equal(readNotice(noticeKey,'B'.repeat(43),notice,now+1),null);
+ const tampered=notice.slice(0,-1)+(notice.endsWith('A')?'B':'A');
+ assert.equal(readNotice(noticeKey,TOKEN,tampered,now+1),null);
+ assert.equal(readNotice(noticeKey,TOKEN,notice,now+5*60*1000+1),null);
 });

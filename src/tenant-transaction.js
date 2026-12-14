@@ -20,6 +20,7 @@ async function withTenantTransaction(pool, businessId, work) {
   const tenant = validateBusinessId(businessId);
   const client = await pool.connect();
   let begun = false;
+  let releaseError = null;
   try {
     await client.query('BEGIN');
     begun = true;
@@ -36,11 +37,18 @@ async function withTenantTransaction(pool, businessId, work) {
     return result;
   } catch (error) {
     if (begun) {
-      try { await client.query('ROLLBACK'); } catch {}
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        // A connection with an uncertain transaction state must not return
+        // to the pool. node-postgres destroys the client when release(error)
+        // receives an error.
+        releaseError = rollbackError;
+      }
     }
     throw error;
   } finally {
-    client.release();
+    client.release(releaseError);
   }
 }
 

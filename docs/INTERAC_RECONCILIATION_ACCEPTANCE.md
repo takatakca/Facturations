@@ -38,7 +38,7 @@ Only a verified terminal settlement event plus exact tenant/invoice/reference/cu
 4. Same provider ID under another tenant remains isolated; cross-tenant invoice/reference lookup is denied.
 5. ACTC and ACSP (or equivalent non-terminal provider statuses) never settle; terminal beneficiary-credit status may proceed only after all exact matches.
 6. Wrong invoice reference, amount by one cent, currency, beneficiary/account mapping or tenant blocks settlement.
-7. Positive bank credits remain bank evidence only; expense reconciliation rejects them and rolls back (covered in PR #317). Overlapping statement imports keep a stable line fingerprint, two truly identical same-day credits retain distinct occurrence fingerprints, and equal date/amount with different reference text remains distinct.
+7. Positive bank credits remain bank evidence only; expense reconciliation rejects them and rolls back (covered in PR #317). Overlapping statement imports keep a stable line fingerprint, two truly identical same-day credits retain distinct occurrence fingerprints, and equal date/amount with different reference text remains distinct. The disposable-PostgreSQL regression also requires two different statement files containing the same credit line to persist two import batches but only one copy of that overlapping transaction row.
 8. Missing/unverified signature, wrong issuer/audience, expired timestamp, replay nonce, invalid certificate or revoked provider mapping is rejected.
 9. Duplicate webhook after timeout/retry returns the original result without a second ledger/payment event.
 10. Partial amount, overpayment, reversal, refund and out-of-order status transitions remain pending/review or append compensating events; no silent PAID.
@@ -63,6 +63,7 @@ The isolated test suite now exercises both positive-credit CSV shapes plus three
 
 - Creates two unique fictional tenants and verified synthetic OWNER sessions.
 - Races two identical imports in tenant A; the unique constraint must yield one persisted import and one duplicate result, with exactly one transaction row.
+- Imports a second, different statement that overlaps the original credit line; the new batch is retained for audit while `(business_id, fingerprint)` permits only one persisted copy of the repeated credit transaction.
 - Imports the same CSV in tenant B and verifies it creates an independent batch/transaction; tenant B cannot use tenant A's OWNER session and its list contains only tenant B's transaction.
 - Creates synthetic receipt metadata and a manually approved expense in tenant A, then verifies the positive bank credit is rejected as `BANK_LINE_NOT_EXPENSE` with no reconciliation row.
 - Attempts the same bypass directly against PostgreSQL; migration 055 must reject it with SQLSTATE `23514`.

@@ -111,6 +111,7 @@ test('approval lookup validates draft id and returns minimized status', async ()
     businessId: BUSINESS,
     pool: { async connect() { return { async query(sql, params) {
         seen.push({ sql, params });
+        if (sql.includes("set_config('app.business_id'")) return { rows: [{ business_id: params[0] }] };
         return { rows: [{
           id: '33333333-3333-4333-8333-333333333333',
           draft_id: '22222222-2222-4222-8222-222222222222',
@@ -139,7 +140,7 @@ test('approval lookup validates draft id and returns minimized status', async ()
 
   const empty = createApprovalLedger({
     businessId: BUSINESS,
-    pool: { async connect() { return { async query() { return { rows: [] }; }, release() {} }; } },
+    pool: { async connect() { return { async query(sql, params) { if (sql.includes("set_config('app.business_id'")) return { rows: [{ business_id: params[0] }] }; return { rows: [] }; }, release() {} }; } },
   });
   assert.equal(await empty.getApprovalByDraftId('22222222-2222-4222-8222-222222222222'), null);
 });

@@ -19,7 +19,7 @@ test('rejects invalid identity and configuration before database access', async 
       if (sql.includes("set_config('app.business_id'")) return { rows: [{ business_id: args[0] }] };
       return { rows: [] };
     },
-    release(error) { assert.equal(error, undefined); releases++; },
+    release(error) { assert.equal(error, null); releases++; },
   };
   let connects = 0;
   const fake = { async connect() { connects++; return client; } };

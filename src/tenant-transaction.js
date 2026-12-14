@@ -10,12 +10,15 @@ function validateBusinessId(value) {
   return value.trim();
 }
 
-async function withTenantTransaction(pool, businessId, work) {
+async function withTenantTransaction(pool, businessId, work, { readOnlyRepeatableRead = false } = {}) {
   if (!pool || typeof pool.connect !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof work !== 'function') {
     throw new TypeError('Tenant transaction callback required');
+  }
+  if (typeof readOnlyRepeatableRead !== 'boolean') {
+    throw new TypeError('Tenant transaction mode must be boolean');
   }
   const tenant = validateBusinessId(businessId);
   const client = await pool.connect();
@@ -23,7 +26,7 @@ async function withTenantTransaction(pool, businessId, work) {
   let commitAttempted = false;
   let releaseError = null;
   try {
-    await client.query('BEGIN');
+    await client.query(readOnlyRepeatableRead ? 'BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ' : 'BEGIN');
     begun = true;
     const context = await client.query(
       "SELECT set_config('app.business_id', $1, true) AS business_id",

@@ -41,3 +41,14 @@ L'ensemble de la CI ordinaire (Node 20/22, Chromium, PostgreSQL jetable et privi
 4. **Tests E2E sous autorisation :** base PostgreSQL dédiée, profil émetteur réel vérifié, provenance/empreinte d'archives, chemin de téléchargement authentifié et contrôles de non-envoi avant d'activer un nouveau rendu officiel. Toute émission/destinataire/livraison reste une approbation distincte.
 
 **Aucun merge ni déploiement demandé.** Aucun secret, facture client, paiement, transport, contact externe, migration SQL, compte ou archive n'est touché par cette PR.
+
+
+## Recette complémentaire — frontière d'intégration PostgreSQL (13 décembre 2026)
+
+Revue différentielle sur a1e93652664df32b95bb966f950ddca6d697760b : `src/qualified-invoice-document-store.js` appelle `renderer(invoice, profile)`, exige un Buffer et impose `invoice-pdf-v2-issuer-winansi` à l'INSERT. Le résultat v3 est un objet versionné. La migration verrouillée 043 impose elle aussi v2 dans `facturations_qualified_document_byte_integrity_check`, même si les octets PDF et leur SHA-256 sont valides. Les uniques (business_id, binding_id) et (business_id, issued_invoice_id), les FK par locataire et l'immutabilité de 016 interdisent d'écraser ou d'ajouter une seconde archive au hasard.
+
+Nouveau scénario dans `tests/qualified-invoice-document.integration.test.js`, sur les fixtures existantes de PostgreSQL jetable uniquement : le moteur v3 produit un vrai PDF synthétique ; le store historique refuse son objet (INVALID_QUALIFIED_PDF_BYTES) ; l'INSERT avec chaîne tenant/profil/source valide, version v3 et SHA-256 correct doit échouer sur la contrainte 043 (23514). Zéro archive après les deux refus ; ensuite le parcours historique v2 produit son propre document, garde sa version et son empreinte et reste idempotent. Résultat CI à vérifier sur le nouveau HEAD, aucune affirmation de réussite avant logs.
+
+La compatibilité n'est donc **pas** obtenue en passant simplement `v3.bytes` au store v2 : cela risquerait d'étiqueter ces octets v2. La prochaine intégration après revue/accord distinct de Matt exige une migration additive (061 ou prochain numéro libre, jamais modification 016/043 ni du verrou existant), une sélection explicite et persistée de version lors de la première matérialisation, et un choix stable de langue. Les archives v1/v2 déjà présentes sont relues et vérifiées, jamais rerendues en v3 ; publication et téléchargement doivent conserver les mêmes liens tenant, client, hash, révocation et autorisations. Tester versions inconnues, conflit de langue/version à la reprise, accès croisés, hash erroné, rollback, restauration et droits runtime. Le choix exact du modèle de persistance, les mentions légales, le rendu visuel et la revue indépendante restent à homologuer.
+
+Ce lot ajoute seulement une recette et la documentation ; aucun changement des sources de production, des migrations, des workflows ou des routes.

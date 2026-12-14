@@ -41,6 +41,7 @@ test('read-only store sets transaction-local tenant context on the same client f
       }] };
       if (sql.includes('sum(')) return { rows: [{ draft_count: '1', draft_total_cents: '2900' }] };
       if (sql.includes('FROM invoice_customers')) return { rows: [{ customer_count: '1' }] };
+      if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [] };
       throw Error('Unexpected SQL');
     },
     release(error) { assert.equal(error, null); releases++; },

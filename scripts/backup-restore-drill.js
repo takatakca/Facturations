@@ -20,6 +20,18 @@ const SOURCE_DB = 'facturations_test';
 const RESTORE_DB = 'facturations_restore_test';
 const DOCKER_IMAGE = 'postgres:16@sha256:1a6ab3f5345eb6dbe04a1349529caabdb0ab09293a09590fad07b2246bfa4b54';
 
+function requireGithubActionsContext(env = process.env) {
+  const valid = env.GITHUB_ACTIONS === 'true' &&
+    env.CI === 'true' &&
+    /^\\d+$/.test(env.GITHUB_RUN_ID || '') &&
+    typeof env.GITHUB_WORKFLOW === 'string' && env.GITHUB_WORKFLOW.trim() !== '' &&
+    typeof env.GITHUB_JOB === 'string' && env.GITHUB_JOB.trim() !== '';
+  if (!valid) {
+    throw new Error('Backup/restore drill is restricted to a verified GitHub Actions CI context');
+  }
+}
+
+
 function validateTestDatabaseUrl(raw) {
   if (typeof raw !== 'string' || !raw.trim()) {
     throw new Error('FACTURATIONS_TEST_DATABASE_URL is required');
@@ -372,6 +384,7 @@ async function verifyReferenceRestore(target, admin, run) {
 }
 
 async function runDrill(run = runDockerPostgresTool) {
+  requireGithubActionsContext();
   if (process.env.FACTURATIONS_DATABASE_URL || process.env.FACTURATIONS_MIGRATION_DATABASE_URL) {
     throw new Error('Refusing drill with application or operator connection settings');
   }
@@ -406,5 +419,5 @@ if (require.main === module) {
 
 module.exports = {
   SOURCE_DB, RESTORE_DB, validateTestDatabaseUrl, restoredDatabaseUrl, adminDatabaseUrl,
-  captureTableProof, captureColumnProof, captureDatabaseProof, withRestoreDatabase, sealDump, openDump, runDrill,
+  captureTableProof, captureColumnProof, captureDatabaseProof, withRestoreDatabase, sealDump, openDump, requireGithubActionsContext, runDrill,
 };

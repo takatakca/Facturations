@@ -43,7 +43,7 @@ test('read-only store sets transaction-local tenant context on the same client f
       if (sql.includes('FROM invoice_customers')) return { rows: [{ customer_count: '1' }] };
       throw Error('Unexpected SQL');
     },
-    release(error) { assert.equal(error, undefined); releases++; },
+    release(error) { assert.equal(error, null); releases++; },
   };
   const pool = { async connect() { return client; } };
   const store = createDashboardStore({ pool, businessId: 'business-example' });

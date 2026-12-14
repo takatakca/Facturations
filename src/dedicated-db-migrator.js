@@ -18,6 +18,8 @@ const path = require('node:path');
 const { verifyMigrationIntegrity } = require('../scripts/verify-migration-integrity');
 
 const CONFIRMATION = 'APPLY_FACTURATIONS_MIGRATIONS';
+const RLS_CONFIRMATION = 'ENABLE_FACTURATIONS_TENANT_RLS';
+const RLS_MIGRATION_FILE = '063_enable_tenant_rls.sql';
 const LEDGER = 'facturations_schema_migrations';
 const ADVISORY_LOCK_KEY = 7_204_311_045;
 const OWN_TABLE = /^(facturations_|invoice_)[a-z0-9_]+$/u;
@@ -113,6 +115,7 @@ async function prepareDedicatedDatabase({
   confirmation,
   runtimeRole = null,
   runtimePassword = null,
+  rlsConfirmation = null,
   dbDir = path.join(__dirname, '..', 'db'),
   lockPath,
   log = () => {},
@@ -120,8 +123,11 @@ async function prepareDedicatedDatabase({
   if (confirmation !== CONFIRMATION) throw new DedicatedDbMigrationError('CONFIRMATION_REQUIRED');
   if (!client || typeof client.query !== 'function') throw new TypeError('PostgreSQL client required');
   if (runtimeRole !== null || runtimePassword !== null) validateRuntimeRole(runtimeRole, runtimePassword);
+  if (rlsConfirmation !== null && rlsConfirmation !== RLS_CONFIRMATION) throw new DedicatedDbMigrationError('RLS_CONFIRMATION_REQUIRED');
+  if (rlsConfirmation === RLS_CONFIRMATION && runtimeRole === null) throw new DedicatedDbMigrationError('RLS_RUNTIME_ROLE_REQUIRED');
 
   const locked = lockedMigrations({ dbDir, lockPath: lockPath || path.join(dbDir, 'migration-integrity-lock.json') });
+  let rlsGucArmed = false;
   await client.query('SELECT pg_advisory_lock($1)', [ADVISORY_LOCK_KEY]);
   try {
     const state = classifyExistingSchema(await publicTables(client));
@@ -138,9 +144,15 @@ async function prepareDedicatedDatabase({
     await client.query(`REVOKE ALL ON TABLE ${LEDGER} FROM PUBLIC`);
     const ledger = await client.query(`SELECT sequence, filename, git_blob_sha1, state FROM ${LEDGER}`);
     const pending = planPendingMigrations(locked, ledger.rows);
-    log(`schema=${state} applied=${ledger.rows.length} pending=${pending.length}`);
-
-    for (const migration of pending) {
+    const rlsAuthorized = rlsConfirmation === RLS_CONFIRMATION;
+    const toApply = pending.filter(item => item.file !== RLS_MIGRATION_FILE || rlsAuthorized);
+    const deferred = pending.filter(item => item.file === RLS_MIGRATION_FILE && !rlsAuthorized);
+    log(`schema=${state} applied=${ledger.rows.length} pending=${pending.length} deferred=${deferred.length}`);
+    if (rlsAuthorized && pending.some(item => item.file === RLS_MIGRATION_FILE)) {
+      await client.query("SELECT set_config('app.facturations_rls_rollout_authorized',$1,false),set_config('app.facturations_runtime_role',$2,false)", [RLS_CONFIRMATION,runtimeRole]);
+      rlsGucArmed = true;
+    }
+    for (const migration of toApply) {
       const sql = fs.readFileSync(path.join(dbDir, migration.file), 'utf8');
       await client.query(
         `INSERT INTO ${LEDGER} (sequence, filename, git_blob_sha1, state) VALUES ($1,$2,$3,'STARTED')`,
@@ -167,19 +179,23 @@ async function prepareDedicatedDatabase({
     const database = (await client.query('SELECT current_database() AS name')).rows[0].name;
     return Object.freeze({
       schema: state,
-      applied: pending.map(item => item.file),
-      totalApplied: ledger.rows.length + pending.length,
+      applied: toApply.map(item => item.file),
+      deferred: deferred.map(item => item.file),
+      totalApplied: ledger.rows.length + toApply.length,
       lockedThrough: locked.length,
       runtimeRole: runtime,
       database,
     });
   } finally {
+    if (rlsGucArmed) await client.query("SELECT set_config('app.facturations_rls_rollout_authorized','',false),set_config('app.facturations_runtime_role','',false)").catch(() => {});
     await client.query('SELECT pg_advisory_unlock($1)', [ADVISORY_LOCK_KEY]).catch(() => {});
   }
 }
 
 module.exports = {
   CONFIRMATION,
+  RLS_CONFIRMATION,
+  RLS_MIGRATION_FILE,
   DedicatedDbMigrationError,
   classifyExistingSchema,
   planPendingMigrations,

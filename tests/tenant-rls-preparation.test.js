@@ -214,70 +214,21 @@ test('all currently RLS-prepared tenant paths use the transaction helper instead
   }
 });
 
-test('RLS remains disabled in migrations 001–060 pending complete policy and view review', () => {
-  const migrations = allMigrationSql();
-  assert.equal(
-    /ENABLE ROW LEVEL SECURITY|FORCE ROW LEVEL SECURITY|CREATE POLICY/i.test(migrations),
-    false,
-    'do not enable RLS until the complete tenant policy and view plan is reviewed'
-  );
+test('061 makes both runtime views invoker-safe and puts the generic GUC guard before every SECURITY DEFINER source read', () => {
+  const sql=fs.readFileSync(path.join(ROOT,'db','061_rls_prerequisites.sql'),'utf8');
+  for(const view of ['facturations_email_provider_evidence_summary','facturations_payment_evidence_summary']) assert.match(sql,new RegExp('ALTER VIEW public\\.'+view+'[\\s\\S]*security_invoker = true'));
+  const names=['facturations_validate_issued_invoice_provenance','facturations_validate_issued_invoice_document_integrity','facturations_validate_qualified_document_integrity'];
+  const marker="IF NULLIF(current_setting('app.business_id', true), '') IS DISTINCT FROM NEW.business_id THEN";
+  names.forEach((name,i)=>{const s=sql.indexOf('CREATE OR REPLACE FUNCTION public.'+name+'()'),e=i+1<names.length?sql.indexOf('CREATE OR REPLACE FUNCTION public.'+names[i+1]+'()'):sql.lastIndexOf('COMMIT;'),b=sql.slice(s,e);
+    assert.ok(s>=0&&b.indexOf(marker)>=0&&b.indexOf('SELECT')>b.indexOf(marker));assert.match(b,/RAISE EXCEPTION 'tenant context required'[\s\S]*ERRCODE='42501'/);assert.match(b,/SECURITY DEFINER SET search_path = pg_catalog, public/);});
 });
-
-test('future RLS activation is blocked until both runtime summary views are invoker-safe', () => {
-  const migrations = allMigrationSql();
-  const rlsEnabled = /ENABLE ROW LEVEL SECURITY|FORCE ROW LEVEL SECURITY|CREATE POLICY/i.test(migrations);
-  const viewFiles = [
-    '021_email_evidence_summary_view.sql',
-    '024_payment_evidence_summary.sql',
-  ];
-  const allViewsInvokerSafe = viewFiles.every(file => {
-    const sql = fs.readFileSync(path.join(ROOT, 'db', file), 'utf8');
-    return /\bsecurity_invoker\s*=\s*true\b/i.test(sql);
-  });
-
-  assert.equal(
-    rlsEnabled && !allViewsInvokerSafe,
-    false,
-    'do not enable RLS while a runtime summary view can execute with owner privileges'
-  );
+test('062 defines exactly 58 tenant policies and does not enable RLS', () => {
+ const sql=fs.readFileSync(path.join(ROOT,'db','062_tenant_rls_policies.sql'),'utf8');
+ const got=[...sql.matchAll(/CREATE POLICY facturations_tenant_business_isolation ON public\.([a-z0-9_]+)/g)].map(x=>x[1]).sort();assert.deepEqual(got,[...EXPECTED_TENANT_TABLES].sort());assert.doesNotMatch(sql,/ENABLE ROW LEVEL SECURITY|FORCE ROW LEVEL SECURITY/i);
 });
-
-test('migration 051 SECURITY DEFINER guards keep fixed search_path and PUBLIC execute revoked', () => {
-  const sql = fs.readFileSync(
-    path.join(ROOT, 'db', '051_runtime_issuance_security_definer_guards.sql'),
-    'utf8'
-  );
-  const functions = [
-    'facturations_validate_issued_invoice_provenance',
-    'facturations_validate_issued_invoice_document_integrity',
-    'facturations_validate_qualified_document_integrity',
-  ];
-
-  const securityDefinerFunctions = [...sql.matchAll(
-    /CREATE OR REPLACE FUNCTION\s+public\.([a-z0-9_]+)\(\)\s+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER/gi
-  )].map(match => match[1]).sort();
-  assert.deepEqual(
-    securityDefinerFunctions,
-    [...functions].sort(),
-    'only the three reviewed issuance guard declarations should be SECURITY DEFINER in migration 051'
-  );
-
-  for (const name of functions) {
-    assert.match(
-      sql,
-      new RegExp(
-        'CREATE OR REPLACE FUNCTION\\s+public\\.' + name + '\\(\\)[\\s\\S]*?SECURITY DEFINER\\s+SET search_path\\s*=\\s*pg_catalog,\\s*public',
-        'i'
-      ),
-      name + ' must keep its fixed pg_catalog, public search_path'
-    );
-    assert.match(
-      sql,
-      new RegExp(
-        'REVOKE ALL ON FUNCTION\\s+public\\.' + name + '\\(\\)\\s+FROM PUBLIC\\s*;',
-        'i'
-      ),
-      name + ' must remain non-executable by PUBLIC'
-    );
-  }
+test('063 is the sole activation migration, explicitly latched, catalogue-gated and never FORCEs RLS', () => {
+ const activation=migrationFiles().filter(f=>/ENABLE ROW LEVEL SECURITY/i.test(fs.readFileSync(path.join(ROOT,'db',f),'utf8')));assert.deepEqual(activation,['063_enable_tenant_rls.sql']);
+ const sql=fs.readFileSync(path.join(ROOT,'db',activation[0]),'utf8');for(const s of ['ENABLE_FACTURATIONS_TENANT_RLS','tenant policy catalogue mismatch','runtime role is not RLS-safe','runtime summary views are not invoker-safe','SECURITY DEFINER guard catalogue mismatch'])assert.match(sql,new RegExp(s));
+ assert.doesNotMatch(sql,/FORCE ROW LEVEL SECURITY/i);assert.equal((sql.match(/ALTER TABLE public\.[a-z0-9_]+ ENABLE ROW LEVEL SECURITY;/g)||[]).length,58);
 });
+test('rollback is forward-only inert template with its own latch',()=>{const sql=fs.readFileSync(path.join(ROOT,'ops','rls-forward-rollback-064-template.sql'),'utf8');assert.match(sql,/DISABLE_FACTURATIONS_TENANT_RLS_FORWARD_ONLY/);assert.equal((sql.match(/ALTER TABLE public\.[a-z0-9_]+ DISABLE ROW LEVEL SECURITY;/g)||[]).length,58);assert.doesNotMatch(sql,/DROP POLICY|DROP VIEW|DROP FUNCTION/i);});

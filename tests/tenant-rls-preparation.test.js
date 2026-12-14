@@ -127,6 +127,7 @@ test('both summary stores establish transaction-local context on the query clien
 
 const TRANSACTION_CONTEXT_STORE_FILES = [
   'src/bank-import-store.js',
+  'src/client-portal-publication-store.js',
   'src/client-portal-read-store.js',
   'src/customer-contact-store.js',
   'src/dashboard-store.js',
@@ -134,12 +135,15 @@ const TRANSACTION_CONTEXT_STORE_FILES = [
   'src/delivery-authorization-store.js',
   'src/delivery-receipt-store.js',
   'src/draft-approval-store.js',
+  'src/draft-store.js',
   'src/email-evidence-summary-store.js',
   'src/expense-review-store.js',
   'src/integration-issuance-read-store.js',
   'src/invoice-issuer-binding-store.js',
   'src/issued-invoice-document-store.js',
+  'src/issuer-profile-store.js',
   'src/payment-summary-store.js',
+  'src/product-catalog-store.js',
   'src/qualified-invoice-document-store.js',
   'src/receipt-file-store.js',
   'src/recent-workspace-store.js',

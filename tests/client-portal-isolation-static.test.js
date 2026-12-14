@@ -42,7 +42,8 @@ function auditReadStore(text) {
     if (!/\[\s*tenant\s*,\s*session\.customerId/.test(q)) problems.push('parameters do not start with tenant and session.customerId');
   }
   if (/pool\.query\(/.test(text)) problems.push('direct pool query bypasses tenant transaction');
-  if ((text.match(/withTenantTransaction\(pool,tenant,client=>client\.query\(/g) || []).length !== 3) problems.push('every portal query must use a tenant transaction');
+  const wrappedQueries = (text.match(/withTenantTransaction\(pool,tenant,client=>client\.query\(/g) || []).length;
+  if (wrappedQueries !== queries.length) problems.push('every portal query must use a tenant transaction');
   // Identity comes from the authenticated session only.
   if (/input\.(customerId|businessId|customer_id|business_id)/.test(text)) problems.push('customer/business identity read from request input');
   if (!/session\.businessId\s*!==\s*tenant/.test(text)) problems.push('session tenant is not compared to the store tenant');

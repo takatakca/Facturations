@@ -127,3 +127,30 @@ La revalidation officielle Canada du 14 décembre est ajoutée dans COMPETITOR_R
 3. Propriétaire : confirmer banque/rail, contrat/mandat, Sandbox, schéma et statut terminal.
 4. Ingénierie : seulement après contrat, définir adaptateur, idempotence fournisseur, paiements partiels, trop-perçus, remboursements/contre-écritures et vraie RLS si exigée.
 5. Garder #314/#315/#316/#317 ouverts en brouillon jusqu'à revue humaine. Aucun merge, email, transaction, remboursement, achat ou changement production.
+
+
+
+## Revalidation indépendante — 14 décembre 2026, 02:57 EST
+
+### Exact-head CI
+- `main` reste `f5d6f0302686dcbcd67dbb57a150359bf9735703`; les quatre workflows Push observés sur ce SHA sont SUCCESS (runs 49231817591, 49231817595, 49231817598, 49231817652).
+- PR #314 HEAD `de45978dfd1b6919c9f3036bbc6dad6dd9390ce6`: 5/5 workflows PR, 4/4 Push. Le job public est SKIPPED en événement pull_request.
+- PR #315 HEAD `30c0636624b2a662d352d6bf4514830271b1bc1a`: 4/4 PR + 4/4 Push. Node 20/22 passent `npm audit`, migration lock, `npm run check`, tests et restauration PostgreSQL jetable.
+- PR #316 HEAD `b88b7be56040844d6fbb6ac218c8f215fcb3aa81`: 4/4 PR + 4/4 Push. Les jobs Node 20/22 passent `npm audit`, migration lock, vérification docs, tests et restauration PostgreSQL jetable.
+- PR #317 HEAD `5bd5460f65b52fddd57f439dac03b46493846ea4`: 4/4 PR + 4/4 Push. Node 20/22 : 734 tests, 733 pass, 0 fail, 1 skip; migration lock, `npm run check`, npm audit et backup/restore PostgreSQL jetable passent. Le test d'intégration est volontairement skip si `FACTURATIONS_TEST_DATABASE_URL` est absent; quand activé, il refuse tout hôte non local et toute base autre que `/facturations_test`.
+
+### Production / domaine
+- Dernier workflow planifié sur main : run 49207464800, job public 151471954048, échec exact `PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=HTTP_503` à 2026-12-14T07:34:24Z. Le log n'enregistre pas la route fautive.
+- `scripts/verify-public-production.js` utilise `https://facturations.bolon.ca`, `rejectUnauthorized:true`, valide la confiance et l'expiration du certificat avant le statut HTTP, puis vérifie `/health` et `/ready` séquentiellement. TLS a donc été accepté pour la requête qui a retourné 503; route et origine restent inconnues.
+- `src/server.js` confirme que `/ready` retourne 503 lorsque la vérification PostgreSQL échoue. Cela rend PostgreSQL plausible mais ne prouve pas que le 503 observé vient de PostgreSQL plutôt que du proxy ou de `/health`.
+- Les ouvertures Web de `billing.takatak.ca` et `facturations.bolon.ca` n'ont pas fourni de réponse HTTP/TLS exploitable. Aucune référence `billing.takatak.ca` n'a été trouvée dans le dépôt; le domaine canonique documenté reste `facturations.bolon.ca`. Alias à confirmer par l'opérateur.
+- Le lock du dépôt est à 60/60 migrations (001–060); le ledger réel Coolify reste inconnu. La CI de restauration est synthétique et ne prouve pas le backup/restore de production.
+
+### Interac, remboursements et RLS
+- PR #317 est une protection de crédits CSV/OFX et d'idempotence de lots, pas un adaptateur Interac. Aucun appel banque, événement de paiement, écriture GL ou changement de facture n'est introduit.
+- Le code paiement existant est Stripe-specific. Les tests PostgreSQL de remboursements existants utilisent `SYNTHETIC_TEST`; ils couvrent la lignée, les doublons, le remboursement partiel, l'anomalie de dépassement et l'isolation. Ils ne valident aucun remboursement Interac.
+- Aucune politique RLS ni activation RLS n'a été trouvée dans les migrations main. L'isolation repose aujourd'hui sur les prédicats `business_id`, les contraintes composites et les contrôles applicatifs; le rôle runtime possède des droits communs sur les tables. Le préflight refuse déjà superuser, owner et BYPASSRLS.
+- Préparation détaillée des contrats Interac, tests de remboursements et design RLS : [INTERAC_RLS_REFUND_TEST_PLAN.md](INTERAC_RLS_REFUND_TEST_PLAN.md).
+
+### Prochaine collecte opérateur
+Suivre exactement la checklist §5 de [INTERAC_RLS_REFUND_TEST_PLAN.md](INTERAC_RLS_REFUND_TEST_PLAN.md) : confirmer alias DNS/Host/SNI, capturer la route du 503, vérifier TLS, SHA complet des deux endpoints, deployment/image Coolify, PostgreSQL dédié + 60/60 migrations + rôle runtime, puis backup/restore isolé après autorisation. Aucun redémarrage ou changement de production n'est autorisé par cette collecte.

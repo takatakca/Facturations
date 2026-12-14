@@ -196,3 +196,16 @@ Sources officielles :
 - https://www.zoho.com/ca/books/kb/banking/how-to-import-a-bank-statement.html
 
 Statut : préparation documentaire uniquement. Aucun code runtime, aucune migration, aucune activation RLS, aucune transaction ou donnée de production modifiée.
+
+
+### 7.5 Inventaire RLS — baseline statique des privilèges runtime
+
+Lecture seule de \`ops/runtime-db-grants.sql\` au main \`f5d6f0302686dcbcd67dbb57a150359bf9735703\` :
+
+- Le script accorde SELECT sur 58 relations : 56 tables et deux vues de synthèse (\`facturations_email_provider_evidence_summary\`, \`facturations_payment_evidence_summary\)); INSERT sur 55 tables et UPDATE sur 12 tables. C'est le périmètre runtime minimal à auditer, pas encore un inventaire exhaustif de toutes les tables du schéma.
+- Les tables candidates comprennent les imports/transactions/rapprochements bancaires, journal/ledger, devis/récurrence, reçus/dépenses, incidents, catalogue, \`invoice_customers\`/\`invoice_drafts\`/\`invoice_audit_events\`, personnel/sessions/MFA, espaces de travail, autorisations/émission de factures, documents qualifiés, livraison, preuves email/paiement et portail client.
+- \`facturations_mfa_recovery_authorizations\` et \`facturations_mfa_recovery_events\` sont explicitement REVOKE du rôle runtime dans ce script; elles restent à inventorier séparément pour le rôle opérateur, ainsi que leur séquence.
+- \`db/024_payment_evidence_summary.sql\` crée \`facturations_payment_evidence_summary\` avec un \`CREATE OR REPLACE VIEW\` standard, sans option \`security_invoker\`. Le comportement RLS de cette vue doit être testé explicitement; ne pas supposer que les politiques des tables sous-jacentes s'appliqueront au contexte runtime comme souhaité. Même revue pour la vue de synthèse email.
+- Avant une migration : extraire automatiquement toutes les tables avec colonne \`business_id\` de l'intégralité du schéma 001–060; classifier tables tenant-scoped vs globales; rapprocher la liste du script de grants, des FK composites, vues, triggers, fonctions et séquences; échouer si une relation tenant-scoped n'a pas de politique testée. Les 58 relations runtime sont un point de départ, pas une certification de couverture.
+
+Aucun rôle, privilège, vue, table ou politique n'a été modifié.

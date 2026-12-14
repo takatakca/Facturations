@@ -128,3 +128,31 @@ Répartition confirmée sur cette même page : Lite 5 clients; Plus 50; Premium 
 Sources officielles : https://www.freshbooks.com/en-ca/pricing ; https://support.freshbooks.com/hc/en-us/articles/360006873232-What-is-the-pricing ; https://support.freshbooks.com/hc/en-us/articles/4411170164109-How-do-I-scan-my-expense-receipts ; https://support.freshbooks.com/hc/en-us/articles/360040117691-How-do-I-set-up-bank-reconciliation .
 
 Cette vérification CAD corrige la réserve de devise du relevé précédent : l'URL /en-ca/pricing renvoie bien des prix en CAD. Les promotions peuvent évoluer et doivent toujours être datées.
+
+
+## Relevé concurrentiel ciblé Interac — 14 décembre 2026
+
+### Interac et parcours bancaires disponibles
+Interac e-Transfer Business Request Money permet de demander/collecter un paiement depuis un site Web, une application, un QR code ou directement une facture. Interac précise que la fonctionnalité est offerte par l'intermédiaire d'une institution financière participante et demande aux organisations de contacter leur banque pour intégrer le flux. La liste officielle consultée comprend BMO, CIBC, DC Bank, Peoples Trust et Scotiabank. Il s'agit d'un vrai rail d'intégration possible, mais pas d'un simple champ « Interac » ni d'une preuve de disponibilité pour Facturations.
+
+Si la banque retenue est BMO, son portail développeur décrit aussi une API Instant Payments réglée via Interac e-Transfer : compte Online Banking for Business, portail développeur, OAuth 2.0, Sandbox, demande de préproduction et demande distincte d'accès Production. Pour cette API BMO, les statuts documentés doivent être interprétés strictement : ACTC = validations techniques/d'affaires initiales passées; ACSP = traitement/règlement en cours; ACCC = crédit traité côté bénéficiaire. Seul ACCC est le statut terminal Interac documenté. Ce produit BMO ne doit pas être assimilé sans vérification contractuelle au parcours Business Request Money d'Interac.
+
+### Comparaison des concurrents
+- **QuickBooks Canada** : les factures payables en ligne peuvent proposer carte, Apple Pay et bank payments; les paiements pris via QuickBooks Payments mettent à jour les livres et sont rapprochés aux factures. Le guide canadien d'invoicing indique aussi Interac e-Transfer comme méthode que le vendeur peut mentionner séparément sur sa facture, avec l'adresse de réception. Cette méthode manuelle ne prouve pas une intégration Interac Request Money.
+- **FreshBooks Canada** : Bank Reconciliation peut utiliser une connexion bancaire ou un import CSV; l'utilisateur rapproche les paiements de facture, les dépenses et d'autres transactions. Les mouvements d'argent entrant non traités par les paiements en ligne doivent être ajoutés manuellement.
+- **Zoho Books Canada** : la page officielle des intégrations décrit une liste de passerelles de paiement en ligne (dont Stripe, Authorize.Net, PayPal et Payflow Pro selon pays); aucune passerelle Interac dédiée n'est nommée dans la page Canada consultée.
+
+### Écart de Facturations et critères de différenciation
+À main `f5d6f0302686dcbcd67dbb57a150359bf9735703`, le webhook de preuve fournisseur vérifié est Stripe signé. Le registre ne possède pas de chemin Interac vérifié. Le store d'import bancaire accepte CSV/OFX, mais son rapprochement OWNER ne cible que les débits négatifs et les dépenses approuvées. Le crédit bancaire entrant n'est donc pas un paiement de facture reconnu par ce flux.
+
+La différenciation possible est un véritable parcours Interac lié à la facture, mais il doit rester bloqué tant que la banque/participant n'a pas fourni le contrat, les schémas, les événements, les conditions de finalité et l'accès Sandbox/Production. Avant de coder, spécifier : identifiant de transaction stable, événement final, montant CAD en centimes, tenant/facture, idempotence et rejeu, doublons entre lots, concurrence, paiement partiel, trop-perçu, remboursement/contre-écriture, audit append-only et approbation OWNER. Un courriel, une capture d'écran, une notification ou un import CSV/OFX seul ne doit jamais passer une facture à PAID.
+
+### Sources officielles consultées le 14 décembre 2026
+- Interac Business Request Money : https://www.interac.ca/en/payments/business/interac-e-transfer-business-request-money/
+- BMO Developer Portal FAQ (Instant Payments, onboarding, OAuth, Sandbox/Production et statuts) : https://developer.bmo.com/api/commercial/faq
+- QuickBooks Canada Payments : https://quickbooks.intuit.com/ca/payments/
+- QuickBooks Canada — payment methods on an invoice, including Interac e-Transfer instructions : https://quickbooks.intuit.com/ca/resources/invoicing/what-is-included-on-an-invoice/
+- FreshBooks — bank reconciliation : https://support.freshbooks.com/hc/en-us/articles/360020333092-What-is-bank-reconciliation
+- Zoho Books Canada — integrations/payment gateways : https://www.zoho.com/ca/books/help/settings/integrations.html
+
+Les pages ont été relues comme documentation publique, sans compte fournisseur, consentement bancaire, accès Sandbox/Production ni transaction.

@@ -71,3 +71,48 @@ test('portal PDF read fails closed when stored bytes no longer match provenance 
       error.statusCode===503,
   );
 });
+
+
+function invoiceRow(changes={}){
+  return {
+    issued_invoice_id:'33333333-3333-4333-8333-333333333333',
+    qualified_document_id:DOCUMENT,
+    qualified_document_sha256:'a'.repeat(64),
+    authorized_at:new Date('2026-12-14T12:00:00.000Z'),
+    official_invoice_number:'FAC-2026-0001',
+    issued_snapshot:{currency:'CAD',totalCents:11498,invoiceDate:'2026-12-01',dueDate:'2026-12-31'},
+    paid_cents:'0',refunded_cents:'0',net_paid_cents:'0',balance_cents:'11498',
+    financial_state:'UNPAID',proof_scope:'NONE',has_verified_provider_evidence:false,
+    ...changes,
+  };
+}
+
+test('portal invoice financial and proof enums fail closed when storage is outside the display contract',async()=>{
+  for(const changes of [
+    {financial_state:'UNKNOWN_STATE'},
+    {proof_scope:'UNKNOWN_PROOF'},
+    {proof_scope:'VERIFIED_PROVIDER_PRESENT',has_verified_provider_evidence:false},
+    {proof_scope:'NONE',has_verified_provider_evidence:true},
+    {proof_scope:'SYNTHETIC_ONLY',has_verified_provider_evidence:true},
+  ]){
+    const store=storeWithRow(invoiceRow(changes));
+    await assert.rejects(
+      store.getInvoice({sessionToken:SESSION,issuedInvoiceId:'33333333-3333-4333-8333-333333333333'}),
+      error=>error instanceof ClientPortalReadError &&
+        error.code==='PORTAL_PAYMENT_STATE_INVALID' &&
+        error.statusCode===503,
+    );
+  }
+});
+
+test('portal invoice accepts each supported financial state with a coherent proof state',async()=>{
+  for(const financialState of ['NO_EVIDENCE','UNPAID','PARTIALLY_PAID','PAID','OVERPAID','FULLY_REFUNDED','REFUND_EXCEEDS_PAYMENTS']){
+    const store=storeWithRow(invoiceRow({financial_state:financialState}));
+    const invoice=await store.getInvoice({sessionToken:SESSION,issuedInvoiceId:'33333333-3333-4333-8333-333333333333'});
+    assert.equal(invoice.payment.financialState,financialState);
+    assert.equal(invoice.payment.proofScope,'NONE');
+    assert.equal(invoice.payment.externallyVerified,false);
+  }
+  const verified=storeWithRow(invoiceRow({financial_state:'PAID',proof_scope:'VERIFIED_PROVIDER_PRESENT',has_verified_provider_evidence:true}));
+  assert.equal((await verified.getInvoice({sessionToken:SESSION,issuedInvoiceId:'33333333-3333-4333-8333-333333333333'})).payment.externallyVerified,true);
+});

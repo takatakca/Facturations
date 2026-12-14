@@ -1,3 +1,14 @@
+## MISE À JOUR — 14 décembre 2026, 14:45 HNE — disponibilité publique (angle indépendant)
+
+- `main` lu au SHA `f5d6f0302686dcbcd67dbb57a150359bf9735703`. Dernier contrôle externe vérifié : `2026-12-14T19:45:50.880Z` (14:45:50 HNE), run planifié `49207464800`, job `151962312247`: HTTPS GET `/health=200` et `/ready=200`, `ok:true`, TLS approuvé, certificat jusqu’au `2027-03-06T20:06:13Z`, build identique au SHA complet main et `releaseShaVerified=true`.
+- Ce PASS atteste le service public à cet instant, pas une stabilité continue. Les relevés antérieurs du 14 décembre ont aussi constaté `ECONNREFUSED` et `HTTP_503`; **P0 disponibilité #184 reste OPEN**. Verdict conservateur : **NON FINALISÉ / NON CERTIFIÉ EN CONTINU**.
+- CI push du SHA exact main : `49374474694` Wave connector/draft SUCCESS; `49374474620` Chromium MFA/PostgreSQL SUCCESS; `49374474903` Chromium editor smoke SUCCESS; `49374474584` runtime DB least privilege SUCCESS. Ces tests ne prouvent pas à eux seuls la production. Le job HTTP externe ci-dessus est distinct du job compagnon de régression `151962315191`.
+- GitHub : 18 PR OPEN (dont #314 route-diagnostic, #316 documentation, #318 préparation RLS); 4 issues OPEN (#184 P0, #319 DB/RLS, #182 migration 047–060, #187 reçus/dépenses). Aucune action de fusion/déploiement dans cette relève.
+- Toujours non prouvés : état interne Coolify/Traefik, version/ledger réel de PostgreSQL, rôles/ACL, backup/restore réel, login OWNER/MFA et parcours financiers réels. L’existence du verrou 001–060 dans le dépôt ne prouve pas son application en production.
+- Tentatives curl locales et lecteur Web non accessibles à partir de cet environnement; l’erreur DNS locale ne constitue pas une preuve d’indisponibilité externe. Détails/horodatages et 15+ contrôles : [audit indépendant](PRODUCTION_AVAILABILITY_AUDIT_2026-12-14.md).
+- Google Drive : recherche bibliothèque sans résultat et connecteur Drive absent/désactivé; aucune synchronisation n’est revendiquée.
+- Décision opérateur attendue de Matt : désigner/autoriser une inspection strictement READ-ONLY de Coolify/Traefik et du catalogue PostgreSQL dédié, puis une fenêtre de probes de stabilité. Ne pas redémarrer, modifier DNS/fallback, migrer, écrire, fusionner ou déployer dans cette relève.
+
 ## MISE À JOUR — 10 décembre 2026, après PR #235–#238 (main b916b80)
 
 - Fonctions OWNER ajoutées et fusionnées, **brouillons/usage interne seulement** : `/internal/recurring` (modèles récurrents, migration 057), `/internal/quotes` (devis, migration 058; conversion d'un devis approuvé en brouillon de facture, migration 059; livraison au client PRÉPARÉE en brouillon, jamais envoyée, migration 060), `/internal/incidents` (registre Loi 25, 052). Aucune ne livre, n'émet, n'envoie ni ne facture.

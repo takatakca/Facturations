@@ -6,6 +6,7 @@
 // module never creates an authorization and is not wired to any route.
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const { renderIssuedInvoicePdf } = require('./official-invoice-pdf');
 const { verifyPersistedDraftSnapshot } = require('./draft-snapshot-integrity');
 const { createInvoiceIssuerBindingStore } = require('./invoice-issuer-binding-store');
@@ -84,7 +85,7 @@ function validatePdf(pdf) {
 }
 
 function createNativeInvoiceIssuance({ pool, businessId, renderer = renderIssuedInvoicePdf }) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
@@ -127,23 +128,7 @@ function createNativeInvoiceIssuance({ pool, businessId, renderer = renderIssued
   }
 
   async function inTransaction(work) {
-    const client = await pool.connect();
-    let open = false;
-    try {
-      await client.query('BEGIN');
-      open = true;
-      const value = await work(client);
-      await client.query('COMMIT');
-      open = false;
-      return value;
-    } catch (error) {
-      if (open) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    return withTenantTransaction(pool, tenant, work);
   }
 
   async function loadChain(client, authorizationId) {
@@ -202,7 +187,7 @@ function createNativeInvoiceIssuance({ pool, businessId, renderer = renderIssued
     }
     const authorizationId = uuid(input.authorizationId, 'INVALID_AUTHORIZATION_ID');
 
-    const auth = await loadChain(pool, authorizationId).catch(async (error) => {
+    const auth = await inTransaction(client => loadChain(client, authorizationId)).catch(async (error) => {
       // After issuance the draft leaves DRAFT; a replay must still succeed.
       if (error.code === 'ISSUANCE_CHAIN_MISMATCH') {
         const replay = await inTransaction(async (client) => {
@@ -243,11 +228,11 @@ function createNativeInvoiceIssuance({ pool, businessId, renderer = renderIssued
         );
       }
     });
-    const existing = await pool.query(
+    const existing = await inTransaction(client => client.query(
       `SELECT id,provider,operation_key,state FROM facturations_provider_issuance_attempts
         WHERE business_id=$1 AND authorization_id=$2`,
       [tenant, auth.id]
-    );
+    ));
     const attempt = existing.rows[0];
     if (!attempt || attempt.provider !== 'FACTURATIONS' || attempt.operation_key !== key) {
       throw new NativeInvoiceIssuanceError('ATTEMPT_CONFLICT', 409);

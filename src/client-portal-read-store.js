@@ -59,6 +59,7 @@ function invoiceResult(row){
   }
   return Object.freeze({
     issuedInvoiceId:row.issued_invoice_id,
+    qualifiedDocumentId:row.qualified_document_id,
     officialInvoiceNumber:row.official_invoice_number,
     invoiceDate:snapshot.invoiceDate,
     dueDate:snapshot.dueDate,
@@ -81,7 +82,6 @@ function listInvoiceResult(row){
   }
   return Object.freeze({
     issuedInvoiceId:row.issued_invoice_id,
-    qualifiedDocumentId:row.qualified_document_id,
     officialInvoiceNumber:row.official_invoice_number,
     invoiceDate:row.invoice_date,
     dueDate:row.due_date,

@@ -18,7 +18,7 @@ test('receipt metadata is tenant scoped and duplicate insert returns existing ro
       if(sql.includes('INSERT INTO facturations_receipt_files'))return {rows:[]};
       return {rows:[row]};
     },
-    release(error){assert.equal(error,undefined);releases++;}
+    release(error){assert.equal(error,null);releases++;}
   };
   const pool={async connect(){return client;}};
   const store=createReceiptFileStore({pool,businessId:'biz-one'});

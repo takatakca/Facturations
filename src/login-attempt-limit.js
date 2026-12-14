@@ -2,13 +2,14 @@
 
 const crypto = require('node:crypto');
 const { normalizeEmail } = require('./staff-auth-store');
+const { withTenantTransaction } = require('./tenant-transaction');
 
 // Shared across app processes through the dedicated PostgreSQL database.
 // Backend-only: the browser login must call reserve BEFORE password hashing,
 // reset ONLY after a verified successful login, and fail closed on DB errors.
 // An independent trusted-edge per-IP limit is still required before deployment.
 function createLoginAttemptLimit({ pool, businessId }) {
-  if (!pool || typeof pool.query !== 'function') throw new Error('Dedicated PostgreSQL pool required');
+  if (!pool || typeof pool.connect !== 'function') throw new Error('Dedicated PostgreSQL pool required');
   if (typeof businessId !== 'string' || businessId.trim().length < 1 || businessId.trim().length > 200) {
     throw new Error('Dedicated business ID required');
   }
@@ -19,7 +20,7 @@ function createLoginAttemptLimit({ pool, businessId }) {
 
   async function reserve(email) {
     const identityHash = digest(email);
-    const result = await pool.query(
+    const result = await withTenantTransaction(pool, tenant, client => client.query(
       `INSERT INTO facturations_login_attempt_limits AS limits
          (business_id, identity_hash, window_started_at, attempts, blocked_until)
        VALUES ($1, $2, now(), 1, NULL)
@@ -39,7 +40,7 @@ function createLoginAttemptLimit({ pool, businessId }) {
            ELSE NULL END
        RETURNING COALESCE(blocked_until > now(), false) AS blocked`,
       [tenant, identityHash]
-    );
+    ));
     if (result.rows.length !== 1 || typeof result.rows[0].blocked !== 'boolean') {
       throw new Error('Login attempt limit unavailable');
     }
@@ -47,10 +48,10 @@ function createLoginAttemptLimit({ pool, businessId }) {
   }
 
   async function reset(email) {
-    const result = await pool.query(
+    const result = await withTenantTransaction(pool, tenant, client => client.query(
       'DELETE FROM facturations_login_attempt_limits WHERE business_id=$1 AND identity_hash=$2',
       [tenant, digest(email)]
-    );
+    ));
     return result.rowCount > 0;
   }
 

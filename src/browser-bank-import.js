@@ -90,27 +90,46 @@ function readNotice(key,token,value,now=Date.now()){
   return Object.freeze({kind:payload.kind,id:payload.id.toLowerCase()});
  }catch{return null;}
 }
-function indexExpensesByAmount(expenses){
+function dayNumber(value){
+ const m=/^(\d{4})-(\d{2})-(\d{2})$/u.exec(String(value));
+ if(!m)return null;
+ const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]),time=Date.UTC(y,mo-1,d),date=new Date(time);
+ if(date.getUTCFullYear()!==y||date.getUTCMonth()!==mo-1||date.getUTCDate()!==d)return null;
+ return time/(24*60*60*1000);
+}
+function matchWords(value){
+ return [...new Set(String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split(/[^a-z0-9]+/u).filter(w=>w.length>=3))];
+}
+function indexExpensesForMatching(expenses){
  const index=new Map();
  for(const expense of expenses||[]){
-  const amount=Number(expense.total_cents);
-  if(!Number.isSafeInteger(amount)||amount<0)continue;
-  const bucket=index.get(amount);
-  if(bucket)bucket.push(expense);else index.set(amount,[expense]);
+  const amount=Number(expense.total_cents),day=dayNumber(expense.date),words=matchWords(expense.vendor);
+  if(!Number.isSafeInteger(amount)||amount<0||day===null||words.length===0)continue;
+  for(const word of words){
+   const key=amount+'|'+day+'|'+word;
+   const bucket=index.get(key);
+   if(bucket)bucket.push(expense);else index.set(key,[expense]);
+  }
  }
  return index;
 }
 function candidateExpenses(tx,index){
- const amount=Math.abs(Number(tx.amount_cents));
- if(!Number.isSafeInteger(amount))return [];
- return (index.get(amount)||[]).filter(e=>suggestBankMatch({businessId:'scope',
+ const amount=Math.abs(Number(tx.amount_cents)),day=dayNumber(tx.date),words=matchWords(tx.description);
+ if(!Number.isSafeInteger(amount)||day===null||words.length===0)return [];
+ const candidates=new Set();
+ for(let delta=-5;delta<=5;delta++){
+  for(const word of words){
+   for(const expense of index.get(amount+'|'+(day+delta)+'|'+word)||[])candidates.add(expense);
+  }
+ }
+ return [...candidates].filter(e=>suggestBankMatch({businessId:'scope',
   bankLine:{businessId:'scope',date:tx.date,amountCents:amount,description:tx.description},
   expense:{businessId:'scope',date:e.date,totalCents:Number(e.total_cents),vendor:e.vendor}}).suggest);
 }
 function readForm(req){return new Promise((resolve,reject)=>{let done=false,size=0,chunks=[];const fail=s=>{if(done)return;done=true;req.resume();reject(s);};const len=req.headers['content-length'];if(len!==undefined&&(!/^[0-9]+$/.test(len)||Number(len)>MAX_FORM))return fail(413);req.on('data',b=>{if(done)return;size+=b.length;if(size>MAX_FORM)return fail(413);chunks.push(b);});req.on('aborted',()=>fail(400));req.on('error',()=>fail(400));req.on('close',()=>{if(!req.complete)fail(400);});req.on('end',()=>{if(done)return;done=true;try{const p=new URLSearchParams(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));for(const k of p.keys())if(!ALLOWED.has(k)||p.getAll(k).length!==1)return reject(422);resolve(p);}catch{reject(422);}});});}
 function renderPage({data,lang='fr',csrf,resultKind=null,importSummary=null}={}){
  const t=COPY[lang];const expenses=data.expenses||[],transactions=data.transactions||[];
- const expenseIndex=indexExpensesByAmount(expenses);
+ const expenseIndex=indexExpensesForMatching(expenses);
  const rows=transactions.map((tx,index)=>{
   const amount=Number(tx.amount_cents);
   const heading='bank-transaction-'+index;
@@ -185,4 +204,4 @@ function attachBrowserBankImport(server,{origin,businessId,encryptionKeyHex,staf
  });
  return server;
 }
-module.exports={attachBrowserBankImport,renderPage,csrfFor,createNotice,readNotice,indexExpensesByAmount,candidateExpenses};
+module.exports={attachBrowserBankImport,renderPage,csrfFor,createNotice,readNotice,indexExpensesForMatching,candidateExpenses};

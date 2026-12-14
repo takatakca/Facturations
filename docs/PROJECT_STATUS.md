@@ -1,26 +1,21 @@
-# Facturations — état courant
+# Facturations
 
-Dernière réconciliation : 14 décembre 2026 (HNE). Dépôt : [takatakca/Facturations](https://github.com/takatakca/Facturations).
+## Références Git
 
-## Statut de livraison
+- Dépôt : [takatakca/Facturations](https://github.com/takatakca/Facturations).
+- `main` : `f5d6f0302686dcbcd67dbb57a150359bf9735703`.
+- PR #315 : [tests de calcul](https://github.com/takatakca/Facturations/pull/315), OPEN/DRAFT, HEAD `bf3d755b2239e4e3e5cb83af3c76c187b362c480`, 4/4 workflows PR + 4/4 push SUCCESS.
+- PR #313 : [guide TLS/Coolify](https://github.com/takatakca/Facturations/pull/313), OPEN/DRAFT.
+- PR #314 : [diagnostic sonde publique](https://github.com/takatakca/Facturations/pull/314), OPEN/DRAFT; le job LIVE est SKIPPED sur pull_request.
+- PR #316 : [audit documentaire Facturations / Interac](https://github.com/takatakca/Facturations/pull/316), OPEN/DRAFT.
+- [Audit détaillé Interac / LIVE](INTERAC_LIVE_AUDIT_2026-12-14.md), [revue concurrentielle](COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md), [checklist](FINALISATION.md), [runbook production](PRODUCTION_STARTUP_NO_WAVE.md).
 
-**NOT FINALIZED / NOT LIVE-CERTIFIED — NO-GO.** `main` = `f5d6f0302686dcbcd67dbb57a150359bf9735703`. Les quatre workflows push de main sont SUCCESS (runs 49017202664, 49017202705, 49017202665, 49017202697); cela ne prouve pas le déploiement.
+## État opérationnel
 
-PR #315 (HEAD `bf3d755b2239e4e3e5cb83af3c76c187b362c480`) : 4/4 workflows PR + 4/4 push SUCCESS, tests de calcul seulement, OPEN/DRAFT. PR #313 et #314 restent OPEN/DRAFT; le job de sonde publique de #314 est SKIPPED sur PR. PR #316 est une mise à jour documentaire OPEN/DRAFT.
+**NOT FINALIZED / NOT LIVE-CERTIFIED — NO-GO.** Les quatre workflows push de main (49017202664, 49017202705, 49017202665, 49017202697) sont SUCCESS, mais la CI n'est pas une preuve de production.
 
-## Production
+La dernière sonde planifiée, [run 49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), job 151379199132, a échoué avec `PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=HTTP_503`. La route et la cause ne sont pas identifiées. Les lectures publiques de la racine, `/health` et `/ready` sont inaccessibles via le lecteur Web; aucun HTTP/TLS/SHA servi n'est attesté. Coolify, PostgreSQL réel, migrations 001–060, privilèges runtime, sauvegarde/restauration, OWNER/MFA et parcours E2E restent non certifiés. Ne pas redéployer sur le seul 503.
 
-La dernière sonde planifiée, run [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), job 151379199132, a échoué HTTP_503 sans identifier la route ni la cause. Les lectures publiques de la racine, /health et /ready ne sont pas accessibles via le lecteur Web. SHA servi, TLS, Coolify, PostgreSQL 001–060 réel, privilèges, backup/restore et OWNER/MFA restent non certifiés. Ne pas redéployer sur le seul 503.
+Le chemin de preuve fournisseur vérifié dans main est Stripe signé. Aucun adaptateur Interac vérifié ni contrat bancaire autorisé n'est attesté. L'import CSV/OFX ne rapproche que les débits contre des dépenses approuvées; les crédits entrants ne sont pas des paiements de facture dans le flux actuel. Business Request Money et l'API Instant Payments BMO nécessitent un onboarding bancaire; pour l'API BMO Interac, `ACCC` est le statut terminal documenté, pas `ACTC` ou `ACSP`.
 
-## Interac
-
-Aucun adaptateur Interac vérifié, contrat bancaire ou accès API autorisé n'est attesté. Le chemin provider vérifié dans main est Stripe signé. L'import bancaire CSV/OFX rapproche uniquement les débits contre des dépenses approuvées; il ne reconnaît pas les crédits entrants comme paiements de facture. Business Request Money et l'API Instant Payments BMO nécessitent un onboarding bancaire; pour BMO Interac, ACCC est le statut final documenté, pas ACTC/ACSP.
-
-## Références et suite
-
-- [Audit détaillé Facturations / Interac du 14 décembre](INTERAC_LIVE_AUDIT_2026-12-14.md)
-- [Revue concurrentielle FreshBooks / Interac / BMO / QuickBooks / Zoho](COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md)
-- [Checklist de finalisation](FINALISATION.md)
-- [Démarrage production sans dépendance Wave](PRODUCTION_STARTUP_NO_WAVE.md)
-- Prochaines actions : inspection READ-ONLY Coolify et DB dédiée par l'opérateur; confirmation du rail et onboarding bancaire par le propriétaire; puis tests synthétiques de l'adaptateur. Aucun merge/déploiement/paiement/email n'est autorisé par cette passe.
-
+Prochaines actions : inspection READ-ONLY de la ressource Coolify et de la base dédiée par l'opérateur; confirmation du rail et onboarding par le propriétaire; puis adaptateur et tests PostgreSQL synthétiques sur documentation bancaire officielle. Aucun merge, déploiement, paiement ou courriel n'est autorisé par cette passe.

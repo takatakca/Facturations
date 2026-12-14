@@ -222,3 +222,59 @@ test('RLS remains disabled in migrations 001–060 pending complete policy and v
     'do not enable RLS until the complete tenant policy and view plan is reviewed'
   );
 });
+
+test('future RLS activation is blocked until both runtime summary views are invoker-safe', () => {
+  const migrations = allMigrationSql();
+  const rlsEnabled = /ENABLE ROW LEVEL SECURITY|FORCE ROW LEVEL SECURITY|CREATE POLICY/i.test(migrations);
+  const viewFiles = [
+    '021_email_evidence_summary_view.sql',
+    '024_payment_evidence_summary.sql',
+  ];
+  const allViewsInvokerSafe = viewFiles.every(file => {
+    const sql = fs.readFileSync(path.join(ROOT, 'db', file), 'utf8');
+    return /\bsecurity_invoker\s*=\s*true\b/i.test(sql);
+  });
+
+  assert.equal(
+    rlsEnabled && !allViewsInvokerSafe,
+    false,
+    'do not enable RLS while a runtime summary view can execute with owner privileges'
+  );
+});
+
+test('migration 051 SECURITY DEFINER guards keep fixed search_path and PUBLIC execute revoked', () => {
+  const sql = fs.readFileSync(
+    path.join(ROOT, 'db', '051_runtime_issuance_security_definer_guards.sql'),
+    'utf8'
+  );
+  const functions = [
+    'facturations_validate_issued_invoice_provenance',
+    'facturations_validate_issued_invoice_document_integrity',
+    'facturations_validate_qualified_document_integrity',
+  ];
+
+  assert.equal(
+    (sql.match(/\bSECURITY DEFINER\b/gi) || []).length,
+    functions.length,
+    'only the three reviewed issuance guards should be SECURITY DEFINER in migration 051'
+  );
+
+  for (const name of functions) {
+    assert.match(
+      sql,
+      new RegExp(
+        'CREATE OR REPLACE FUNCTION\\s+public\\.' + name + '\\(\\)[\\s\\S]*?SECURITY DEFINER\\s+SET search_path\\s*=\\s*pg_catalog,\\s*public',
+        'i'
+      ),
+      name + ' must keep its fixed pg_catalog, public search_path'
+    );
+    assert.match(
+      sql,
+      new RegExp(
+        'REVOKE ALL ON FUNCTION\\s+public\\.' + name + '\\(\\)\\s+FROM PUBLIC\\s*;',
+        'i'
+      ),
+      name + ' must remain non-executable by PUBLIC'
+    );
+  }
+});

@@ -28,7 +28,8 @@ function createReceiptFileStore({pool,businessId}={}){
   }
 
   async function findByFingerprint(value){
-    return withTenantTransaction(pool,tenant,client=>selectByFingerprint(client,value));
+    const fp=fingerprint(value);
+    return withTenantTransaction(pool,tenant,client=>selectByFingerprint(client,fp));
   }
 
   async function recordReceipt({fingerprint:fp,mimeType,sizeBytes,objectKey,encryptionKeyId,receivedBy}={}){
@@ -56,11 +57,12 @@ function createReceiptFileStore({pool,businessId}={}){
   }
 
   async function getReceipt(id){
+    const normalizedId=receiptId(id);
     return withTenantTransaction(pool,tenant,async client=>{
       const result=await client.query(
         `SELECT id,fingerprint,mime_type,size_bytes,object_key,encryption_key_id,received_at
            FROM facturations_receipt_files WHERE business_id=$1 AND id=$2`,
-        [tenant,receiptId(id)]);
+        [tenant,normalizedId]);
       return result.rows[0]||null;
     });
   }

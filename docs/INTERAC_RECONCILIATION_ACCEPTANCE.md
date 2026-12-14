@@ -38,7 +38,7 @@ Only a verified terminal settlement event plus exact tenant/invoice/reference/cu
 4. Same provider ID under another tenant remains isolated; cross-tenant invoice/reference lookup is denied.
 5. ACTC and ACSP (or equivalent non-terminal provider statuses) never settle; terminal beneficiary-credit status may proceed only after all exact matches.
 6. Wrong invoice reference, amount by one cent, currency, beneficiary/account mapping or tenant blocks settlement.
-7. Positive bank credits remain bank evidence only; expense reconciliation rejects them and rolls back (covered in PR #317).
+7. Positive bank credits remain bank evidence only; expense reconciliation rejects them and rolls back (covered in PR #317). Overlapping statement imports keep a stable line fingerprint, two truly identical same-day credits retain distinct occurrence fingerprints, and equal date/amount with different reference text remains distinct.
 8. Missing/unverified signature, wrong issuer/audience, expired timestamp, replay nonce, invalid certificate or revoked provider mapping is rejected.
 9. Duplicate webhook after timeout/retry returns the original result without a second ledger/payment event.
 10. Partial amount, overpayment, reversal, refund and out-of-order status transitions remain pending/review or append compensating events; no silent PAID.
@@ -51,3 +51,7 @@ src/bank-import-store.js currently imports CSV/OFX using a SHA-256 whole-file fi
 Next engineering step after owner-approved provider contract: add provider-neutral receipt/event model and isolated PostgreSQL constraints/tests on a dedicated disposable database; keep invoice payment-state mutation separate and disabled until the owner approves the precise rail, terminal status mapping and end-to-end sandbox evidence.
 
 Safety: no merge, deployment, migration, provider call, email, invoice issuance, payment, refund, production database access or production write is authorized by this specification.
+
+## Current regression evidence added in PR #317
+
+The isolated test suite now exercises both positive-credit CSV shapes plus three fingerprint boundaries without a live database or provider: overlapping statement files preserve the same transaction fingerprint; repeated identical same-day credits remain separate occurrences; and same date/amount with distinct reference text cannot collapse to one fingerprint. These tests protect candidate evidence and deduplication behavior only. They do not promote CSV text to verified settlement evidence and do not enable invoice payment state changes.

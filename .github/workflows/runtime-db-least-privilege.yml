@@ -48,11 +48,23 @@ jobs:
           test "$(psql -At -h 127.0.0.1 -U postgres -d facturations_test -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relrowsecurity")" = "0"
       - name: Apply 063 on disposable DB with explicit test-only authorization
         run: node scripts/apply-test-tenant-rls.js
-      - name: Install pgTAP in pinned PostgreSQL 16 service
+      - name: Stage pgTAP SQL extension without mutating PostgreSQL packages
         run: |
           container="$(docker ps --filter publish=5432 --format '{{.ID}}' | head -n1)"
           test -n "$container"
-          docker exec --user root "$container" sh -lc 'apt-get update >/dev/null && apt-get install -y --no-install-recommends postgresql-16-pgtap >/dev/null'
+          docker exec --user root "$container" sh -lc '
+            set -eu
+            apt-get update >/dev/null
+            rm -rf /tmp/facturations-pgtap
+            mkdir -p /tmp/facturations-pgtap
+            cd /tmp/facturations-pgtap
+            apt-get download postgresql-16-pgtap >/dev/null
+            deb="$(find . -maxdepth 1 -name "postgresql-16-pgtap_*.deb" -print -quit)"
+            test -n "$deb"
+            dpkg-deb -x "$deb" extracted
+            test -f extracted/usr/share/postgresql/16/extension/pgtap.control
+            cp -a extracted/usr/share/postgresql/16/extension/pgtap* /usr/share/postgresql/16/extension/
+          '
       - name: pgTAP catalogue assertions after 063
         env: {PGPASSWORD: test-only-not-production}
         run: psql -X -h 127.0.0.1 -U postgres -d facturations_test -v ON_ERROR_STOP=1 -f tests/tenant-rls-catalog.pgtap.sql

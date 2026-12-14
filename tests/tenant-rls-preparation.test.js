@@ -130,6 +130,8 @@ const TRANSACTION_CONTEXT_STORE_FILES = [
   'src/client-portal-read-store.js',
   'src/customer-contact-store.js',
   'src/dashboard-store.js',
+  'src/delivery-attempt-store.js',
+  'src/delivery-authorization-store.js',
   'src/delivery-receipt-store.js',
   'src/email-evidence-summary-store.js',
   'src/expense-review-store.js',

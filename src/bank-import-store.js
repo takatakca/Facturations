@@ -124,6 +124,29 @@ function createBankImportStore({pool,businessId}={}){
     });
   }
 
+  async function getReconciliationSummary({sessionToken,ownerId,reconciliationId}={}){
+    const access={sessionToken,ownerId};validateAccess(access);
+    if(typeof reconciliationId!=='string'||!UUID.test(reconciliationId)){
+      throw new BankImportStoreError('INVALID_RECONCILIATION_ID');
+    }
+    const digest=crypto.createHash('sha256').update(sessionToken,'utf8').digest();
+    const owner=await pool.query(
+      "SELECT 1 FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'",
+      [tenant,ownerId,digest]);
+    if(!owner.rows.length)throw new BankImportStoreError('OWNER_AUTH_REQUIRED',403);
+    const found=await pool.query(
+      'SELECT id,bank_transaction_id,expense_draft_id,matched_amount_cents,reconciled_at FROM facturations_bank_reconciliations WHERE business_id=$1 AND id=$2',
+      [tenant,reconciliationId.toLowerCase()]);
+    if(!found.rows.length)throw new BankImportStoreError('RECONCILIATION_NOT_FOUND',404);
+    return Object.freeze({
+      id:found.rows[0].id,
+      bankTransactionId:found.rows[0].bank_transaction_id,
+      expenseDraftId:found.rows[0].expense_draft_id,
+      matchedAmountCents:Number(found.rows[0].matched_amount_cents),
+      reconciledAt:found.rows[0].reconciled_at instanceof Date?found.rows[0].reconciled_at.toISOString():found.rows[0].reconciled_at,
+    });
+  }
+
   async function reconcile({sessionToken,ownerId,bankTransactionId,expenseDraftId}={}){
     const access={sessionToken,ownerId};validateAccess(access);
     if(typeof bankTransactionId!=='string'||!UUID.test(bankTransactionId)||typeof expenseDraftId!=='string'||!UUID.test(expenseDraftId)){
@@ -153,6 +176,6 @@ function createBankImportStore({pool,businessId}={}){
     });
   }
 
-  return Object.freeze({importCsv,listForReconciliation,getImportSummary,reconcile});
+  return Object.freeze({importCsv,listForReconciliation,getImportSummary,getReconciliationSummary,reconcile});
 }
 module.exports={createBankImportStore,BankImportStoreError,MAX_IMPORT_BYTES};

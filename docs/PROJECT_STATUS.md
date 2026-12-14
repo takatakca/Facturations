@@ -53,3 +53,7 @@ Next: operator READ-ONLY evidence for domain/Host/SNI, route-specific 503, TLS, 
 ## Correction de HEAD documentaire — 2026-12-14 02:57 EST
 
 Après l'ajout des cinq fichiers/documentations de cette reprise, le HEAD courant de PR #316 est désormais `e1e086db7b6e9452329fa4de6d35783fca766110`. Les résultats 4/4 PR + 4/4 Push du HEAD antérieur `b88b7be5` ne sont pas transférables. Les huit workflows du HEAD `e1e086db` ont été déclenchés et sont encore QUEUED au moment de cette note; certification exacte en attente. PR #316 reste OPEN/DRAFT et ses cinq fichiers modifiés sont tous documentaires.
+
+## Note de méthode — HEAD PR #316
+
+La branche documentaire a reçu plusieurs commits successifs pendant cette reprise. Les SHA `b88b7be5`, `e1e086db` et `562ae728` cités dans les relevés précédents sont des références historiques, pas une affirmation du HEAD courant après cette dernière correction. **La source de vérité pour le HEAD courant est le champ `head_sha` de PR #316**. Aucun résultat CI d'un SHA antérieur ne vaut pour un nouveau commit; le HEAD courant doit avoir ses propres checks PR et Push terminés avant toute affirmation.

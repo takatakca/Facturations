@@ -48,3 +48,8 @@ Latest scheduled public probe run 49207464800 / job 151471954048 failed `HTTP_50
 No Interac adapter exists. Existing refund evidence and tests are Stripe-specific/synthetic. No RLS policy is enabled in main; current isolation uses `business_id` predicates and composite constraints. The exact Interac/refund/RLS preparation and operator checklist are in [INTERAC_RLS_REFUND_TEST_PLAN.md](INTERAC_RLS_REFUND_TEST_PLAN.md).
 
 Next: operator READ-ONLY evidence for domain/Host/SNI, route-specific 503, TLS, full SHA, Coolify image, dedicated PostgreSQL, 60/60 applied migrations, runtime privilege preflight and backup/restore. Owner: confirm bank/rail/contract/sandbox/status/refund semantics. No merge, deployment, migration, restart, payment, refund, external message or change to inntime.ca.
+
+
+## Correction de HEAD documentaire — 2026-12-14 02:57 EST
+
+Après l'ajout des cinq fichiers/documentations de cette reprise, le HEAD courant de PR #316 est désormais `e1e086db7b6e9452329fa4de6d35783fca766110`. Les résultats 4/4 PR + 4/4 Push du HEAD antérieur `b88b7be5` ne sont pas transférables. Les huit workflows du HEAD `e1e086db` ont été déclenchés et sont encore QUEUED au moment de cette note; certification exacte en attente. PR #316 reste OPEN/DRAFT et ses cinq fichiers modifiés sont tous documentaires.

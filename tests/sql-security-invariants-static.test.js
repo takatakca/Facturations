@@ -86,6 +86,22 @@ function isBefore(left, right) {
   return left.fileIndex < right.fileIndex || (left.fileIndex === right.fileIndex && left.position < right.position);
 }
 
+function isNonRelationFromExpression(body, match) {
+  const prefix = body.slice(Math.max(0, match.index - 40), match.index);
+  if (/\\bDISTINCT\\s+$/i.test(prefix)) return true;
+
+  const lowerBody = body.toLowerCase();
+  const substringStart = lowerBody.lastIndexOf('substring(', match.index);
+  if (substringStart < 0) return false;
+
+  let depth = 0;
+  for (let index = substringStart; index < match.index; index += 1) {
+    if (body[index] === '(') depth += 1;
+    else if (body[index] === ')') depth -= 1;
+  }
+  return depth > 0;
+}
+
 test('the locked migration inventory includes the reviewed 001–060 baseline', () => {
   const lock = JSON.parse(fs.readFileSync(LOCK, 'utf8'));
   const lockedFiles = new Set(lock.migrations.map(item => item.file));
@@ -166,9 +182,9 @@ test('the three migration-051 SECURITY DEFINER guards remain narrowly scoped and
     assert.match(definition.header, /\bSET\s+search_path\s*=\s*pg_catalog\s*,\s*public\b/i,
       definition.name + ' must keep the reviewed search_path allowlist');
 
-    const relationMatches = [...definition.body.matchAll(/\b(?:FROM|JOIN)\s+([a-z_][a-z0-9_$.]*)/gi)];
+    const relationMatches = [...definition.body.matchAll(/\\b(?:FROM|JOIN)\\s+([a-z_][a-z0-9_$.]*)/gi)];
     const relations = relationMatches
-      .filter(match => !/\bDISTINCT\s+$/i.test(definition.body.slice(Math.max(0, match.index - 24), match.index)))
+      .filter(match => !isNonRelationFromExpression(definition.body, match))
       .map(match => match[1].toLowerCase());
     assert.ok(relations.length > 0, definition.name + ' should contain reviewed relation references');
     assert.ok(relations.every(name => name.startsWith('public.') || name.startsWith('pg_catalog.')),

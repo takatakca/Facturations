@@ -1,3 +1,38 @@
+## REVALIDATION LIVE — 14 décembre 2026, 17:51:44Z (contrôle public) / 19:29Z (relecture GitHub)
+
+**NON FINALISÉ / NOT FULLY LIVE-CERTIFIED.** `main` est protégée et inchangée à `f5d6f0302686dcbcd67dbb57a150359bf9735703`. Le contrôle HTTP public le plus récent est maintenant positif, mais la certification de production globale reste bloquée par les preuves opérateur/DB et les parcours OWNER.
+
+### Preuve publique et historique HTTP 503
+
+- Run planifié [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), job [151878926882](https://github.com/takatakca/Facturations/actions/runs/49207464800/job/151878926882), GET-only, terminé SUCCESS. Journal exact : `checkedAt=2026-12-14T17:51:44.384Z`; `/health` et `/ready` : HTTP 200, `ok=true`, TLS trusted, certificat valide jusqu'au `2027-03-06T20:06:13Z`; les deux rapportent le SHA complet `f5d6f0302686dcbcd67dbb57a150359bf9735703`; `releaseShaVerified=true`, `live=true`.
+- L'incident est réel et conservé : [49290516354 / 151656446079](https://github.com/takatakca/Facturations/actions/runs/49290516354/job/151656446079) avait observé à `12:53:31.317Z` HTTP 503 HTML `HOSTING_SITE_NOT_AVAILABLE` sur les deux routes, TLS valide, sans identité applicative ni SHA. Le job main [151666055456](https://github.com/takatakca/Facturations/actions/runs/49207464800/job/151666055456) avait aussi échoué `PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=HTTP_503` à 13:19Z. Le rerun planifié à 17:51Z est postérieur et positif. La cause du 503 transitoire n'est pas attribuée; aucune conclusion sur conteneur arrêté n'est permise.
+- Les GET directs lancés dans l'environnement de cette session n'ont pas abouti : résolution DNS locale temporairement indisponible et lecteur Web inaccessible pour cet hôte. La preuve positive est celle du runner GitHub distant; elle n'est pas présentée comme une seconde requête indépendante de cet environnement.
+
+### GitHub et CI au SHA exact
+
+- Dépôt public, branche par défaut `main`, branch protection active, SHA `f5d6f0302686dcbcd67dbb57a150359bf9735703`; arbre Git : 542 entrées.
+- Checks push les plus récents du commit exact `f5d6f030...` : `test (20)` + `test (22)` SUCCESS (run 49366429753); Chromium editor SUCCESS (49366429172); MFA/PostgreSQL isolé SUCCESS (49366429349); runtime DB least privilege SUCCESS (49366429444).
+- Ruleset actif [24082056](https://github.com/takatakca/Facturations/rules/24082056) exige PR, résolution des conversations et cinq status checks, interdit suppression/force-push et n'a aucun bypass. Constat de gouvernance à trancher : `required_approving_review_count=0`; il n'exige pas actuellement une approbation indépendante positive.
+- PR #316 documentation, OPEN/DRAFT, HEAD `51148e9520cb031741248cbd39e2269417f168cb`: 4/4 PR + 4/4 push SUCCESS. PR #318 RLS preparation, OPEN/DRAFT, HEAD `482399481e204dd3cf07bad2ac0ddac37df9c59d`: 4/4 + 4/4 SUCCESS. PR #314 route diagnostic, OPEN/DRAFT, HEAD `c2ffa719ba15796b3f3b3f7953babab8ad736fd4`: 6/6 PR + 4/4 push SUCCESS. PR #315 calculation tests, HEAD `30c0636624b2a662d352d6bf4514830271b1bc1a`: 4/4 + 4/4 SUCCESS. PR #317 bank credit isolation tests, HEAD `0ab8820eb3b97274ad3bc91cc0d703df6a13581a`: 4/4 + 4/4 SUCCESS. Ces statuts CI ne remplacent pas les preuves de production; aucun de ces PR n'est fusionné dans cette opération.
+- Le lock Git `db/migration-integrity-lock.json` est au blob `45f2a3af7ec23d60c8333079c9ec6b1b180cb15a`, `lockedThrough=60` avec 60 entrées. Il prouve le contenu du dépôt, pas le ledger réel de la base dédiée.
+
+### Blocages encore actifs — P0 conservé
+
+- [Issue #184](https://github.com/takatakca/Facturations/issues/184) reste OPEN/P0. Coolify et PostgreSQL dédiés ne sont pas accessibles dans cette session. Manquent : identité de la ressource/image/digest/SHA et config proxy observés par opérateur; ledger réellement appliqué 001–060; matrice du rôle runtime sur la base réelle; sauvegarde chiffrée et restauration isolée; OWNER réel + MFA; parcours E2E contrôlé; émission native/PDF homologués.
+- [Issue #182](https://github.com/takatakca/Facturations/issues/182) reste OPEN/P0 pour réconciliation Drive/Git/migrations; aucune migration 061 ni activation RLS. [Issue #187](https://github.com/takatakca/Facturations/issues/187) reste OPEN/P1 pour la parité reçus/dépenses.
+- PR #318 reste une préparation RLS : 58 relations tenant dans l'inventaire statique, 11/37 stores et cinq chemins hors stores couverts au dernier état de PR; 26 stores et autres voies à inventorier/adapter; deux vues sans `security_invoker=true`; pas de preuve RLS en production.
+- Documentation `main` stale : README affirme encore 001–045 et DEPLOYMENT garde 0/46 / ancienne hypothèse causale 503. Ne pas les utiliser comme source de statut courant.
+- Google Drive : `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`. Notes Drive non lues/non synchronisées; aucune mise à jour Drive n'est revendiquée.
+- Audit statique repéré : gardes de CSP, headers, auth et accessibilité existent dans le dépôt; elles ne constituent pas audit WCAG complet, scan runtime, pentest, Lighthouse/performance ou preuve de staging. Aucun inventaire robots/sitemap n'a été trouvé dans l'arbre 542 entrées vérifié; SEO technique complet reste non certifié.
+
+### Décision Matt / opérateur — prochaine étape
+
+1. Désigner/autoriser l'opérateur à fournir les éléments **READ-ONLY et expurgés** de la ressource Coolify Facturations : domaine/Host/SNI, Maintenance Mode/fallback, image/digest/SHA, état/healthcheck, port 3000/proxy et logs expurgés; ne pas redémarrer/redéployer sur le seul incident 503.
+2. Pour la base Facturations dédiée seulement, fournir lecture du ledger 001–060, version PostgreSQL, rôles/grants runtime, vues et preuve de sauvegarde chiffrée + restauration isolée. Ne lancer aucune migration ou commande d'écriture.
+3. Décider si la règle main doit exiger au moins une approbation indépendante (le ruleset actuel en exige zéro); aucune modification n'est faite sans décision.
+
+**Aucune** écriture de production, migration, secret/PII, changement Coolify/DNS, merge, déploiement, redémarrage, facture réelle, paiement, remboursement, commande, achat, courriel ou brouillon de courriel n'a été exécuté.
+
 # Facturations
 
 ## REVALIDATION LIVE — 14 décembre 2026, diagnostic hôte actualisé

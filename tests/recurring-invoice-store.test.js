@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createRecurringInvoiceStore,makePayload}=require('../src/recurring-invoice-store');
 const O='11111111-1111-4111-8111-111111111111',C='22222222-2222-4222-8222-222222222222',T='33333333-3333-4333-8333-333333333333',TOKEN='A'.repeat(43);
-function fixture(){let state='CREATED';const calls=[];const client={async query(sql,v=[]){calls.push({sql,v});if(['BEGIN','COMMIT','ROLLBACK'].includes(sql))return {rows:[]};if(sql.includes('facturations_staff_sessions'))return {rows:[{id:O}]};if(sql.includes('invoice_customers'))return {rows:v[1]===C?[{id:C,email_normalized:'customer@example.test'}]:[]};if(sql.includes('INSERT INTO facturations_recurring_templates'))return {rows:[{id:T,frequency:'MONTHLY',start_date:'2026-01-31'}]};if(sql.includes('INSERT INTO facturations_recurring_template_events')){state=v[2]||'CREATED';return {rows:[{id:T,created_at:'2026-01-02'}]};}if(sql.includes('SELECT event_type, created_at::text AS event_time'))return {rows:[{event_type:state}]};if(sql.includes('facturations_recurring_templates WHERE'))return {rows:[{id:T}]};return {rows:[]};},release(){}};return {calls,pool:{connect:async()=>client,query:async(sql,v=[])=>{calls.push({sql,v});return {rows:[]};}}};}
+function fixture(){let state='CREATED';const calls=[];const client={async query(sql,v=[]){calls.push({sql,v});if(['BEGIN','COMMIT','ROLLBACK'].includes(sql))return {rows:[]};if(sql.startsWith("SELECT set_config('app.business_id'"))return {rows:[{business_id:v[0]}]};if(sql.includes('facturations_staff_sessions'))return {rows:[{id:O}]};if(sql.includes('invoice_customers'))return {rows:v[1]===C?[{id:C,email_normalized:'customer@example.test'}]:[]};if(sql.includes('INSERT INTO facturations_recurring_templates'))return {rows:[{id:T,frequency:'MONTHLY',start_date:'2026-01-31'}]};if(sql.includes('INSERT INTO facturations_recurring_template_events')){state=v[2]||'CREATED';return {rows:[{id:T,created_at:'2026-01-02'}]};}if(sql.includes('SELECT event_type, created_at::text AS event_time'))return {rows:[{event_type:state}]};if(sql.includes('facturations_recurring_templates WHERE'))return {rows:[{id:T}]};return {rows:[]};},release(){}};return {calls,pool:{connect:async()=>client,query:async(sql,v=[])=>{calls.push({sql,v});return {rows:[]};}}};}
 const payload={currency:'CAD',customer:{name:'Test Customer',email:'customer@example.test',address:'1 Example St'},invoiceDate:'2026-01-31',dueDate:'2026-02-28',notes:'Service',lines:[{description:'Service',quantity:1,unitPriceCents:10000,discountCents:0,taxable:true}],taxes:[{code:'TPS',label:'TPS',rateMilliPercent:5000},{code:'TVQ',label:'TVQ',rateMilliPercent:9975}]};
 test('OWNER creates tenant-scoped draft template without issuing or sending',async()=>{const {pool,calls}=fixture(),s=createRecurringInvoiceStore({pool,businessId:'biz-a',draftStore:{createDraft(){throw Error('unexpected');}}});const r=await s.createTemplate({sessionToken:TOKEN,ownerId:O,customerId:C,frequency:'MONTHLY',startDate:'2026-01-31',payload});assert.equal(r.status,'DRAFT');assert.equal(r.approved,false);assert.ok(calls.some(x=>x.sql.includes('INSERT INTO facturations_recurring_templates')&&x.v[0]==='biz-a'));});
 test('template lifecycle is append-only and rejects invalid transitions',async()=>{const {pool}=fixture(),s=createRecurringInvoiceStore({pool,businessId:'biz-a',draftStore:{createDraft(){}}});for(const eventType of ['APPROVED','PAUSED','APPROVED','STOPPED'])await s.recordTemplateEvent({sessionToken:TOKEN,ownerId:O,templateId:T,eventType});await assert.rejects(()=>s.recordTemplateEvent({sessionToken:TOKEN,ownerId:O,templateId:T,eventType:'APPROVED'}),{code:'INVALID_TRANSITION'});});
@@ -22,7 +22,12 @@ test('a stored template plans a draft and rejects tampering before any write', a
       },
       async createLinkedDraft(input, key, link) {
         const row = await this.createDraft(input, key);
-        await link(pool, row);
+        const client = await pool.connect();
+        try {
+          await link(client, row);
+        } finally {
+          client.release();
+        }
         return row;
       },
     },
@@ -41,18 +46,18 @@ test('a stored template plans a draft and rejects tampering before any write', a
     const client = await connect();
     return {
       ...client,
-      query: (sql, values) => sql.includes('JOIN LATERAL')
-        ? Promise.resolve({ rows: [row] })
-        : client.query(sql, values),
+      async query(sql, values = []) {
+        if (sql.includes('JOIN LATERAL')) return { rows: [row] };
+        if (sql.includes('pg_advisory_xact_lock')) return { rows: [] };
+        if (sql.startsWith('SELECT event_type,')) return { rows: [{ event_type: 'APPROVED' }] };
+        if (sql.startsWith('SELECT j.invoice_draft_id')) return { rows: [] };
+        if (sql.includes('INSERT INTO facturations_recurring_draft_jobs')) {
+          assert.equal(values[0], 'biz-a');
+          return { rows: [{ invoice_draft_id: values[4] }] };
+        }
+        return client.query(sql, values);
+      },
     };
-  };
-  pool.query = async (sql, values) => {
-    if (sql.includes('pg_advisory_xact_lock')) return { rows: [] };
-    assert.equal(values[0], 'biz-a');
-    if (sql.startsWith('SELECT event_type,')) return { rows: [{ event_type: 'APPROVED' }] };
-    if (sql.startsWith('SELECT j.invoice_draft_id')) return { rows: [] };
-    assert.match(sql, /INSERT INTO facturations_recurring_draft_jobs/);
-    return { rows: [{ invoice_draft_id: values[4] }] };
   };
   const planned = await store.planDueDrafts({ ...access, asOf: '2026-01-31' });
   assert.deepEqual(planned, [{
@@ -193,14 +198,19 @@ test('PostgreSQL: a recurring job stored under another key reuses its own verifi
         // A losing insert must roll back its draft before the winner is read again.
         let stale = true;
         const racingPool = {
-          connect: () => pool.connect(),
-          async query(sql, values) {
-            if (stale && sql.startsWith('SELECT j.invoice_draft_id')) {
-              assert.deepEqual(values, [businessId, template.id, '2026-01-31']);
-              stale = false;
-              return { rows: [] };
-            }
-            return pool.query(sql, values);
+          async connect() {
+            const client = await pool.connect();
+            return {
+              async query(sql, values) {
+                if (stale && sql.startsWith('SELECT j.invoice_draft_id')) {
+                  assert.deepEqual(values, [businessId, template.id, '2026-01-31']);
+                  stale = false;
+                  return { rows: [] };
+                }
+                return client.query(sql, values);
+              },
+              release() { client.release(); },
+            };
           },
         };
         const linkedStore = require('../src/draft-store').createDraftStore({ pool, businessId });

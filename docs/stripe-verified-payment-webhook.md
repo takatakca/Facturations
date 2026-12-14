@@ -6,7 +6,7 @@ Cette étape permet au ledger de paiement d’enregistrer une **vraie** preuve d
 
 `POST /webhooks/stripe/payments`
 
-- active seulement si `FACTURATIONS_STRIPE_WEBHOOK_SECRET` (format `whsec_…`), `FACTURATIONS_DATABASE_URL` et `WAVE_BUSINESS_ID` sont configurés;
+- active seulement si `FACTURATIONS_STRIPE_WEBHOOK_SECRET` (format `whsec_…`), `FACTURATIONS_DATABASE_URL` et l'identifiant stable de l'entreprise Facturations sont configurés. Utiliser `FACTURATIONS_BUSINESS_ID`; `WAVE_BUSINESS_ID` n'est qu'un fallback historique de compatibilité, pas une dépendance ni un prérequis Wave. Ne pas changer arbitrairement la portée d'une base existante;
 - montée avant les gardes cookie/navigateur : Stripe n’a ni cookie ni origine, la signature est la seule autorisation;
 - corps brut limité à 1 Mio : dépassement déclaré ou reçu → HTTP 413 avec `Connection: close`, sans lecture illimitée; un upload interrompu est refusé avant toute vérification/écriture; aucune query acceptée (422), uniquement `POST` (405);
 - réponses minimales : `{ received, recorded }` ou `{ error: CODE }`; aucune donnée Stripe n’est renvoyée.
@@ -31,7 +31,7 @@ Implémentée sans SDK dans `src/stripe-payment-webhook.js` :
 
 Seuls `checkout.session.completed` et `checkout.session.async_payment_succeeded` d’une Checkout Session :
 
-- `metadata.facturations_business_id` = `WAVE_BUSINESS_ID` de cette instance (sinon ignoré, 200);
+- `metadata.facturations_business_id` = identifiant résolu `config.businessId` de cette instance (`FACTURATIONS_BUSINESS_ID` en priorité; sinon ignoré, 200);
 - `metadata.facturations_issued_invoice_id` = UUID d’une facture émise de ce business;
 - `mode=payment`, `payment_status=paid` (sinon ignoré, 200);
 - `currency=cad`, `amount_total` entier > 0, `payment_intent` `pi_…` (sinon 422).
@@ -68,7 +68,7 @@ Le store expose `ingestVerifiedStripe()` (provider `STRIPE` uniquement). Il n’
 - facture inconnue ⇒ 404 (Stripe réessaie et l’opérateur voit l’échec dans le dashboard Stripe);
 - erreur de stockage ⇒ 503 sans détail (Stripe réessaie).
 
-La projection financière passe alors à `proofScope=VERIFIED_PROVIDER_PRESENT`, la seule valeur que TAKATAK affiche comme « Payée ».
+La projection financière peut alors indiquer `proofScope=VERIFIED_PROVIDER_PRESENT`. Ce marqueur signifie qu'au moins une preuve porte le mode vérifié, pas que chaque ligne ou la totalité du solde est vérifiée. Ne jamais l'utiliser seul pour conclure à un paiement effectif. La lecture dédiée Checkout refuse les lignes synthétiques ou dont la provenance Stripe stockée est incomplète; elle ne revérifie pas une signature à partir d'une empreinte seule.
 
 ## Mise en service
 
@@ -92,7 +92,7 @@ Module implémenté et testé avec un client HTTP simulé (aucun appel réseau r
 
 Le portail client sert `GET /pay/return` en français, en anglais et en espagnol. Le retour et l’annulation affichent la même consigne de consultation du solde. La page ignore la valeur financière supposée de l’URL, ne cherche aucune facture et ne modifie ni paiement ni session. Le lien vers la liste repasse par le contrôle de session du portail. Une URL de retour ne constitue jamais une preuve de paiement.
 
-Le module vérifie l’identité de la facture dans le résumé avant de préparer la requête. Avec une clé de production, il exige la lecture dédiée `getForLiveCheckout`. Une seule ligne synthétique, même mélangée à une preuve vérifiée, exclut la facture. PostgreSQL vérifie la provenance et lit le solde dans la même requête. La lecture ordinaire des rapports demeure inchangée. La session retournée doit être ouverte, impayée et liée à la même entreprise et à la même facture. Seule l’origine HTTPS exacte de Checkout est acceptée, sans identifiants dans l’URL.
+Le module vérifie l’identité de la facture dans le résumé avant de préparer la requête. Avec une clé de production, il exige la lecture dédiée `getForLiveCheckout`. Une seule ligne synthétique ou à provenance Stripe stockée absente/invalide, même mélangée à une preuve vérifiée, exclut la facture. PostgreSQL contrôle les champs de provenance et lit le solde dans la même requête, en refusant aussi les prédicats inconnus (NULL). Cela ne remplace ni la vérification de signature à l'ingestion ni le renforcement séparé de la contrainte de stockage. La lecture ordinaire des rapports demeure inchangée. La session retournée doit être ouverte, impayée et liée à la même entreprise et à la même facture. Seule l’origine HTTPS exacte de Checkout est acceptée, sans identifiants dans l’URL.
 
 Les tests utilisent uniquement des réponses simulées. Le module de création reste déconnecté du portail et aucune clé réelle n’est requise pour ces tests.
 

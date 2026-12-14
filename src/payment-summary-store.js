@@ -63,15 +63,21 @@ function createPaymentSummaryStore({pool,businessId}={}){
     }
     const issuedInvoiceId=uuid(input.issuedInvoiceId,'INVALID_ISSUED_INVOICE_ID');
     const found=await pool.query(
-      // A verified event can coexist with synthetic rows. Check the entire provenance
-      // in the same SQL snapshot as the balance, without changing ordinary reports.
+      // A verified event can coexist with synthetic or incomplete-provenance rows.
+      // Fail closed on NULL as well as false; use the same SQL snapshot as the
+      // balance, without changing ordinary reports.
       liveCheckout
         ? `SELECT s.* FROM facturations_payment_evidence_summary AS s
             WHERE s.business_id=$1 AND s.issued_invoice_id=$2
               AND NOT EXISTS (
                 SELECT 1 FROM facturations_payment_evidence AS e
                 WHERE e.business_id=$1 AND e.issued_invoice_id=$2
-                  AND e.source_mode IS DISTINCT FROM 'VERIFIED_PROVIDER_WEBHOOK'
+                  AND (
+                    e.source_mode = 'VERIFIED_PROVIDER_WEBHOOK'
+                    AND e.provider_key = 'STRIPE'
+                    AND e.verification_scheme = 'STRIPE_SIGNATURE_V1'
+                    AND e.webhook_body_sha256 ~ '^[a-f0-9]{64}$'
+                  ) IS NOT TRUE
               )`
         : `SELECT * FROM facturations_payment_evidence_summary
             WHERE business_id=$1 AND issued_invoice_id=$2`,

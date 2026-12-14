@@ -453,6 +453,44 @@ test('disposable PostgreSQL: Stripe-signed payment becomes VERIFIED evidence end
 });
 
 
+
+test('disposable PostgreSQL: live Checkout refuses incomplete stored Stripe provenance', { skip: !DATABASE }, async () => {
+  const url = new URL(DATABASE);
+  assert.ok(['127.0.0.1', 'localhost'].includes(url.hostname));
+  assert.equal(url.pathname, '/facturations_test');
+  const { Pool } = require('pg');
+  const pool = new Pool({ connectionString: DATABASE });
+  const businessId = 'stripe-provenance-' + crypto.randomUUID();
+  const summaries = createPaymentSummaryStore({ pool, businessId });
+  try {
+    for (const [hash, scheme] of [
+      [null, null],
+      [null, 'STRIPE_SIGNATURE_V1'],
+      ['a'.repeat(64), null],
+    ]) {
+      const invoice = await createIssuedInvoice({ pool, businessId });
+      const lookup = { issuedInvoiceId: invoice.id };
+      assert.equal((await summaries.getForLiveCheckout(lookup)).proofScope, 'NONE');
+      // Synthetic database fixture only: exercise the read guard even if legacy
+      // or incomplete provenance can exist. No provider is contacted.
+      await pool.query(
+        `INSERT INTO facturations_payment_evidence
+           (business_id,issued_invoice_id,provider_key,provider_event_id,provider_transaction_id,event_type,
+            amount_cents,currency,occurred_at,source_mode,evidence_hash,webhook_body_sha256,verification_scheme)
+         VALUES ($1,$2,'STRIPE',$3,$4,'PAYMENT_RECEIVED',1,'CAD',now(),
+                 'VERIFIED_PROVIDER_WEBHOOK',$5,$6,$7)`,
+        [businessId, invoice.id, 'evt_' + crypto.randomUUID(), 'pi_' + crypto.randomUUID(),
+          crypto.randomBytes(32).toString('hex'), hash, scheme]);
+      assert.equal((await summaries.getByIssuedInvoice(lookup)).evidenceCount, 1,
+        'ordinary reporting remains unchanged');
+      await assert.rejects(summaries.getForLiveCheckout(lookup),
+        error => error.code === 'PAYMENT_SUMMARY_NOT_FOUND');
+    }
+  } finally {
+    await pool.end();
+  }
+});
+
 test('Stripe test-mode override accepts only explicit false livemode', () => {
   const staging = { allowTestMode: true };
   assert.deepEqual(stripeEventScope({ livemode: false }, staging), { accepted: true });

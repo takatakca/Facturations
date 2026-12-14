@@ -1,18 +1,19 @@
 # Facturations
 
-## REVALIDATION LIVE — 14 décembre 2026 (cycle de continuité Facturations)
+## REVALIDATION LIVE — 14 décembre 2026, diagnostic hôte actualisé
 
-**NOT FINALIZED / NOT LIVE-CERTIFIED — NO-GO.** Référence `main` : `f5d6f0302686dcbcd67dbb57a150359bf9735703`. Le dépôt verrouille 60 migrations (001–060); aucune preuve du registre appliqué dans PostgreSQL de production n'est disponible.
+**NOT FINALIZED / NOT LIVE-CERTIFIED — NO-GO.** `main` protégé et inchangé : `f5d6f0302686dcbcd67dbb57a150359bf9735703`. Le dépôt verrouille 60 migrations (001–060); le ledger réel de production reste inconnu.
 
-- **CI push main** : les runs `49231817591` (Node 20/22), `49231817595` (Chromium), `49231817598` (MFA/PostgreSQL isolé) et `49231817652` (runtime DB least privilege) sont tous SUCCESS. Cela ne prouve pas l'image déployée ni le SHA servi.
-- **Probe public la plus récente retrouvée** : run `49207464800`, job `151471954048`, FAILURE à `2026-12-14T07:34:24.569Z` avec `PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=HTTP_503`. L'étape a passé la validation de certificat/TLS avant le refus HTTP. La version du script exécutée sur `main` ne journalise pas la route fautive; impossible de distinguer `/health` de `/ready`, ou le proxy de l'application. Aucun SHA du service n'est confirmé.
-- **PR #314** : OPEN/DRAFT, HEAD `de45978dfd1b6919c9f3036bbc6dad6dd9390ce6`; les cinq workflows de PR concluent SUCCESS, mais le job `public-https-and-readiness` est SKIPPED pour `pull_request`. Le patch qui conserve le chemin échoué est donc testé hors réseau, pas exécuté contre le service réel.
-- **PR #316** : OPEN/DRAFT, branche documentaire existante `docs/facturations-interac-live-audit-20261214`. Dernier HEAD entièrement vérifié `b6d04a443f3c4c3c455858cb5d7ccfd0f55b42b5` : **8/8 SUCCESS** (pull_request `49244251008`, `49244250916`, `49244250839`, `49244251025`; push `49244242473`, `49244242366`, `49244242346`, `49244242369`). La présente réconciliation crée un nouveau HEAD documentaire : relire ensuite `head_sha` et vérifier ses huit workflows exact-head avant toute affirmation.
-- **Accès et Drive** : aucun accès Coolify ni PostgreSQL production. GET direct via navigateur sans réponse, curl local `curl: (6) Could not resolve host` (pas une preuve DNS globale). Aucun connecteur Google Drive disponible dans cette session; statut enregistré `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`, pas de synchronisation.
-- **Suite opérateur précise** : inspection READ-ONLY de la ressource Facturations uniquement (Host/SNI, route qui renvoie 503, proxy vs application, image/digest/SHA, ID et logs du déploiement); ensuite preuve READ-ONLY du registre 001–060 et du rôle runtime de la base dédiée, puis backup chiffré et restauration isolée. Ne pas redémarrer/redéployer ni migrer à partir du seul 503. Une fois la cause établie et l'action autorisée, exécuter la sonde stricte sur le SHA approuvé; puis staging OWNER+MFA/E2E, accessibilité et validations fiscale/Loi 25.
-- Aucun merge/Ready, déploiement/restart, migration ou écriture DB réelle, secret, DNS, achat, paiement, remboursement, facture, commande ou courriel effectué.
+- **Nouvelle preuve publique** : run [49290516354](https://github.com/takatakca/Facturations/actions/runs/49290516354), job [151656446079](https://github.com/takatakca/Facturations/actions/runs/49290516354/job/151656446079), `2026-12-14T12:53:31.317Z`, SHA main attendu `f5d6f0302686dcbcd67dbb57a150359bf9735703`. `/health` ET `/ready` renvoient HTTP 503 avec TLS autorisé et certificat valide jusqu'au `2027-03-06T20:06:13Z`; les deux réponses sont HTML `HOSTING_SITE_NOT_AVAILABLE`, sans identifiant Facturations ni build SHA.
+- **Diagnostic** : la page placeholder sur `/health` signifie que les requêtes ne touchent pas le handler applicatif (qui retourne 200 JSON s'il est atteint). Ce n'est donc pas seulement un échec PostgreSQL `/ready`. La piste P0 est le routage/ressource d'hébergement ou l'absence d'un conteneur sain/déployé. Le Docker healthcheck vérifie localement `/ready`; un blocage DB/schema/grant peut rendre le conteneur unhealthy, mais Coolify/logs ne sont pas accessibles pour prouver ce mécanisme ou le distinguer d'un mapping/port/proxy fautif.
+- **PR #314** : OPEN/DRAFT, HEAD `a9bf548368d3d88f0580f38eae9edd614ae1af11`. Son diagnostic GET-only est SUCCESS; il ne touche aucune base ou ressource hôte. Les autres jobs exact-head sont encore QUEUED/IN_PROGRESS au dernier relevé; pas de CI complète revendiquée.
+- **Accès** : aucun accès Coolify, console PostgreSQL ou contexte Browser d'origine. Google Drive `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`; aucune modification Drive revendiquée.
+- **Action restante** : opérateur, inspection READ-ONLY de l'app Facturations : Host/SNI/mapping de domaine, image/digest/SHA, dernier déploiement, état du conteneur et healthcheck, port 3000/réseau proxy, logs expurgés. Si unhealthy, contrôler ensuite TLS `verify-full`, DB dédiée, registre 001–060 et grants du rôle runtime. Ne pas redémarrer/redéployer ni migrer à l'aveugle.
+- **Toujours non certifié** : SHA réellement servi, DB dédiée et ledger appliqué 001–060, privilèges réels, backup chiffré/restauration réelle, OWNER/MFA, parcours E2E, intégration Stripe/Interac et validations fiscales/Loi 25. Aucun déploiement, restart, migration, écriture SQL, transaction, émission, remboursement, achat ou email.
 
 ## Références Git
+
+
 
 - Dépôt : [takatakca/Facturations](https://github.com/takatakca/Facturations).
 - `main` : `f5d6f0302686dcbcd67dbb57a150359bf9735703`.

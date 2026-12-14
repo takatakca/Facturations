@@ -127,6 +127,7 @@ test('both summary stores establish transaction-local context on the query clien
 
 const TRANSACTION_CONTEXT_STORE_FILES = [
   'src/bank-import-store.js',
+  'src/client-portal-auth-store.js',
   'src/client-portal-publication-store.js',
   'src/client-portal-read-store.js',
   'src/customer-contact-store.js',
@@ -137,23 +138,41 @@ const TRANSACTION_CONTEXT_STORE_FILES = [
   'src/draft-approval-store.js',
   'src/draft-store.js',
   'src/draft-workspace-store.js',
+  'src/email-provider-evidence-store.js',
   'src/email-evidence-summary-store.js',
   'src/expense-review-store.js',
+  'src/general-ledger-store.js',
   'src/integration-issuance-read-store.js',
+  'src/issuance-authorization-store.js',
   'src/incident-register-store.js',
   'src/invoice-issuer-binding-store.js',
   'src/issued-invoice-document-store.js',
   'src/issuer-profile-store.js',
+  'src/mfa-recovery-store.js',
+  'src/payment-evidence-store.js',
   'src/payment-summary-store.js',
   'src/product-catalog-store.js',
+  'src/provider-issuance-attempt-store.js',
   'src/quote-store.js',
   'src/qualified-invoice-document-store.js',
   'src/receipt-file-store.js',
   'src/recent-workspace-store.js',
   'src/reports-store.js',
+  'src/recurring-invoice-store.js',
+  'src/staff-auth-store.js',
   'src/staff-invitation-store.js',
+  'src/staff-totp-store.js',
   'src/workspace-submission-store.js',
 ];
+
+test('transaction helper inventory covers every src store file', () => {
+  const actual = fs.readdirSync(path.join(ROOT, 'src'))
+    .filter(file => /-store\.js$/.test(file))
+    .map(file => `src/${file}`)
+    .sort();
+  assert.equal(actual.length, 37);
+  assert.deepEqual([...TRANSACTION_CONTEXT_STORE_FILES].sort(), actual);
+});
 
 const TRANSACTION_CONTEXT_NON_STORE_FILES = [
   'src/approval-ledger.js',

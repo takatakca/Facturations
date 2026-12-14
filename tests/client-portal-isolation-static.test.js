@@ -17,7 +17,7 @@ const read = (f) => fs.readFileSync(path.join(SRC, f), 'utf8');
 // withTenantTransaction, plus the parameter array that follows them.
 function portalQueries(text) {
   const out = [];
-  const re = /pool\.query\(/g;
+  const re = /client\.query\(/g;
   let m;
   while ((m = re.exec(text))) {
     const rest = text.slice(m.index, m.index + 1600);
@@ -33,7 +33,7 @@ function auditReadStore(text) {
   if (queries.length === 0) problems.push('no portal query found');
   for (const q of queries) {
     // pool.query(sql, [...]) where sql may be an inline expression or the identifier `sql`.
-    const usesSqlVar = /pool\.query\(\s*sql\s*,/.test(q);
+    const usesSqlVar = /client\.query\(\s*sql\s*,/.test(q);
     const body = usesSqlVar ? text.slice(text.lastIndexOf('const sql=', text.indexOf(q))) .slice(0, 1400) + q : q;
     if (!/p\.business_id=\$1/.test(body)) problems.push('query not bound to the tenant (p.business_id=$1)');
     if (!/p\.customer_id=\$2/.test(body) || !/d\.customer_id=\$2/.test(body)) problems.push('query not bound to the session customer on both publication and draft');
@@ -41,8 +41,8 @@ function auditReadStore(text) {
     if (!/ISSUED_CONFIRMED/.test(body)) problems.push('query does not require a confirmed issued invoice');
     if (!/\[\s*tenant\s*,\s*session\.customerId/.test(q)) problems.push('parameters do not start with tenant and session.customerId');
   }
-  if (/pool\\.query\\(/.test(text)) problems.push('direct pool query bypasses tenant transaction');
-  if ((text.match(/withTenantTransaction\\(pool,tenant,client=>client\\.query\\(/g) || []).length !== 3) problems.push('every portal query must use a tenant transaction');
+  if (/pool\.query\(/.test(text)) problems.push('direct pool query bypasses tenant transaction');
+  if ((text.match(/withTenantTransaction\(pool,tenant,client=>client\.query\(/g) || []).length !== 3) problems.push('every portal query must use a tenant transaction');
   // Identity comes from the authenticated session only.
   if (/input\.(customerId|businessId|customer_id|business_id)/.test(text)) problems.push('customer/business identity read from request input');
   if (!/session\.businessId\s*!==\s*tenant/.test(text)) problems.push('session tenant is not compared to the store tenant');
@@ -86,6 +86,6 @@ test('detectors are not vacuous', () => {
   assert.ok(auditReadStore(bad).length >= 4);
   assert.ok(auditBrowserPortal("const x=require('./owner-review'); const customerId = form.get('c'); const k=request.headers['x-admin-key'];").length >= 3);
   const good = "const UUID=/x/; async function sessionOf(t){ if(session.businessId!==tenant || !UUID.test(session.customerId)) throw 1; }\n" +
-    "async function g(){ const found=await pool.query(\"SELECT 1 FROM p WHERE p.business_id=$1 AND p.customer_id=$2 AND d.customer_id=$2 AND r.id IS NULL AND i.status='ISSUED_CONFIRMED'\",\n [tenant,session.customerId]);\n}\n";
+    "async function g(){ const found=await withTenantTransaction(pool,tenant,client=>client.query(\"SELECT 1 FROM p WHERE p.business_id=$1 AND p.customer_id=$2 AND d.customer_id=$2 AND r.id IS NULL AND i.status='ISSUED_CONFIRMED'\",\n [tenant,session.customerId]));\n}\n";
   assert.deepEqual(auditReadStore(good), []);
 });

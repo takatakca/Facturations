@@ -173,15 +173,19 @@ function isNonRelationFromExpression(body, match) {
   return depth > 0;
 }
 
-test('the locked migration inventory is exactly the reviewed 001–060 baseline', () => {
+test('the locked migration inventory covers the reviewed 001–060 baseline without untracked SQL files', () => {
   const lock = JSON.parse(fs.readFileSync(LOCK, 'utf8'));
   const lockedFiles = lock.migrations.map(item => item.file).sort();
   const actualFiles = fs.readdirSync(DB)
     .filter(file => /^\d{3}_.*\.sql$/i.test(file))
     .sort();
+  const prefixes = actualFiles.map(file => file.slice(0, 3));
+  const highest = Math.max(...prefixes.map(Number));
 
-  assert.equal(lock.lockedThrough, 60, 'migration lock must remain at reviewed boundary 060');
-  assert.equal(lock.migrations.length, 60, 'exactly 60 migrations must be locked');
+  assert.ok(lock.lockedThrough >= 60, 'migration lock must include the reviewed 001–060 baseline');
+  assert.equal(lock.lockedThrough, highest, 'lockedThrough must match the highest checked-in migration');
+  assert.equal(lock.migrations.length, actualFiles.length, 'every SQL migration must be represented exactly once in the lock');
+  assert.equal(new Set(prefixes).size, prefixes.length, 'migration sequence numbers must be unique');
   assert.deepEqual(actualFiles, lockedFiles, 'db/ migration files must match the integrity lock exactly');
 
   for (let number = 1; number <= 60; number += 1) {
@@ -218,57 +222,94 @@ test('only the three reviewed trigger guards are SECURITY DEFINER and remain ten
   const migrations = readMigrations();
   const byFile = new Map(migrations.map(item => [item.file, item]));
   const allSql = migrations.map(item => item.sql).join('\n');
-  const migration051 = byFile.get(DEFINER_REPLACEMENT_MIGRATION);
   const opsGrants = stripSqlComments(fs.readFileSync(OPS_GRANTS, 'utf8'));
   const grantStatements = findGrantStatements(opsGrants);
 
-  assert.ok(migration051, DEFINER_REPLACEMENT_MIGRATION + ' is missing');
-
-  const definitions = findSecurityDefinerFunctions(migrations);
-  const actualNames = definitions.map(item => item.name).sort();
+  const declarations = findSecurityDefinerFunctions(migrations);
+  const actualNames = [...new Set(declarations.map(item => item.name))].sort();
   const expectedNames = Object.keys(DEFINER_FUNCTIONS).sort();
-  assert.deepEqual(actualNames, expectedNames, 'every SECURITY DEFINER declaration, including parameterized functions, requires explicit review');
+  assert.deepEqual(actualNames, expectedNames, 'every SECURITY DEFINER function name, including parameterized declarations, requires explicit review');
 
-  for (const definition of definitions) {
-    const expected = DEFINER_FUNCTIONS[definition.name];
-    assert.ok(expected, definition.name + ' is not in the reviewed allowlist');
-    assert.equal(definition.file, DEFINER_REPLACEMENT_MIGRATION, definition.name + ' must be replaced only in migration 051');
-    assert.equal(definition.qualifiedName, 'public.' + definition.name, definition.name + ' must be schema-qualified');
-    assert.match(definition.header, /\bRETURNS\s+trigger\b/i, definition.name + ' must remain a trigger function');
-    assert.match(definition.header, /\bLANGUAGE\s+plpgsql\b/i, definition.name + ' must remain PL/pgSQL');
-    assert.match(definition.header, /\bSET\s+search_path\s*=\s*pg_catalog\s*,\s*public\b/i,
-      definition.name + ' must keep the reviewed search_path allowlist');
-    assert.doesNotMatch(definition.header, /\bSET\s+(?:row_security|role|session_replication_role)\b/i,
-      definition.name + ' must not silently alter row-security or role context');
-    assert.ok(definition.body.length > 0, definition.name + ' must have a reviewable dollar-quoted body');
-    assert.match(definition.body, /\bFOR\s+KEY\s+SHARE\b/i, definition.name + ' must retain its source-row locking guard');
-    assert.doesNotMatch(definition.body, /\b(?:EXECUTE|INSERT|UPDATE|DELETE|TRUNCATE|COPY)\b/i,
-      definition.name + ' must not contain dynamic SQL or data mutations');
+  for (const [name, expected] of Object.entries(DEFINER_FUNCTIONS)) {
+    const history = declarations.filter(item => item.name === name);
+    assert.ok(history.length > 0, name + ' must have a SECURITY DEFINER declaration');
+    assert.equal(history[0].file, expected.file, name + ' must originate in its reviewed migration');
 
-    for (const predicate of expected.requiredTenantPredicates) {
-      assert.match(definition.body, predicate, definition.name + ' is missing a reviewed tenant/business_id predicate: ' + predicate);
+    for (const definition of history) {
+      const migration = byFile.get(definition.file);
+      assert.equal(definition.qualifiedName, 'public.' + name, name + ' must be schema-qualified');
+      assert.match(definition.header, /\bRETURNS\s+trigger\b/i, name + ' must remain a trigger function');
+      assert.match(definition.header, /\bLANGUAGE\s+plpgsql\b/i, name + ' must remain PL/pgSQL');
+      assert.match(definition.header, /\bSET\s+search_path\s*=\s*pg_catalog\s*,\s*public\b/i,
+        name + ' must keep the reviewed search_path allowlist');
+      assert.doesNotMatch(definition.header, /\bSET\s+(?:row_security|role|session_replication_role)\b/i,
+        name + ' must not silently alter row-security or role context');
+      assert.ok(definition.body.length > 0, name + ' must have a reviewable dollar-quoted body');
+      assert.match(definition.body, /\bFOR\s+KEY\s+SHARE\b/i, name + ' must retain its source-row locking guard');
+      assert.doesNotMatch(definition.body, /\b(?:EXECUTE|INSERT|UPDATE|DELETE|TRUNCATE|COPY)\b/i,
+        name + ' must not contain dynamic SQL or data mutations');
+
+      for (const predicate of expected.requiredTenantPredicates) {
+        assert.match(definition.body, predicate, name + ' is missing a reviewed tenant/business_id predicate: ' + predicate);
+      }
+
+      const relationMatches = [...definition.body.matchAll(/\b(?:FROM|JOIN)\s+([a-z_][a-z0-9_$.]*)/gi)];
+      const relations = relationMatches
+        .filter(match => !isNonRelationFromExpression(definition.body, match))
+        .map(match => match[1].toLowerCase());
+      assert.ok(relations.length > 0, name + ' should contain reviewed relation references');
+      assert.ok(relations.every(relation => relation.startsWith('public.') || relation.startsWith('pg_catalog.')),
+        name + ' contains an unqualified relation reference: ' + relations.join(', '));
+
+      const revoke = new RegExp('\\bREVOKE\\s+ALL(?:\\s+PRIVILEGES)?\\s+ON\\s+FUNCTION\\s+public\\.' + escapeRegExp(name) + '\\s*\\(\\s*\\)\\s+FROM\\s+PUBLIC\\b', 'i');
+      assert.match(migration.sql, revoke, name + ' must revoke all privileges from PUBLIC in every definition migration');
+
+      const directGrant = new RegExp('\\bGRANT\\s+(?:ALL(?:\\s+PRIVILEGES)?|EXECUTE)\\s+ON\\s+FUNCTION\\s+(?:public\\.)?' + escapeRegExp(name) + '\\s*\\(', 'i');
+      assert.doesNotMatch(allSql, directGrant, name + ' must not receive a direct migration GRANT');
+      assert.equal(grantStatements.filter(statement => new RegExp('\\b' + escapeRegExp(name) + '\\b', 'i').test(statement.objects)).length, 0,
+        name + ' must not receive a direct runtime GRANT');
     }
 
-    const relationMatches = [...definition.body.matchAll(/\b(?:FROM|JOIN)\s+([a-z_][a-z0-9_$.]*)/gi)];
-    const relations = relationMatches
-      .filter(match => !isNonRelationFromExpression(definition.body, match))
-      .map(match => match[1].toLowerCase());
-    assert.ok(relations.length > 0, definition.name + ' should contain reviewed relation references');
-    assert.ok(relations.every(name => name.startsWith('public.') || name.startsWith('pg_catalog.')),
-      definition.name + ' contains an unqualified relation reference: ' + relations.join(', '));
-
-    const revoke = new RegExp('\\bREVOKE\\s+ALL(?:\\s+PRIVILEGES)?\\s+ON\\s+FUNCTION\\s+public\\.' + escapeRegExp(definition.name) + '\\s*\\(\\s*\\)\\s+FROM\\s+PUBLIC\\b', 'i');
-    assert.match(migration051.sql, revoke, definition.name + ' must revoke all privileges from PUBLIC');
-
-    const directGrant = new RegExp('\\bGRANT\\s+(?:ALL(?:\\s+PRIVILEGES)?|EXECUTE)\\s+ON\\s+FUNCTION\\s+(?:public\\.)?' + escapeRegExp(definition.name) + '\\s*\\(', 'i');
-    assert.doesNotMatch(allSql, directGrant, definition.name + ' must not receive a direct migration GRANT');
-    assert.equal(grantStatements.filter(statement => new RegExp('\\b' + escapeRegExp(definition.name) + '\\b', 'i').test(statement.objects)).length, 0,
-      definition.name + ' must not receive a direct runtime GRANT');
-
-    const triggerMigrations = migrations.filter(item => new RegExp('\\bEXECUTE\\s+FUNCTION\\s+(?:public\\.)?' + escapeRegExp(definition.name) + '\\s*\\(\\s*\\)', 'i').test(item.sql));
-    assert.equal(triggerMigrations.length, 1, definition.name + ' must have exactly one trigger attachment');
+    const triggerMigrations = migrations.filter(item => new RegExp('\\bEXECUTE\\s+FUNCTION\\s+(?:public\\.)?' + escapeRegExp(name) + '\\s*\\(\\s*\\)', 'i').test(item.sql));
+    assert.equal(triggerMigrations.length, 1, name + ' must have exactly one trigger attachment');
     assert.equal(triggerMigrations[0].file, expected.file,
-      definition.name + ' must remain attached to its original guard trigger migration');
+      name + ' must remain attached to its original guard trigger migration');
+  }
+});
+
+test('future RLS activation requires a transaction-local tenant-context guard before SECURITY DEFINER trigger reads', () => {
+  const migrations = readMigrations();
+  const rlsActivation = migrations.some(item =>
+    /\b(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY\b|\bCREATE\s+POLICY\b/i.test(item.sql)
+  );
+  if (!rlsActivation) return;
+
+  const latest = new Map();
+  for (const definition of findSecurityDefinerFunctions(migrations)) latest.set(definition.name, definition);
+
+  for (const name of Object.keys(DEFINER_FUNCTIONS)) {
+    const definition = latest.get(name);
+    assert.ok(definition, name + ' must have a current SECURITY DEFINER definition before RLS activation');
+
+    const body = definition.body;
+    const begin = /\bBEGIN\b/i.exec(body);
+    const firstRead = /\bSELECT\b/i.exec(body);
+    const declaration = /\btenant_context\s+text\s*;/i.exec(body);
+    const assignment = /\btenant_context\s*:=?\s*NULLIF\s*\(\s*current_setting\s*\(\s*'app\.business_id'\s*,\s*true\s*\)\s*,\s*''\s*\)\s*;/i.exec(body);
+    const guard = /\bIF\s+tenant_context\s+IS\s+NULL\s+OR\s+NEW\.business_id\s+IS\s+DISTINCT\s+FROM\s+tenant_context\s+THEN\b/i.exec(body);
+    const raise = /\bRAISE\s+EXCEPTION\b[\s\S]{0,240}?\bUSING\s+ERRCODE\s*=\s*'42501'/i.exec(body);
+
+    assert.ok(begin, name + ' must have a PL/pgSQL BEGIN block');
+    assert.ok(firstRead, name + ' must retain a source read after its tenant guard');
+    assert.ok(declaration && declaration.index < begin.index, name + ' must declare tenant_context before BEGIN');
+    assert.ok(assignment && assignment.index > begin.index && assignment.index < firstRead.index,
+      name + ' must read the transaction-local app.business_id before any SELECT');
+    assert.ok(guard && guard.index > assignment.index && guard.index < firstRead.index,
+      name + ' must reject NULL or mismatched NEW.business_id before any SELECT');
+    assert.ok(raise && raise.index > guard.index && raise.index < firstRead.index,
+      name + ' must fail with SQLSTATE 42501 before any privileged source read');
+    assert.doesNotMatch(raise[0], /NEW\.business_id|tenant_context/i,
+      name + ' must use a generic failure message without exposing tenant identifiers');
   }
 });
 

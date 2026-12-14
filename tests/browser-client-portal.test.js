@@ -173,7 +173,8 @@ test('client portal distinguishes invalid magic link from auth-store outage',asy
 
   const unavailable=await redeemWith(new Error('synthetic database outage secret-detail'));
   assert.equal(unavailable.status,503);
-  assert.equal(unavailable.body.toString(),'Portal unavailable');
+  assert.match(unavailable.body.toString(),/Portail temporairement indisponible/);
+  assert.match(unavailable.body.toString(),/role="alert"/);
   assert.equal(unavailable.body.toString().includes('secret-detail'),false);
 });
 

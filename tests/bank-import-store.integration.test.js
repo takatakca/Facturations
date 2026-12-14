@@ -126,6 +126,37 @@ test('PostgreSQL: bank imports are idempotent and tenant-scoped; incoming credit
     assert.equal(concurrentRows.rows.filter(row => row.description === 'UNIQUE STATEMENT A').length, 1);
     assert.equal(concurrentRows.rows.filter(row => row.description === 'UNIQUE STATEMENT B').length, 1);
 
+    // Imported statement evidence is append-only: application-level callers cannot
+    // rewrite or delete either the batch metadata or its transaction rows.
+    await assert.rejects(
+      pool.query(
+        'UPDATE facturations_bank_transactions SET description=$1 WHERE business_id=$2 AND id=$3',
+        ['MUTATED SYNTHETIC CREDIT', tenantA, rowsA.rows[0].id],
+      ),
+      error => error && error.code === '55000',
+    );
+    await assert.rejects(
+      pool.query(
+        'DELETE FROM facturations_bank_transactions WHERE business_id=$1 AND id=$2',
+        [tenantA, rowsA.rows[0].id],
+      ),
+      error => error && error.code === '55000',
+    );
+    await assert.rejects(
+      pool.query(
+        'UPDATE facturations_bank_imports SET accepted_count=0 WHERE business_id=$1 AND id=$2',
+        [tenantA, importA],
+      ),
+      error => error && error.code === '55000',
+    );
+    await assert.rejects(
+      pool.query(
+        'DELETE FROM facturations_bank_imports WHERE business_id=$1 AND id=$2',
+        [tenantA, importA],
+      ),
+      error => error && error.code === '55000',
+    );
+
     // Identical evidence under another tenant is independent, not a cross-tenant duplicate.
     const importB = await bankB.importCsv({ ...ownerB.access, csv: CSV });
     assert.equal(importB.duplicate, false);

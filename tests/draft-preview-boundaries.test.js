@@ -20,17 +20,10 @@ const line = (quantity, unitPriceCents, discountCents = 0, taxable = true) =>
   ({ description: 'Synthetic line', quantity, unitPriceCents, discountCents, taxable });
 
 test('rounds exact half-cent boundaries half-up for TPS and TVQ independently', () => {
-  const result = previewDraft(draft({
-    lines: [line(1, 10), line(1, 2000)],
-    taxes: [tax('TPS', 5000), tax('TVQ', 9975)],
-  }));
-  assert.equal(result.taxableSubtotalCents, 2010);
-  assert.deepEqual(result.taxes.map(x => x.amountCents), [
-    Number((2010n * 5000n + 50000n) / 100000n),
-    Number((2010n * 9975n + 50000n) / 100000n),
-  ]);
-  assert.equal(result.taxes[0].amountCents, 101);
-  assert.equal(result.taxes[1].amountCents, 200);
+  const tps = previewDraft(draft({ lines: [line(1, 10)], taxes: [tax('TPS', 5000)] }));
+  const tvq = previewDraft(draft({ lines: [line(1, 2000)], taxes: [tax('TVQ', 9975)] }));
+  assert.equal(tps.taxes[0].amountCents, 1); // 0.5 cent -> 1 cent
+  assert.equal(tvq.taxes[0].amountCents, 200); // 199.5 cents -> 200 cents
 });
 
 test('discount equal to gross produces zero line value and no taxable base', () => {

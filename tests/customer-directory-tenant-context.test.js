@@ -14,7 +14,7 @@ test('customer directory read uses the server tenant context and the same transa
       return {rows:[{id:'11111111-1111-4111-8111-111111111111',name:'Synthetic',email:'synthetic@example.test',
         address:null,created_at:new Date('2026-12-14T00:00:00Z')}]};
     },
-    release(error){assert.equal(error,undefined);releases++;}
+    release(error){assert.equal(error,null);releases++;}
   };
   const pool={async connect(){return client;}};
   const directory=createCustomerDirectory({pool,businessId:'tenant-customer'});

@@ -1,3 +1,33 @@
+## REPRISE LIVE — 14 décembre 2026, mise à jour après vérification de 17:51:44Z
+
+**NON FINALISÉ / NOT FULLY LIVE-CERTIFIED.**
+
+### Vérité GitHub / CI
+- Dépôt `takatakca/Facturations`; `main` protégée et SHA `f5d6f0302686dcbcd67dbb57a150359bf9735703`, arbre 542 entrées.
+- Checks push exact-main les plus récents : Node20/22, Chromium editor, MFA/PostgreSQL isolé, runtime DB least-privilege — tous SUCCESS. Runs : 49366429753, 49366429172, 49366429349, 49366429444.
+- PR #316 (notes) OPEN/DRAFT HEAD `51148e9520cb031741248cbd39e2269417f168cb`, 4/4 PR + 4/4 push SUCCESS. #318 (RLS prep) OPEN/DRAFT `482399481e204dd3cf07bad2ac0ddac37df9c59d`, 4/4 + 4/4. #314 diagnostics OPEN/DRAFT `c2ffa719ba15796b3f3b3f7953babab8ad736fd4`, 6/6 PR + 4/4 push. #315 calculations `30c0636624b2a662d352d6bf4514830271b1bc1a`, 4/4 + 4/4. #317 bank-credit tests `0ab8820eb3b97274ad3bc91cc0d703df6a13581a`, 4/4 + 4/4. Aucun merge n'est fait dans cette relève.
+- Ruleset #24082056 actif; required PR + checks + conversations résolues, aucun bypass; approbation requise = 0 (décision Matt encore ouverte).
+
+### Statut public — distinguer incident 503 et état actuel
+- [Run 49207464800 / job 151878926882](https://github.com/takatakca/Facturations/actions/runs/49207464800/job/151878926882) est la vérification planifiée GET-only la plus récente relevée ici, horodatée `2026-12-14T17:51:44.384Z`. `/health` et `/ready` HTTP 200, `ok=true`, TLS approuvé/certificat jusqu'au 2027-03-06, SHA annoncé par les deux routes = main complète `f5d6f0302686dcbcd67dbb57a150359bf9735703`, `releaseShaVerified=true`, `live=true`.
+- Diagnostic antérieur #314 [49290516354/job 151656446079](https://github.com/takatakca/Facturations/actions/runs/49290516354/job/151656446079) : à `12:53:31.317Z`, /health et /ready renvoyaient 503 HTML `HOSTING_SITE_NOT_AVAILABLE`, TLS valide, aucun service/build exposé. Un autre job de probe main a échoué HTTP_503 à 13:19Z. Le run de 17:51Z est postérieur et SUCCESS; la cause de la panne transitoire demeure non identifiée.
+- Depuis l'environnement courant, les requêtes directes /health et /ready ont échoué par résolution DNS locale; le navigateur Web ne rend pas l'hôte accessible. N'inverser ni invalider la preuve positive du runner, ni prétendre avoir reproduit la requête depuis cet environnement.
+
+### Ce qui bloque la certification globale
+- Issue #184 P0 reste OPEN. Coolify/DB dédiés sont non accessibles à la session; aucun relevé opérateur de la ressource, image/digest, Host/SNI, maintenance/fallback, conteneur/healthcheck, port/proxy ou logs redacted.
+- Migration lock du dépôt = 001–060; registre réel PG et statut d'application 60/60 inconnus. Grants runtime de production, rôles, vues/objets, backup chiffré/restauration isolée, OWNER/MFA, isolation inter-tenant et émission native/PDF sous rôle runtime restent non vérifiés.
+- Issue #182 P0 Drive/Git/DB toujours OPEN; Drive `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`, pas de note Drive lue ni synchronisée. #187 P1 reçus/dépenses OPEN.
+- PR #318 = préparation; pas de `ENABLE ROW LEVEL SECURITY` ni de politiques activées; couverture incomplète, vues summary non invoker-safe à la dernière lecture.
+- Documentation de main reste périmée (README migrations 001–045; DEPLOYMENT 0/46 / diagnostic ancien). Revoir les documents seulement dans les PR documentation validées; ne pas modifier main directement.
+- Garde statique a11y/CSP ne vaut pas audit WCAG complet; pas de mesure runtime performance/Lighthouse, ni certification SEO/crawlability (robots/sitemap non repérés dans l'arbre).
+
+### Prochaine décision de Matt / opérateur
+1. Autoriser un opérateur à transmettre les éléments **READ-ONLY expurgés** Coolify + DB dédiée : identité/état de ressource, image/digest/SHA, Host/SNI, Maintenance/fallback, port 3000/proxy, healthcheck/logs; ledger 001–060, rôles/grants, vues, backup chiffré et restauration isolée.
+2. Décider si main doit requérir ≥1 approbation indépendante avant fusion, puisque le ruleset actif est configuré à zéro approbation obligatoire.
+3. Aucun choix de rail Interac/banque/Stripe, aucun paiement/remboursement, émission ou email ne découle de la CI ou du check HTTP. Ces gestes nécessiteraient décision distincte et explicite.
+
+**Restrictions :** aucune écriture production/DB, migration, secret/PII, Coolify write, DNS, merge, déploiement, restart, suppression, achat, facture/commande/paiement/remboursement, email ou brouillon email. Ne pas confondre HTTP 200 ponctuel avec certification 100% LIVE.
+
 # Facturations — Relève entre agents
 
 ## REPRISE LIVE — 14 décembre 2026 (prioritaire sur les états historiques ci-dessous)

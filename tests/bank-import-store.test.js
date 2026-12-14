@@ -13,6 +13,7 @@ function fakePool(){
   calls.push({sql,values});
   if(['BEGIN','COMMIT','ROLLBACK'].includes(sql))return {rows:[]};
   if(sql.includes('facturations_staff_sessions'))return {rows:[{id:OWNER}]};
+  if(sql.includes('count(t.id)::int AS persisted_count'))return {rows:[{id:BANK,accepted_count:3,rejected_count:1,persisted_count:2}]};
   if(sql.includes('SELECT id,accepted_count,rejected_count FROM facturations_bank_imports'))return {rows:prior?[{id:BANK,accepted_count:1,rejected_count:0}]:[]};
   if(sql.includes('INSERT INTO facturations_bank_imports')){prior=true;return {rows:[{id:BANK}]};}
   if(sql.includes('INSERT INTO facturations_bank_transactions'))return {rows:[{id:'44444444-4444-4444-8444-444444444444'}]};
@@ -53,4 +54,14 @@ test('rejects reconciliation when evidence does not support a match',async()=>{
  f.pool.connect=async()=>{const client=await original();const q=client.query;client.query=async(sql,values)=>{if(sql.includes('FROM facturations_bank_transactions WHERE'))return {rows:[{id:BANK,date:'2026-12-20',description:'UNKNOWN',amount_cents:'-11498'}]};return q(sql,values);};return client;};
  const store=createBankImportStore({pool:f.pool,businessId:'biz-a'});
  await assert.rejects(()=>store.reconcile({sessionToken:TOKEN,ownerId:OWNER,bankTransactionId:BANK,expenseDraftId:EXPENSE}),{code:'MATCH_EVIDENCE_INSUFFICIENT'});
+});
+
+test('reads an import summary only through the authenticated tenant scope',async()=>{
+ const f=fakePool(),store=createBankImportStore({pool:f.pool,businessId:'biz-a'});
+ const summary=await store.getImportSummary({sessionToken:TOKEN,ownerId:OWNER,importId:BANK});
+ assert.deepEqual(summary,{id:BANK,accepted:3,rejected:1,persisted:2});
+ const query=f.calls.find(c=>c.sql.includes('count(t.id)::int AS persisted_count'));
+ assert.ok(query);
+ assert.deepEqual(query.values,['biz-a',BANK]);
+ await assert.rejects(()=>store.getImportSummary({sessionToken:TOKEN,ownerId:OWNER,importId:'not-an-id'}),{code:'INVALID_IMPORT_ID'});
 });

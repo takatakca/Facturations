@@ -57,7 +57,9 @@ function synthetic({ from, to, asOf }) {
 
 async function main() {
   const binary = chromeBinary();
-  require('./browser-smoke-portal-layout').checkPortalLayout(binary);
+  const portalSmoke = require('./browser-smoke-portal-layout');
+  portalSmoke.checkPortalLayout(binary);
+  await portalSmoke.checkKeyboardFocus(binary);
   const directory = mkdtempSync(join(tmpdir(), 'facturations-readonly-pages-'));
   let server;
   try {

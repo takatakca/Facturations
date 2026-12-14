@@ -94,6 +94,38 @@ test('PostgreSQL: bank imports are idempotent and tenant-scoped; incoming credit
       'overlapping statements must not duplicate the same credit line',
     );
 
+    // Race two different statement files containing the same previously unseen credit.
+    // The per-line unique constraint must arbitrate concurrent inserts, while each
+    // statement batch and its non-overlapping line remain independently auditable.
+    const CONCURRENT_SHARED = '2026-12-17,INTERAC REF CONCURRENT-SHARED,12.34';
+    const CONCURRENT_A = `date,description,amount\n${CONCURRENT_SHARED}\n2026-12-18,UNIQUE STATEMENT A,3.00\n`;
+    const CONCURRENT_B = `date,description,amount\n${CONCURRENT_SHARED}\n2026-12-19,UNIQUE STATEMENT B,4.00\n`;
+    const [raceA, raceB] = await Promise.all([
+      bankA.importCsv({ ...ownerA.access, csv: CONCURRENT_A }),
+      bankA.importCsv({ ...ownerA.access, csv: CONCURRENT_B }),
+    ]);
+    assert.equal(raceA.duplicate, false);
+    assert.equal(raceB.duplicate, false);
+    assert.notEqual(raceA.id, raceB.id, 'distinct source files retain distinct import batches');
+    assert.equal(raceA.accepted, 2);
+    assert.equal(raceB.accepted, 2);
+    assert.equal(raceA.persisted + raceB.persisted, 3, 'one shared line plus both unique lines persist');
+    const concurrentRows = await pool.query(
+      'SELECT transaction_date::text AS date,description,amount_cents FROM facturations_bank_transactions WHERE business_id=$1',
+      [tenantA],
+    );
+    assert.equal(
+      concurrentRows.rows.filter(row =>
+        row.date === '2026-12-17' &&
+        row.description === 'INTERAC REF CONCURRENT-SHARED' &&
+        Number(row.amount_cents) === 1234
+      ).length,
+      1,
+      'concurrent overlapping statements must persist the shared credit exactly once',
+    );
+    assert.equal(concurrentRows.rows.filter(row => row.description === 'UNIQUE STATEMENT A').length, 1);
+    assert.equal(concurrentRows.rows.filter(row => row.description === 'UNIQUE STATEMENT B').length, 1);
+
     // Identical evidence under another tenant is independent, not a cross-tenant duplicate.
     const importB = await bankB.importCsv({ ...ownerB.access, csv: CSV });
     assert.equal(importB.duplicate, false);
@@ -184,7 +216,7 @@ test('PostgreSQL: bank imports are idempotent and tenant-scoped; incoming credit
     ]);
     assert.deepEqual(
       [importsA.rows[0].n, transactionsA.rows[0].n, importsB.rows[0].n, transactionsB.rows[0].n],
-      [2, 2, 1, 1],
+      [4, 5, 1, 1],
     );
     assert.equal(paymentsA.rows[0].n, 0);
     assert.equal(ledgerA.rows[0].n, 0);

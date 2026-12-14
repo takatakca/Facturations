@@ -275,7 +275,7 @@ test('only the three reviewed trigger guards are SECURITY DEFINER and remain ten
   for (const [name, expected] of Object.entries(DEFINER_FUNCTIONS)) {
     const history = declarations.filter(item => item.name === name);
     assert.ok(history.length > 0, name + ' must have a SECURITY DEFINER declaration');
-    assert.equal(history[0].file, expected.file, name + ' must originate in its reviewed migration');
+    assert.equal(history[0].file, DEFINER_REPLACEMENT_MIGRATION, name + ' must first become SECURITY DEFINER in migration 051');
 
     for (const definition of history) {
       const migration = byFile.get(definition.file);

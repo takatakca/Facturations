@@ -1,3 +1,8 @@
+## Correctif de dernière revalidation — 2026-12-14, 13:44Z
+
+- La PR #318 a avancé après le relevé à 08:39 EST. Son HEAD courant est maintenant `482399481e204dd3cf07bad2ac0ddac37df9c59d` (updated `2026-12-14T13:44:19Z`), toujours OPEN/DRAFT. Sur ce SHA neuf : **4/4 workflows pull_request SUCCESS** (`49300227515`, `49300227571`, `49300227471`, `49300227490`) et **4/4 workflows push SUCCESS** (`49300218183`, `49300218275`, `49300218227`, `49300218184`). Le précédent échec OFX `TENANT_CONTEXT_NOT_ESTABLISHED` est confirmé historiquement sur l'ancien HEAD `a532e581...`; il ne décrit plus la tête actuelle.
+- Notre branche de notes #316 est maintenant au HEAD `2c9d6f57f15f30afe037af15fe6b62f8e19a2e82`. Les quatre workflows PR (`49300692146`, `49300692250`, `49300692092`, `49300692098`) et les quatre workflows push (`49300683836`, `49300683250`, `49300683386`, `49300683215`) sont QUEUED à cette relecture exacte; aucune conclusion CI finale n'est encore revendiquée. Ne pas réutiliser les 8/8 de l'ancien HEAD documentaire `d7493351...`.
+
 ## Revalidation successor slot 7/15 — angle A — 2026-12-14, 08:39 EST
 
 Cette actualisation s'ajoute à la branche documentaire existante [PR #316](https://github.com/takatakca/Facturations/pull/316) pour éviter une PR parallèle. Contrôles lecture seule; aucun merge, changement de code applicatif, accès production, DB, Coolify, secret, redémarrage ou déploiement.

@@ -145,6 +145,10 @@ async function prepareDedicatedDatabase({
     const ledger = await client.query(`SELECT sequence, filename, git_blob_sha1, state FROM ${LEDGER}`);
     const pending = planPendingMigrations(locked, ledger.rows);
     const rlsAuthorized = rlsConfirmation === RLS_CONFIRMATION;
+    if (rlsAuthorized && pending.length > 0 &&
+        (pending.length !== 1 || pending[0].file !== RLS_MIGRATION_FILE)) {
+      throw new DedicatedDbMigrationError('RLS_STAGING_REQUIRED');
+    }
     const toApply = pending.filter(item => item.file !== RLS_MIGRATION_FILE || rlsAuthorized);
     const deferred = pending.filter(item => item.file === RLS_MIGRATION_FILE && !rlsAuthorized);
     log(`schema=${state} applied=${ledger.rows.length} pending=${pending.length} deferred=${deferred.length}`);

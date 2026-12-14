@@ -80,3 +80,17 @@ Do not report RLS as enabled or certified. If database-enforced RLS is required,
 ## Existing refund regression boundary
 
 The main-branch integration suite `tests/payment-evidence-store.integration.test.js` already covers synthetic-only payment evidence, duplicate event replay, transaction-ID reuse conflicts, missing refund parent rejection, same-invoice/provider refund lineage, partial refunds, overpayment and `REFUND_EXCEEDS_PAYMENTS` projection, cross-invoice and refund-to-refund database rejection, tenant-scoped reads, and append-only update/delete rejection. This is evidence-ledger testing with a synthetic processor; it does not execute a refund and is not an Interac integration. Interac refund/reversal handling remains blocked on the selected bank rail's contract, stable identifiers, finality and event semantics.
+
+
+## Concurrent overlapping statement-file regression added on 2026-12-14
+
+The disposable PostgreSQL integration test now imports two distinct synthetic statement files concurrently. Both contain the same previously unseen incoming-credit line, while each also contains a different non-overlapping line.
+
+Required result:
+- both source files are retained as separate import batches;
+- the shared transaction fingerprint is persisted exactly once under the tenant-scoped unique constraint;
+- both non-overlapping lines are persisted;
+- the combined persisted-line count is exactly three (one shared line plus two unique lines);
+- the final tenant inventory reflects four import batches and five transaction rows across the earlier sequential and new concurrent cases.
+
+This specifically exercises concurrent line-level idempotency across different file fingerprints, not just concurrent duplicate upload of one identical file and not just sequential overlapping statements. It remains synthetic-only, local disposable PostgreSQL, and bank-evidence-only; it creates no payment evidence, invoice status, reconciliation, journal entry, or provider event. Exact-head CI must pass before this regression is considered verified.

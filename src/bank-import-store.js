@@ -138,12 +138,20 @@ function createBankImportStore({pool,businessId}={}){
       'SELECT id,bank_transaction_id,expense_draft_id,matched_amount_cents,reconciled_at FROM facturations_bank_reconciliations WHERE business_id=$1 AND id=$2',
       [tenant,reconciliationId.toLowerCase()]);
     if(!found.rows.length)throw new BankImportStoreError('RECONCILIATION_NOT_FOUND',404);
+    const row=found.rows[0];
+    const amount=Number(row.matched_amount_cents);
+    const reconciledAt=row.reconciled_at instanceof Date?row.reconciled_at.toISOString():row.reconciled_at;
+    if(typeof row.id!=='string'||!UUID.test(row.id)||typeof row.bank_transaction_id!=='string'||!UUID.test(row.bank_transaction_id)||
+       typeof row.expense_draft_id!=='string'||!UUID.test(row.expense_draft_id)||!Number.isSafeInteger(amount)||amount<=0||
+       typeof reconciledAt!=='string'||Number.isNaN(Date.parse(reconciledAt))){
+      throw new BankImportStoreError('RECONCILIATION_STORAGE_INVALID',503);
+    }
     return Object.freeze({
-      id:found.rows[0].id,
-      bankTransactionId:found.rows[0].bank_transaction_id,
-      expenseDraftId:found.rows[0].expense_draft_id,
-      matchedAmountCents:Number(found.rows[0].matched_amount_cents),
-      reconciledAt:found.rows[0].reconciled_at instanceof Date?found.rows[0].reconciled_at.toISOString():found.rows[0].reconciled_at,
+      id:row.id.toLowerCase(),
+      bankTransactionId:row.bank_transaction_id.toLowerCase(),
+      expenseDraftId:row.expense_draft_id.toLowerCase(),
+      matchedAmountCents:amount,
+      reconciledAt,
     });
   }
 

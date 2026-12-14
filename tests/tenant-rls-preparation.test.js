@@ -178,11 +178,31 @@ const TRANSACTION_CONTEXT_NON_STORE_FILES = [
   'src/approval-ledger.js',
   'src/browser-submitted-workspace-guard.js',
   'src/customer-directory.js',
+  'src/first-owner-bootstrap.js',
   'src/integration-replay-guard.js',
+  'src/issued-invoice-registry.js',
   'src/login-attempt-limit.js',
   'src/native-invoice-issuance.js',
   'src/smtp-delivery.js',
 ];
+
+test('src database access cannot bypass the tenant helper except documented global probes', () => {
+  const allowed = new Set([
+    'src/postgres-runtime-security.js',
+    'src/readiness-probe.js',
+    'src/tenant-transaction.js',
+  ]);
+  const offenders = fs.readdirSync(path.join(ROOT, 'src'))
+    .filter(file => file.endsWith('.js'))
+    .map(file => `src/${file}`)
+    .filter(file => !allowed.has(file))
+    .filter(file => {
+      const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
+      return /\bpool\s*\.\s*(?:query|connect)\s*\(/u.test(source);
+    })
+    .sort();
+  assert.deepEqual(offenders, []);
+});
 
 test('all currently RLS-prepared tenant paths use the transaction helper instead of pool.query', () => {
   const helper = fs.readFileSync(path.join(ROOT, 'src', 'tenant-transaction.js'), 'utf8');

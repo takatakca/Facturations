@@ -125,20 +125,11 @@ test('both summary stores establish transaction-local context on the query clien
   assert.match(emailStore, /withTenantTransaction\(pool,tenant,client=>client\.query\(/);
 });
 
-test('RLS remains disabled until both summary views are safe for invoker execution', () => {
+test('RLS remains disabled in migrations 001–060 pending complete policy and view review', () => {
   const migrations = allMigrationSql();
-  const rlsEnabled = /ENABLE ROW LEVEL SECURITY|FORCE ROW LEVEL SECURITY|CREATE POLICY/i.test(migrations);
-  assert.equal(rlsEnabled, false, 'do not enable RLS until the complete tenant policy and view plan is reviewed');
-  if (rlsEnabled) {
-    for (const name of [
-      'facturations_email_provider_evidence_summary',
-      'facturations_payment_evidence_summary',
-    ]) {
-      const option = new RegExp(
-        `(?:CREATE\\s+(?:OR\\s+REPLACE\\s+)?VIEW|ALTER\\s+VIEW)\\s+(?:public\\.)?${name}[\\s\\S]{0,300}?security_invoker\\s*=\\s*true`,
-        'i'
-      );
-      assert.match(migrations, option, `${name} must use security_invoker before RLS is enabled`);
-    }
-  }
+  assert.equal(
+    /ENABLE ROW LEVEL SECURITY|FORCE ROW LEVEL SECURITY|CREATE POLICY/i.test(migrations),
+    false,
+    'do not enable RLS until the complete tenant policy and view plan is reviewed'
+  );
 });

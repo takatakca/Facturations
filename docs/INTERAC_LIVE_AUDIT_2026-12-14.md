@@ -154,3 +154,8 @@ La revalidation officielle Canada du 14 décembre est ajoutée dans COMPETITOR_R
 
 ### Prochaine collecte opérateur
 Suivre exactement la checklist §5 de [INTERAC_RLS_REFUND_TEST_PLAN.md](INTERAC_RLS_REFUND_TEST_PLAN.md) : confirmer alias DNS/Host/SNI, capturer la route du 503, vérifier TLS, SHA complet des deux endpoints, deployment/image Coolify, PostgreSQL dédié + 60/60 migrations + rôle runtime, puis backup/restore isolé après autorisation. Aucun redémarrage ou changement de production n'est autorisé par cette collecte.
+
+
+## Correction de HEAD PR #316 après la mise à jour des notes
+
+Le dernier commit documentaire a avancé la branche PR #316 au SHA `e1e086db7b6e9452329fa4de6d35783fca766110`. Les checks précédents sur `b88b7be5` ne certifient pas ce nouveau SHA. Les quatre workflows Pull Request (runs 49240970334, 49240970427, 49240970428, 49240970597) et les quatre Push (49240961872, 49240961812, 49240961816, 49240961850) étaient QUEUED au moment de cette note. PR #316 reste OPEN/DRAFT; les cinq fichiers changés sont uniquement WORKLOG et documents Markdown.

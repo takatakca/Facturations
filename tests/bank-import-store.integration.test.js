@@ -1,0 +1,171 @@
+'use strict';
+
+// Real PostgreSQL proof for the synthetic Interac/bank-credit boundary.
+// This test only targets the disposable localhost /facturations_test database.
+// It creates unique fictional tenants and never contacts a bank or provider.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+
+const DATABASE = process.env.FACTURATIONS_TEST_DATABASE_URL;
+const DATE = '2026-12-14';
+const DESCRIPTION = 'PAPETERIE SYNTHETIQUE';
+const CSV = `date,description,amount\\n${DATE},${DESCRIPTION},114.98\\n`;
+const CONFIRMED_FIELDS = ['date', 'vendor', 'subtotalCents', 'taxes', 'totalCents'];
+
+async function createSyntheticOwner({ pool, businessId, label }) {
+  const { createStaffAuthStore } = require('../src/staff-auth-store');
+  const auth = createStaffAuthStore({ pool, businessId });
+  const email = `${label}-${crypto.randomUUID()}@example.test`;
+  const password = `Synthetic-only-${crypto.randomUUID()}-2026`;
+  const owner = await auth.createPendingStaff({ email, password, role: 'OWNER' });
+  await pool.query(
+    'UPDATE facturations_staff_users SET email_verified_at=now() WHERE business_id=$1 AND id=$2',
+    [businessId, owner.id],
+  );
+  const session = await auth.authenticate({ email, password });
+  return { owner, access: { sessionToken: session.token, ownerId: owner.id } };
+}
+
+test('PostgreSQL: bank imports are idempotent and tenant-scoped; incoming credit cannot reconcile as an expense', {
+  skip: !DATABASE,
+  timeout: 60000,
+}, async () => {
+  const url = new URL(DATABASE);
+  assert.ok(['localhost', '127.0.0.1'].includes(url.hostname));
+  assert.equal(url.pathname, '/facturations_test');
+  assert.equal(process.env.FACTURATIONS_DATABASE_URL, undefined);
+
+  const { Pool } = require('pg');
+  const { createBankImportStore } = require('../src/bank-import-store');
+  const { createReceiptFileStore } = require('../src/receipt-file-store');
+  const { createExpenseReviewStore } = require('../src/expense-review-store');
+  const pool = new Pool({ connectionString: DATABASE, max: 8 });
+  const tenantA = 'interac-credit-a-' + crypto.randomUUID();
+  const tenantB = 'interac-credit-b-' + crypto.randomUUID();
+
+  try {
+    const [ownerA, ownerB] = await Promise.all([
+      createSyntheticOwner({ pool, businessId: tenantA, label: 'owner-a' }),
+      createSyntheticOwner({ pool, businessId: tenantB, label: 'owner-b' }),
+    ]);
+    const bankA = createBankImportStore({ pool, businessId: tenantA });
+    const bankB = createBankImportStore({ pool, businessId: tenantB });
+
+    // Concurrent duplicate upload: the database uniqueness constraint, not a prior SELECT,
+    // must make the import single-write under a race.
+    const duplicateRace = await Promise.all([
+      bankA.importCsv({ ...ownerA.access, csv: CSV }),
+      bankA.importCsv({ ...ownerA.access, csv: CSV }),
+    ]);
+    assert.equal(new Set(duplicateRace.map(x => x.id)).size, 1);
+    assert.equal(duplicateRace.filter(x => x.duplicate === false).length, 1);
+    assert.equal(duplicateRace.filter(x => x.duplicate === true).length, 1);
+
+    const importA = duplicateRace[0].id;
+    const rowsA = await pool.query(
+      'SELECT id,amount_cents,currency FROM facturations_bank_transactions WHERE business_id=$1 AND bank_import_id=$2',
+      [tenantA, importA],
+    );
+    assert.equal(rowsA.rows.length, 1);
+    assert.equal(Number(rowsA.rows[0].amount_cents), 11498);
+    assert.equal(rowsA.rows[0].currency, 'CAD');
+
+    // Identical evidence under another tenant is independent, not a cross-tenant duplicate.
+    const importB = await bankB.importCsv({ ...ownerB.access, csv: CSV });
+    assert.equal(importB.duplicate, false);
+    assert.notEqual(importB.id, importA);
+    const rowsB = await pool.query(
+      'SELECT id,amount_cents,currency FROM facturations_bank_transactions WHERE business_id=$1 AND bank_import_id=$2',
+      [tenantB, importB.id],
+    );
+    assert.equal(rowsB.rows.length, 1);
+    assert.notEqual(rowsB.rows[0].id, rowsA.rows[0].id);
+
+    const listB = await bankB.listForReconciliation(ownerB.access);
+    assert.deepEqual(listB.transactions.map(x => x.id), [rowsB.rows[0].id]);
+    assert.deepEqual(listB.expenses, []);
+    await assert.rejects(
+      bankB.listForReconciliation(ownerA.access),
+      { code: 'OWNER_AUTH_REQUIRED' },
+    );
+
+    // Create a fully approved, synthetic expense in tenant A so the positive-credit guard
+    // is exercised after both bank and expense records have been found.
+    const receipts = createReceiptFileStore({ pool, businessId: tenantA });
+    const fingerprint = crypto.createHash('sha256').update('synthetic receipt ' + crypto.randomUUID()).digest('hex');
+    const objectKey = crypto.createHash('sha256').update('synthetic object ' + crypto.randomUUID()).digest('hex');
+    const savedReceipt = await receipts.recordReceipt({
+      fingerprint,
+      mimeType: 'application/pdf',
+      sizeBytes: 8,
+      objectKey,
+      encryptionKeyId: 'synthetic-test-key',
+      receivedBy: ownerA.owner.id,
+    });
+    const expenses = createExpenseReviewStore({ pool, businessId: tenantA });
+    const expense = await expenses.createDraft({
+      ...ownerA.access,
+      receiptId: savedReceipt.receipt.id,
+      fields: {
+        date: DATE,
+        vendor: DESCRIPTION,
+        currency: 'CAD',
+        subtotalCents: 10000,
+        taxes: [{ code: 'TPS', cents: 500 }, { code: 'TVQ', cents: 998 }],
+        totalCents: 11498,
+      },
+    });
+    const review = await expenses.recordReview({
+      ...ownerA.access,
+      draftId: expense.id,
+      decision: 'APPROVED_FOR_ENTRY_REVIEW',
+      confirmedFields: CONFIRMED_FIELDS,
+    });
+    assert.equal(review.decision, 'APPROVED_FOR_ENTRY_REVIEW');
+
+    await assert.rejects(
+      bankA.reconcile({
+        ...ownerA.access,
+        bankTransactionId: rowsA.rows[0].id,
+        expenseDraftId: expense.id,
+      }),
+      { code: 'BANK_LINE_NOT_EXPENSE', statusCode: 422 },
+    );
+    assert.equal(
+      (await pool.query(
+        'SELECT count(*)::int AS n FROM facturations_bank_reconciliations WHERE business_id=$1',
+        [tenantA],
+      )).rows[0].n,
+      0,
+    );
+
+    // The migration-055 database trigger independently rejects the same attempted bypass.
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO facturations_bank_reconciliations
+           (business_id,bank_transaction_id,expense_draft_id,matched_amount_cents,reconciled_by)
+         VALUES ($1,$2,$3,11498,$4)`,
+        [tenantA, rowsA.rows[0].id, expense.id, ownerA.owner.id],
+      ),
+      error => error && error.code === '23514',
+    );
+
+    const [importsA, transactionsA, importsB, transactionsB, paymentsA, ledgerA] = await Promise.all([
+      pool.query('SELECT count(*)::int AS n FROM facturations_bank_imports WHERE business_id=$1', [tenantA]),
+      pool.query('SELECT count(*)::int AS n FROM facturations_bank_transactions WHERE business_id=$1', [tenantA]),
+      pool.query('SELECT count(*)::int AS n FROM facturations_bank_imports WHERE business_id=$1', [tenantB]),
+      pool.query('SELECT count(*)::int AS n FROM facturations_bank_transactions WHERE business_id=$1', [tenantB]),
+      pool.query('SELECT count(*)::int AS n FROM facturations_payment_evidence WHERE business_id=$1', [tenantA]),
+      pool.query('SELECT count(*)::int AS n FROM facturations_journal_entries WHERE business_id=$1', [tenantA]),
+    ]);
+    assert.deepEqual(
+      [importsA.rows[0].n, transactionsA.rows[0].n, importsB.rows[0].n, transactionsB.rows[0].n],
+      [1, 1, 1, 1],
+    );
+    assert.equal(paymentsA.rows[0].n, 0);
+    assert.equal(ledgerA.rows[0].n, 0);
+  } finally {
+    await pool.end();
+  }
+});

@@ -271,3 +271,36 @@ Ne pas exécuter ops:prepare-db en réponse à une donnée manquante; c'est une 
 - Google Drive est DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false; aucun accès de lecture ni d'écriture Drive et aucune synchronisation Drive ne sont revendiqués.
 
 **Verdict à l'instant de la mesure :** LIVE HTTP/readiness confirmé, mais NOT FULLY LIVE-CERTIFIED tant que les preuves de base réelle, de sécurité OWNER/MFA et d'émission/PDF n'ont pas été obtenues.
+
+
+## Fleet supervisor pass — 14 décembre 2026, 17:45 HNE; nouvelle sonde 17:47:29 HNE
+
+### Preuve publique actuelle
+
+Run [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), tentative 24, job [152091062771](https://github.com/takatakca/Facturations/actions/runs/49207464800/job/152091062771), checkedAt=2026-12-14T22:47:29.832Z : /health HTTP 200, ok:true, TLS approuvé; /ready HTTP 200, ok:true, TLS approuvé; certificat expire 2027-03-06T20:06:13.000Z. Les deux endpoints déclarent le SHA complet f5d6f0302686dcbcd67dbb57a150359bf9735703; servedBuild identique, releaseShaVerified=true, live=true. Job compagnon 152091065285 SUCCESS.
+
+Les mesures historiques et le 503 intermittent sont conservés; les résultats plus anciens ne prouvent pas la stabilité 24/7. Le contrôle direct de 15:57 HNE rapporte 8/8 routes publiques attendues, /→302 /internal/login, connexions FR/EN/ES 200, préférences confidentialité FR 200, portail anonyme 401.
+
+### Coolify — connectivité publique vs accès privé
+
+Le commentaire #184 [7713745790](https://github.com/takatakca/Facturations/issues/184#issuecomment-7713745790) rapporte, le 14 décembre à 15:57:43 HNE : GET /api/health de la console → HTTP 200 avec corps OK; GET / → 302 /login; UI affiche précisément « Sign in to manage your applications and infrastructure. ». Donc la console répond, mais l'administration est derrière une connexion non authentifiée. Aucun identifiant n'a été demandé/saisi. Cette session n'a pas pu re-tester l'interface : le navigateur donne « Browser access requires the originating browser context. Open ChatGPT in the browser with the connected extension and try again. »; aucun outil Coolify/SSH/psql/PostgreSQL dédié n'est disponible, et le hostname console n'est pas contenu dans les notes accessibles. Ne pas deviner l'URL ni chercher à contourner l'authentification.
+
+### Drive — blocage d'accès exact
+
+Le nouveau contrôle Plugin Management confirme encore **DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false** pour Google Drive. Aucune lecture ni écriture de Drive possible dans cette session. L'issue #184 7713745790 documente que le commentaire intermédiaire 7713673816 a été écrit et relu dans Drive par un passage précédent; ce présent passage ne peut pas relire la note maître. Pas de synchronisation Drive revendiquée.
+
+### Gates toujours manquants
+
+- Base PostgreSQL dédiée : version/identité et registre appliqué 001–060 (60/60) non lus; TLS verify-full non attesté.
+- Privilèges et ownership runtime réels, vues/fonctions; pas de preuve RLS active (les notes actuelles indiquent RLS OFF).
+- Sauvegarde production chiffrée + restauration isolée; OWNER bootstrap/login FR/EN/MFA et isolation tenant.
+- Émission native sous rôle runtime et PDF archive; Stripe Checkout/payment flow et SMTP métier restent distincts et non certifiés.
+- Attribution causale du flap 503 : aucun événement/route/healthcheck/log Coolify/Traefik disponible. La console GET-only répond, mais le panneau privé requiert login.
+
+Ne pas exécuter ops:prepare-db, appliquer une migration, modifier proxy/maintenance/DNS/secrets, redémarrer ou redéployer. Aucun email, paiement, refund, émission client, achat, reset, logout ou changement de compte.
+
+### HEADs GitHub avant cette mise à jour
+
+- main f5d6f0302686dcbcd67dbb57a150359bf9735703.
+- #314 HEAD c2ffa719ba15796b3f3b3f7953babab8ad736fd4, 6/6 PR + 4/4 push SUCCESS.
+- #316 HEAD 82148042ef3b6085cd59b990ef903a02444abcc7, 4/4 PR + 4/4 push SUCCESS; nouveau HEAD à revalider après ce commit.

@@ -1,5 +1,13 @@
 # Facturations — Liste de finalisation
 
+## DERNIÈRE PREUVE — 14 décembre 2026, 17:47 HNE
+
+- **PASS HTTP/TLS/readiness et SHA exact** — run [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), tentative 24, job 152091062771, checkedAt=2026-12-14T22:47:29.832Z: /health et /ready HTTP 200, ok:true, TLS trusted; certificat jusqu'au 2027-03-06; SHA exact servi sur les deux routes f5d6f0302686dcbcd67dbb57a150359bf9735703; releaseShaVerified=true, live=true.
+- **Coolify** — la console répond publiquement selon l'issue #184 commentaire 7713745790 : GET /api/health=200 « OK », / → 302 /login; message exact « Sign in to manage your applications and infrastructure. ». L'accès privé reste bloqué sans session authentifiée; navigateur de la présente session indisponible.
+- **Google Drive** — DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false; lecture et écriture Drive non disponibles dans cette session. L'issue #184 indique un précédent point intermédiaire rédigé et relu sur Drive, mais aucune relecture du master Drive ne peut être confirmée ici.
+- **Gates incomplets** — ledger PostgreSQL dédié 001–060 / 60/60, runtime grants, backup/restore production, OWNER/MFA + isolation, émission native + PDF sous rôle runtime restent non prouvés.
+- **Verdict** — endpoint public + build exact vérifiés; projet NON certifié à 100 % LIVE. Aucun merge, deploy, migration, SQL prod, DNS/secrets, restart, email, invoice, paiement/refund, achat, reset ou logout dans cette passe.
+
 ## DERNIÈRE PREUVE LIVE — 14 décembre 2026, 12:31 HNE
 
 - **HTTP/TLS/readiness : PASS ponctuel** — run planifié main [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), job 151863799857, à 17:31:33Z; /health et /ready HTTP 200, ok:true, TLS approuvé jusqu'au 2027-03-06T20:06:13Z, SHA servi f5d6f0302686dcbcd67dbb57a150359bf9735703, correspondance exacte (releaseShaVerified:true).

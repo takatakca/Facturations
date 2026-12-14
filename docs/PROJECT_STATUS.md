@@ -178,3 +178,40 @@ La dernière sonde de production connue reste HTTP_503 après validation TLS; la
 - Google Drive : connecteur DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false; aucun miroir Drive n'est mis à jour. Aucune migration, écriture DB, modification Coolify/DNS/secret, restart, redeploy, facture réelle, paiement, courriel ou achat n'a été effectué.
 
 **Verdict :** les endpoints publics sont revenus à 200 et servent le bon SHA; la disponibilité HTTP/readiness est vérifiée à l'instant du contrôle. Le projet n'est pas certifié à 100 % LIVE tant que les preuves de base de données, OWNER/MFA et émission/PDF ci-dessus ne sont pas closes.
+
+
+## Reprise superviseur Facturations — 14 décembre 2026, 17:45 HNE (preuve à 17:47 HNE)
+
+**PASS HTTPS/readiness et SHA exact à 17:47:29.832 HNE; toujours NOT 100 % LIVE-CERTIFIED.**
+
+- Run planifié main [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), tentative 24; job public [152091062771](https://github.com/takatakca/Facturations/actions/runs/49207464800/job/152091062771), compagnon de régression 152091065285 SUCCESS.
+- checkedAt=2026-12-14T22:47:29.832Z. /health et /ready : HTTP 200, ok:true, TLS trusted sur les deux routes, certificat valide jusqu'au 2027-03-06T20:06:13Z.
+- Build servi sur les deux endpoints et servedBuild = f5d6f0302686dcbcd67dbb57a150359bf9735703, exactement main; releaseShaVerified=true, live=true. Ce résultat certifie disponibilité HTTP/readiness et identité déclarée du build au moment de la mesure; pas tous les parcours applicatifs ni une disponibilité continue.
+
+### Accès opérateur et console
+
+- Issue #184 commentaire [7713745790](https://github.com/takatakca/Facturations/issues/184#issuecomment-7713745790), horodaté 16:00:46 HNE, rapporte Coolify GET /api/health HTTP 200 (« OK »), GET / → 302 /login, et le texte d'interface exact **« Sign in to manage your applications and infrastructure. »**. Aucun identifiant demandé ou saisi; accès privé donc BLOQUÉ sans session authentifiée.
+- Re-test navigateur de cette session : l'outil de liste des onglets échoue exactement **Browser access requires the originating browser context. Open ChatGPT in the browser with the connected extension and try again.** Aucun connecteur Coolify/SSH/psql/PostgreSQL dédié n'est exposé. L'URL de la console n'est pas donnée dans les notes lisibles; aucune URL n'a été devinée.
+- L'inspection opérateur reste à faire en lecture seule : Maintenance/fallback proxy, Host/SNI, ressource/app/domaine, changements/déploiements, événements Traefik, image/digest/SHA, statut/healthcheck/port/réseau et logs, spécialement dans la fenêtre d'incident 15:28–15:59 UTC du 14 décembre. La cause des 503 antérieurs reste inconnue.
+
+### Google Drive
+
+- Recherche d'accès Drive relancée : **DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false**. Lecture et écriture Drive impossibles depuis cette session. Le commentaire #184 7713745790 indique que l'autre passage a écrit et relu le checkpoint 7713673816 dans Drive; je ne peux pas confirmer le contenu complet du master Drive dans cette passe et aucune écriture Drive n'est revendiquée ici.
+
+### GitHub exact-head
+
+- main inchangé : f5d6f0302686dcbcd67dbb57a150359bf9735703.
+- PR #314 OPEN/DRAFT, HEAD c2ffa719ba15796b3f3b3f7953babab8ad736fd4 : 6/6 workflows pull_request SUCCESS, 4/4 push SUCCESS.
+- PR #316 OPEN/DRAFT, HEAD avant la présente note 82148042ef3b6085cd59b990ef903a02444abcc7 : 4/4 pull_request + 4/4 push SUCCESS. Cette mise à jour crée un nouveau HEAD; revalider les 8 workflows sur le SHA produit.
+
+### Gates de certification encore NON PROUVÉS en production
+
+1. Confirmer la ressource et la base PostgreSQL Facturations dédiée, version et TLS verify-full; registre réel des migrations 001–060 (attendu 60/60) par contrôle READ-ONLY.
+2. Vérifier le rôle runtime effectif, grants, ownership, vues et fonctions sur cette base.
+3. Sauvegarde de production chiffrée et restauration isolée réellement démontrée.
+4. Bootstrap OWNER, session réelle FR/EN/MFA et isolation interentreprises.
+5. Émission native sous le rôle runtime avec PDF archivé; parcours métier authentifiés.
+
+ops:prepare-db est une opération mutante et n'a pas été exécutée. Pas de SQL production, merge, déploiement, redémarrage, changement DNS/secrets, facture réelle, SMTP/email, paiement/refund, achat, reset ou déconnexion. Interac réel/rail/provider n'est toujours pas attesté; RLS réel reste OFF d'après les notes de relève, ne pas le présenter comme activé.
+
+**Verdict :** endpoints publics et SHA exact vérifiés à 17:47 HNE; accès privé Coolify et PostgreSQL non disponibles/authentifiés; projet pas encore certifié à 100 % LIVE.

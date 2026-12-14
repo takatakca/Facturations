@@ -11,6 +11,14 @@
 - **Action restante** : opérateur, inspection READ-ONLY de l'app Facturations : Host/SNI/mapping de domaine, image/digest/SHA, dernier déploiement, état du conteneur et healthcheck, port 3000/réseau proxy, logs expurgés. Si unhealthy, contrôler ensuite TLS `verify-full`, DB dédiée, registre 001–060 et grants du rôle runtime. Ne pas redémarrer/redéployer ni migrer à l'aveugle.
 - **Toujours non certifié** : SHA réellement servi, DB dédiée et ledger appliqué 001–060, privilèges réels, backup chiffré/restauration réelle, OWNER/MFA, parcours E2E, intégration Stripe/Interac et validations fiscales/Loi 25. Aucun déploiement, restart, migration, écriture SQL, transaction, émission, remboursement, achat ou email.
 
+## Nuance Coolify — lecture de la preuve HTTP 503
+
+La page `HOSTING_SITE_NOT_AVAILABLE` confirme un 503 de la couche hosting/proxy, mais ne prouve pas que le conteneur est arrêté. La documentation Coolify précise que Maintenance Mode peut servir 503 alors que l'application tourne et qu'une page fallback personnalisée peut aussi répondre 503. Si Traefik est utilisé, aucun backend sain peut aussi expliquer le 503 et les conteneurs unhealthy sont retirés du routage.
+
+Collecte opérateur READ-ONLY dans l'ordre : Maintenance Mode, fallback proxy, domaine Host/SNI et ressource, déploiement/image/SHA, conteneur/healthcheck, port 3000/réseau et logs. Le healthcheck Facturations appelle `/ready` en loopback; s'il échoue, vérifier la readiness PostgreSQL dédiée, les migrations réelles et les grants runtime. Aucun redémarrage, changement fallback, désactivation maintenance ou migration à l'aveugle.
+
+Sources officielles : [Coolify Maintenance and Error Pages](https://coolify.io/docs/core/networking/proxy/maintenance-and-error-pages), [No Available Server](https://coolify.io/docs/troubleshoot/applications/no-available-server), [Health Checks](https://coolify.io/docs/applications/configuration/health-checks).
+
 ## Références Git
 
 

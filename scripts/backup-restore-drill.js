@@ -23,7 +23,7 @@ const DOCKER_IMAGE = 'postgres:16@sha256:1a6ab3f5345eb6dbe04a1349529caabdb0ab092
 function requireGithubActionsContext(env = process.env) {
   const valid = env.GITHUB_ACTIONS === 'true' &&
     env.CI === 'true' &&
-    /^\\d+$/.test(env.GITHUB_RUN_ID || '') &&
+    /^\d+$/.test(env.GITHUB_RUN_ID || '') &&
     typeof env.GITHUB_WORKFLOW === 'string' && env.GITHUB_WORKFLOW.trim() !== '' &&
     typeof env.GITHUB_JOB === 'string' && env.GITHUB_JOB.trim() !== '';
   if (!valid) {

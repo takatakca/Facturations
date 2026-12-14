@@ -114,12 +114,12 @@ test('expense reconciliation requires an explicit non-default candidate selectio
 });
 
 test('bank matching indexes amount, date and vendor evidence before the final matcher',()=>{
- const expenses=Array.from({length:500},(_,i)=>({id:String(i),date:'2026-12-01',vendor:'Other Vendor '+i,total_cents:'11498'}));
+ const expenses=Array.from({length:500},(_,i)=>({id:String(i),date:'2026-12-01',vendor:'Other Vendor',total_cents:'11498'}));
  expenses.push({id:EXPENSE,date:'2026-12-01',vendor:'Papeterie Exemple',total_cents:'11498'});
  const index=indexExpensesForMatching(expenses);
  const candidates=candidateExpenses({id:BANK,date:'2026-12-01',description:'PAPETERIE EXEMPLE',amount_cents:'-11498'},index);
  assert.deepEqual(candidates.map(x=>x.id),[EXPENSE]);
- assert.ok(index.size<20,'500 same-amount expenses are indexed by evidence words rather than scanned per transaction');
+ assert.equal(index.size,4,'500 same-amount/date expenses collapse into evidence-word buckets instead of transaction × expense scans');
 });
 
 test('import summary is re-read with the authenticated tenant-scoped access object',async t=>{

@@ -133,6 +133,7 @@ const TRANSACTION_CONTEXT_STORE_FILES = [
   'src/email-evidence-summary-store.js',
   'src/expense-review-store.js',
   'src/integration-issuance-read-store.js',
+  'src/issued-invoice-document-store.js',
   'src/payment-summary-store.js',
   'src/receipt-file-store.js',
   'src/recent-workspace-store.js',

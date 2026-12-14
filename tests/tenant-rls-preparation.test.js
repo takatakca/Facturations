@@ -149,11 +149,11 @@ const TRANSACTION_CONTEXT_NON_STORE_FILES = [
 
 test('all currently RLS-prepared tenant paths use the transaction helper instead of pool.query', () => {
   const helper = fs.readFileSync(path.join(ROOT, 'src', 'tenant-transaction.js'), 'utf8');
-  assert.match(helper, /set_config\\('app\\.business_id', \\$1, true\\)/);
+  assert.match(helper, /set_config\('app\.business_id', \$1, true\)/);
   for (const relativePath of [...TRANSACTION_CONTEXT_STORE_FILES, ...TRANSACTION_CONTEXT_NON_STORE_FILES]) {
     const source = fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
     assert.match(source, /withTenantTransaction/, `${relativePath} must establish transaction-local tenant context`);
-    assert.doesNotMatch(source, /pool\\s*\\.\\s*query\\s*\\(/, `${relativePath} must not bypass the tenant transaction helper`);
+    assert.doesNotMatch(source, /pool\s*\.\s*query\s*\(/, `${relativePath} must not bypass the tenant transaction helper`);
   }
 });
 

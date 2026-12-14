@@ -150,6 +150,7 @@ const TRANSACTION_CONTEXT_STORE_FILES = [
   'src/qualified-invoice-document-store.js',
   'src/receipt-file-store.js',
   'src/recent-workspace-store.js',
+  'src/reports-store.js',
   'src/staff-invitation-store.js',
   'src/workspace-submission-store.js',
 ];

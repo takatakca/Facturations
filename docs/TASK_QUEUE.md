@@ -1,3 +1,35 @@
+## Revalidation successor slot 7/15 — angle A — 2026-12-14, 08:39 EST
+
+Cette actualisation s'ajoute à la branche documentaire existante [PR #316](https://github.com/takatakca/Facturations/pull/316) pour éviter une PR parallèle. Contrôles lecture seule; aucun merge, changement de code applicatif, accès production, DB, Coolify, secret, redémarrage ou déploiement.
+
+### État GitHub confirmé
+
+- Dépôt : `takatakca/Facturations`; `main` protégée, SHA exact `f5d6f0302686dcbcd67dbb57a150359bf9735703`; arbre Git complet, 542 entrées. Dernier commit main : merge #301, 2026-12-12 19:37:01Z.
+- CI push de ce SHA main : quatre workflows les plus récents SUCCESS — Wave connector/draft `49255668852`, Chromium editor `49255668862`, MFA/PostgreSQL isolé `49255668912`, runtime least-privilege `49255668835`. Ces tests ne certifient pas le runtime de production.
+- PR #316 reste OPEN/DRAFT, HEAD `d74933513dac43622eb48037ca45cabd89591667`, base main `f5d6f030...`; 4/4 workflows pull_request SUCCESS (runs `49292930525`, `49292930655`, `49292930794`, `49292930994`) et 4/4 push SUCCESS (`49292923433`, `49292923365`, `49292923445`, `49292923410`).
+- PR #318 RLS prep, HEAD `a532e581e42fca9a92c037fdd439f25914222a99`, reste OPEN/DRAFT. CI exact-head : 3/4 PR et 3/4 push SUCCESS; le workflow Wave/tests échoue dans les deux événements (`49293960532` et `49293948331`). Les jobs Node 20 et 22 de la PR échouent sur le test `tests/bank-ofx-import.test.js:47`, cas « store accepts an OFX statement through the same OWNER-session import path », erreur `TENANT_CONTEXT_NOT_ESTABLISHED` (lignes 60). Dans ces jobs : `npm audit`, vérification du lock, `npm run check` et vérification docs passent; `npm test` échoue (741 tests, 739 pass, 1 fail, 1 skip); le backup/restore est sauté après l'échec.
+- Autres têtes exactes relues : #317 4/4 PR SUCCESS; #315 4/4 PR SUCCESS; #314 (`c2ffa719...`) 6/6 PR + 4/4 push SUCCESS; #313, #312, #311, #310, #309, #308, #307, #306, #305, #296 et #291 : 4/4 workflows PR SUCCESS chacun. Sur #314, le job de preuve réseau est SKIPPED sur l'événement pull_request; seul un run push distinct peut établir l'état public.
+- #302, #303, #304 et #286 sont désormais fermées et fusionnées; les anciennes notes qui les décrivent encore ouvertes sont périmées.
+
+### Gates LIVE, issues et schéma
+
+- La dernière sonde publique GET-only déjà consignée est le run `49290516354`, job `151656446079`, horodaté `2026-12-14T12:53:31.317Z` : `/health` et `/ready` répondent tous deux HTTP 503; TLS est validé, page HTML classée `HOSTING_SITE_NOT_AVAILABLE`; aucun identifiant applicatif ni SHA servi n'est obtenu. Cela confirme le symptôme public, pas sa cause interne. Maintenance Mode, fallback proxy, domaine/Host/SNI, conteneur, image, healthcheck et journaux restent à inspecter par l'opérateur en lecture seule.
+- Issues toujours ouvertes : #184 P0 production (mis à jour 2026-12-14 13:04Z), #182 P0 réconciliation Drive/Git et base dédiée (13 décembre 03:11Z), #187 P1 reçus/dépenses (13 décembre 01:28Z). Leurs corps conservent des sections historiques du 6 décembre; #184 mentionne encore 47 migrations.
+- Le fichier source `db/migration-integrity-lock.json` a `lockedThrough: 60` et 60 entrées (001–060), SHA de blob `45f2a3af7ec23d60c8333079c9ec6b1b180cb15a`. C'est l'état du dépôt, **pas** une preuve que la base dédiée a appliqué 60/60 migrations. Aucun accès à son registre réel, rôle runtime ou backup/restore de production.
+- Dérive documentaire vérifiée sur main : README indique encore « 001 à 045 » (et répète 045 dans la liste); `docs/DEPLOYMENT.md` évoque encore « 0/46 » et une ancienne explication de cause 503; l'ancienne partie de `docs/TASK_QUEUE.md` reste datée du 6 décembre / 47 migrations. Ces textes ne doivent pas être utilisés comme preuve d'état actuel. Le contrôle `scripts/check-project-docs.js` vérifie les sections et limite la taille, et ses règles de compte de migrations ciblent surtout `.env.example`, `docs/PRODUCTION_STARTUP_NO_WAVE.md` et `docs/PRODUCTION-CHECKLIST.md`; il ne garantit pas l'actualité du README, DEPLOYMENT ou des descriptions d'issues.
+- Dépendances observées dans le manifeste et lock : package `0.5.3`, Node `>=20.11.0`, nodemailer `10.6.4`, pg résolu `8.23.1`, smtp-server `3.21.9`; `npm audit --omit=dev --audit-level=high` est dans la CI et a réussi dans le job #318, sans compenser son test en échec. Le endpoint GitHub Releases ne retourne aucune release publiée; la lecture de refs/tags a retourné 404, donc aucune conclusion n'est tirée sur les tags.
+- Google Drive : `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`. Aucun connecteur Drive accessible; aucune lecture ni synchronisation Drive ne peut être affirmée.
+
+### File de reprise
+
+1. Opérateur : examiner en lecture seule la seule ressource Facturations dans Coolify — Maintenance Mode/fallback, domaine + Host/SNI, image/digest/SHA, état/healthcheck, port 3000, proxy et logs expurgés. Ne pas redémarrer, redéployer ou modifier la configuration sur la seule base d'un 503.
+2. Opérateur DB : seulement après identification vérifiée de la base dédiée, lire le ledger réel 001–060, le TLS `verify-full`, les privilèges du rôle runtime et la preuve backup/restauration. Ne pas lancer `ops:prepare-db`, DDL, migration 061 ou changement de privilèges.
+3. Branche existante #318 : corriger/reproduire l'erreur de contexte tenant du test OFX et revalider la CI sur son HEAD exact; ne pas transférer les anciens résultats 4/4 du SHA `f9525178...`.
+4. Revue humaine/Matt : examiner les PR brouillon une par une et confirmer les décisions propriétaires encore nécessaires. Ce relevé ne constitue aucune approbation de merge, de rail bancaire, d'interac, de Stripe, d'émission ou d'envoi.
+5. Après résolution du décalage de documentation : aligner README, DEPLOYMENT, TASK_QUEUE et les descriptions P0 avec le lock 060, tout en séparant explicitement code verrouillé et migrations réellement appliquées.
+
+**NON FINALIZED / LIVE NO-GO.** Aucune facture, aucun courriel, achat, paiement, remboursement, import bancaire réel, écriture de base, migration, changement DNS, merge, redémarrage ou déploiement n'a été exécuté par cette actualisation.
+
 
 
 ## Actualisation 2026-12-14 — RLS / Interac

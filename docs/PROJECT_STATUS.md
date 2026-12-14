@@ -29,3 +29,22 @@ Prochaines actions : inspection READ-ONLY de la ressource Coolify et de la base 
 - Anciennes PR : #13/#16/#17/#19 fermées et fusionnées (CI historique 2/2 PR + 2/2 push chacune); #18 fermée non fusionnée (CI historique PR + push en échec). Aucun réouverture/modification.
 - Dernière sonde planifiée main [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), job 151471954048 : HTTP_503 à 07:34:24Z; la route fautive n'est pas publiée. GET web sur racine, /health et /ready inaccessibles; aucune preuve SHA servi. Toujours NOT LIVE-CERTIFIED / NO-GO.
 - Revue concurrentielle officielle Canada actualisée le 14 décembre dans COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md. Aucun accès bancaire/fournisseur demandé.
+
+
+
+## Reprise indépendante — 2026-12-14 02:57 EST
+
+**NOT FINALIZED / NOT LIVE-CERTIFIED — NO-GO.** `main` = `f5d6f0302686dcbcd67dbb57a150359bf9735703`; migrations du dépôt 001–060, ledger Coolify non vérifié. Push CI main 4/4 SUCCESS ne prouve pas la production.
+
+| PR | HEAD vérifié | CI PR | CI Push | Statut |
+|---|---|---:|---:|---|
+| #314 | `de45978dfd1b6919c9f3036bbc6dad6dd9390ce6` | 5/5 | 4/4 | OPEN/DRAFT; job public PR SKIPPED |
+| #315 | `30c0636624b2a662d352d6bf4514830271b1bc1a` | 4/4 | 4/4 | OPEN/DRAFT |
+| #316 | `b88b7be56040844d6fbb6ac218c8f215fcb3aa81` | 4/4 | 4/4 | OPEN/DRAFT; documentation |
+| #317 | `5bd5460f65b52fddd57f439dac03b46493846ea4` | 4/4 | 4/4 | OPEN/DRAFT; bank-credit tests/docs |
+
+Latest scheduled public probe run 49207464800 / job 151471954048 failed `HTTP_503`; TLS validation preceded the HTTP status. Route, proxy/application origin, served SHA and live PostgreSQL state remain unknown. `billing.takatak.ca` is not referenced in the repository; canonical origin in current code is `facturations.bolon.ca`. Operator must confirm any alias.
+
+No Interac adapter exists. Existing refund evidence and tests are Stripe-specific/synthetic. No RLS policy is enabled in main; current isolation uses `business_id` predicates and composite constraints. The exact Interac/refund/RLS preparation and operator checklist are in [INTERAC_RLS_REFUND_TEST_PLAN.md](INTERAC_RLS_REFUND_TEST_PLAN.md).
+
+Next: operator READ-ONLY evidence for domain/Host/SNI, route-specific 503, TLS, full SHA, Coolify image, dedicated PostgreSQL, 60/60 applied migrations, runtime privilege preflight and backup/restore. Owner: confirm bank/rail/contract/sandbox/status/refund semantics. No merge, deployment, migration, restart, payment, refund, external message or change to inntime.ca.

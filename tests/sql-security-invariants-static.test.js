@@ -183,14 +183,14 @@ function findViewInvokerTransitions(migrations, viewName) {
     }
 
     for (const match of sql.matchAll(alterPattern)) {
-      const set = /\bSET\s*\([^)]*\bsecurity_invoker\s*=\s*(true|false)\b[^)]*\)/i.exec(match[0]);
+      const set = /\bSET\s*\([^)]*\bsecurity_invoker\s*=\s*([^,\s)]+)[^)]*\)/i.exec(match[0]);
       if (set) {
         transitions.push({
           fileIndex,
           position: match.index,
           securityInvoker: set[1].toLowerCase() === 'true',
         });
-      } else if (/\bRESET\s*\(\s*security_invoker\s*\)/i.test(match[0])) {
+      } else if (/\bRESET\s*\([^)]*\bsecurity_invoker\b[^)]*\)/i.test(match[0])) {
         transitions.push({ fileIndex, position: match.index, securityInvoker: false });
       }
     }
@@ -450,7 +450,7 @@ test('summary-view invoker scanner accepts additive ALTER VIEW and rejects late 
 
   const resetFixture = [
     ...safeFixture.slice(0, 2),
-    { file: '061_reset.sql', sql: 'ALTER VIEW public.fixture_summary RESET (security_invoker);' },
+    { file: '061_reset.sql', sql: 'ALTER VIEW public.fixture_summary RESET (security_invoker, security_barrier);' },
     safeFixture[2],
   ];
   assert.equal(isViewInvokerSafeBeforeRls(resetFixture, 'fixture_summary'), false);

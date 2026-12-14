@@ -11,6 +11,7 @@ const DATABASE = process.env.FACTURATIONS_TEST_DATABASE_URL;
 const DATE = '2026-12-14';
 const DESCRIPTION = 'PAPETERIE SYNTHETIQUE';
 const CSV = `date,description,amount\n${DATE},${DESCRIPTION},114.98\n`;
+const OVERLAP_CSV = `date,description,amount\n2026-12-13,AUTRE CREDIT SYNTHETIQUE,1.00\n${DATE},${DESCRIPTION},114.98\n`;
 const CONFIRMED_FIELDS = ['date', 'vendor', 'subtotalCents', 'taxes', 'totalCents'];
 
 async function createSyntheticOwner({ pool, businessId, label }) {
@@ -70,6 +71,28 @@ test('PostgreSQL: bank imports are idempotent and tenant-scoped; incoming credit
     assert.equal(rowsA.rows.length, 1);
     assert.equal(Number(rowsA.rows[0].amount_cents), 11498);
     assert.equal(rowsA.rows[0].currency, 'CAD');
+
+    // Different statement file, same target credit line: keep the second import batch
+    // for audit, but database line-fingerprint uniqueness must prevent a duplicate
+    // transaction row for the overlapping credit.
+    const overlap = await bankA.importCsv({ ...ownerA.access, csv: OVERLAP_CSV });
+    assert.equal(overlap.duplicate, false);
+    assert.equal(overlap.accepted, 2);
+    assert.equal(overlap.persisted, 1);
+    const overlapRows = await pool.query(
+      'SELECT transaction_date::text AS date,description,amount_cents FROM facturations_bank_transactions WHERE business_id=$1',
+      [tenantA],
+    );
+    assert.equal(overlapRows.rows.length, 2);
+    assert.equal(
+      overlapRows.rows.filter(row =>
+        row.date === DATE &&
+        row.description === DESCRIPTION &&
+        Number(row.amount_cents) === 11498
+      ).length,
+      1,
+      'overlapping statements must not duplicate the same credit line',
+    );
 
     // Identical evidence under another tenant is independent, not a cross-tenant duplicate.
     const importB = await bankB.importCsv({ ...ownerB.access, csv: CSV });
@@ -161,7 +184,7 @@ test('PostgreSQL: bank imports are idempotent and tenant-scoped; incoming credit
     ]);
     assert.deepEqual(
       [importsA.rows[0].n, transactionsA.rows[0].n, importsB.rows[0].n, transactionsB.rows[0].n],
-      [1, 1, 1, 1],
+      [2, 2, 1, 1],
     );
     assert.equal(paymentsA.rows[0].n, 0);
     assert.equal(ledgerA.rows[0].n, 0);

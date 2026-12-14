@@ -156,3 +156,46 @@ La différenciation possible est un véritable parcours Interac lié à la factu
 - Zoho Books Canada — integrations/payment gateways : https://www.zoho.com/ca/books/help/settings/integrations.html
 
 Les pages ont été relues comme documentation publique, sans compte fournisseur, consentement bancaire, accès Sandbox/Production ni transaction.
+
+
+## Revalidation concurrentielle Canada — 14 décembre 2026
+
+Cette revalidation utilise les pages d'aide officielles accessibles aujourd'hui. Elle corrige toute lecture trop large des méthodes de paiement : une fonction de paiement bancaire ou une instruction manuelle Interac n'est pas une intégration Interac Business Request Money.
+
+### Interac — disponibilité dépendante de la banque
+
+Interac Business Request Money est présenté comme une API de collecte intégrable à un site Web, une application, un QR code ou une facture. Interac indique que l'activation se fait par l'intermédiaire d'une institution financière participante et demande à l'entreprise de contacter sa banque. La liste officielle consultée nomme BMO, CIBC, DC Bank, Peoples Trust et Scotiabank. Cela confirme un rail potentiel, pas l'accès de Facturations ni une autorisation bancaire.
+
+### BMO — API Instant Payments
+
+Le portail BMO indique que les clients Online Banking for Business peuvent connecter leurs comptes et créer des paiements via ses API. Le portail donne accès au Sandbox, à une demande d'accès Pre-Production, puis à une demande distincte Production; les API utilisent OAuth 2.0. Pour Instant Payments Interac, les statuts documentés sont ACTC (validation technique/d'affaires initiale), ACSP (règlement en cours) et ACCC (crédit complété côté bénéficiaire). ACTC et ACSP ne sont pas des preuves de règlement bénéficiaire. BMO précise que les Interac e-Transfers sont finaux et irrévocables, avec des exceptions décrites notamment pour fonds mal dirigés, fraude et enquêtes AML. Ce rail BMO reste distinct de Business Request Money.
+
+### QuickBooks Online Canada
+
+La page officielle QuickBooks Canada indique que les bank payments peuvent être acceptés directement depuis une facture; l'article consulté mentionne des frais de 1 % par transaction, un plafond de 100 000 $ par transaction, une inscription QuickBooks Payments/merchant services et une approbation préalable pour accepter les paiements par carte. Les fonds arrivent généralement au compte bancaire en 3 à 4 jours ouvrables; les paiements traités sont catégorisés dans les livres. Cette page confirme une fonctionnalité de bank payments, mais ne démontre pas une intégration à l'API Interac Business Request Money. Ne pas confondre une instruction manuelle d'e-Transfer sur une facture avec une preuve de webhook ou de statut bancaire vérifié.
+
+### FreshBooks Canada
+
+La documentation FreshBooks confirme le rapprochement bancaire par connexion bancaire ou import CSV manuel. Elle permet de rapprocher les paiements de facture et les dépenses, et de classer certains mouvements comme transferts, capitaux propres ou remboursements de dépenses. Les entrées d'argent qui ne passent pas par les paiements en ligne doivent être ajoutées manuellement. Le rapprochement bancaire est limité aux essais et aux forfaits Plus, Premium et Select. Cela confirme la profondeur du workflow comptable, mais pas une API Interac de règlement bénéficiaire.
+
+### Zoho Books Canada
+
+La page d'intégrations canadienne énumère plusieurs passerelles en ligne, dont Stripe, Authorize.Net, PayPal, Braintree, CSG Forte et GoCardless; Payflow Pro et Payments Pro y sont indiqués comme dépréciés / réservés aux utilisateurs existants. La documentation bancaire Zoho décrit l'import de relevés, les règles de catégorisation et le rapprochement. Aucune passerelle Interac dédiée n'apparaît dans les pages d'aide canadiennes consultées; cela ne prouve pas qu'aucun partenaire bancaire tiers ne puisse être configuré.
+
+### Écart actuel et différenciation réaliste
+
+Sur main SHA f5d6f0302686dcbcd67dbb57a150359bf9735703, Facturations possède l'import bancaire CSV/OFX et un rapprochement OWNER limité aux débits négatifs associés à des dépenses approuvées. Le crédit entrant reste une preuve bancaire/candidate, pas un paiement de facture. Le registre de preuves fournisseur est lié au webhook Stripe signé; aucun adaptateur Interac vérifié n'est attesté.
+
+Les concurrents ont l'avantage de parcours prêts à l'emploi (facture → paiement → rapprochement/rapports). Facturations peut se différencier par les approbations explicites OWNER, l'isolation multi-tenant, l'idempotence et la preuve bancaire vérifiée — mais uniquement après onboarding bancaire, contrat/API, Sandbox, statut terminal documenté et tests PostgreSQL isolés. La suite de tests actuelle ne doit pas être présentée comme une intégration fournisseur.
+
+### Sources officielles consultées le 14 décembre 2026
+
+- Interac — Business Request Money : https://www.interac.ca/en/payments/business/interac-e-transfer-business-request-money/
+- Interac Innovation Hub — Business Request Money API : https://innovation.interac.ca/solution/business-request-money/
+- BMO Developer Portal — FAQ, OAuth, Sandbox, Pre-Production, Production et Instant Payments : https://developer.bmo.com/api/commercial/faq
+- BMO Developer Portal — Instant Payments : https://developer.bmo.com/api/commercial/doc/payments
+- QuickBooks Canada — Accept bank payments in QuickBooks Online : https://quickbooks.intuit.com/learn-support/en-ca/help-article/payment-processing/using-bank-payments/L3bTMIk0B_CA_en_CA
+- FreshBooks — What is bank reconciliation? : https://support.freshbooks.com/hc/en-us/articles/360020333092-What-is-bank-reconciliation
+- Zoho Books Canada — Integrations : https://www.zoho.com/ca/books/help/settings/integrations.html
+
+Aucun compte fournisseur n'a été créé, aucun formulaire d'accès soumis, aucun courriel envoyé, aucun paiement ou essai payant réalisé.

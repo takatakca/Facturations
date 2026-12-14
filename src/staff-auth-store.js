@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const { promisify } = require('node:util');
 const scrypt = promisify(crypto.scrypt);
 const SCRYPT_OPTIONS = Object.freeze({ N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
@@ -43,7 +44,7 @@ function tokenDigest(token) {
 }
 
 function createStaffAuthStore({ pool, businessId, totpStore = null }) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new Error('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || businessId.trim().length < 1 || businessId.trim().length > 200) {
@@ -63,10 +64,10 @@ function createStaffAuthStore({ pool, businessId, totpStore = null }) {
     const salt = crypto.randomBytes(16);
     const passwordHash = await derive(password, salt);
     try {
-      const result = await pool.query(
+      const result = await withTenantTransaction(pool, tenant, client => client.query(
         'INSERT INTO facturations_staff_users (business_id,email_normalized,role,password_salt,password_hash) VALUES ($1,$2,$3,$4,$5) RETURNING id, email_normalized, role, created_at',
         [tenant, normalized, role, salt, passwordHash]
-      );
+      ));
       return { id: result.rows[0].id, email: result.rows[0].email_normalized,
         role: result.rows[0].role, emailVerified: false, createdAt: result.rows[0].created_at };
     } catch (error) {
@@ -96,11 +97,7 @@ function createStaffAuthStore({ pool, businessId, totpStore = null }) {
     if (typeof password !== 'string' || password.length > 1024 || password.length === 0) {
       throw new StaffAuthError('INVALID_CREDENTIALS');
     }
-    const client = await pool.connect();
-    let transaction = false;
-    try {
-      await client.query('BEGIN');
-      transaction = true;
+    const outcome = await withTenantTransaction(pool, tenant, async client => {
       const found = await client.query(
         `SELECT id,email_normalized,role,password_salt,password_hash,email_verified_at,enabled,failed_attempts,
                 (locked_until > now()) AS is_locked, locked_until
@@ -122,9 +119,7 @@ function createStaffAuthStore({ pool, businessId, totpStore = null }) {
             [tenant, user.id, failures]
           );
         }
-        await client.query('COMMIT');
-        transaction = false;
-        throw new StaffAuthError('INVALID_CREDENTIALS');
+        return Object.freeze({ invalidCredentials: true });
       }
       // The one-time code must be verified and consumed BEFORE any session row is inserted.
       // Reuse this transaction's connection to avoid pool exhaustion while the
@@ -142,30 +137,29 @@ function createStaffAuthStore({ pool, businessId, totpStore = null }) {
          VALUES ($1,$2,$3,now()+interval '12 hours') RETURNING expires_at`,
         [tenant, user.id, tokenDigest(token)]
       );
-      await client.query('COMMIT');
-      transaction = false;
-      return { token, expiresAt: inserted.rows[0].expires_at,
-        staff: { id: user.id, email: user.email_normalized, role: user.role, businessId: tenant } };
-    } catch (error) {
-      if (transaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+      return Object.freeze({
+        invalidCredentials: false,
+        value: {
+          token,
+          expiresAt: inserted.rows[0].expires_at,
+          staff: { id: user.id, email: user.email_normalized, role: user.role, businessId: tenant },
+        },
+      });
+    });
+    if (outcome.invalidCredentials) throw new StaffAuthError('INVALID_CREDENTIALS');
+    return outcome.value;
   }
 
   async function getSession(token) {
     if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) return null;
-    const result = await pool.query(
+    const result = await withTenantTransaction(pool, tenant, client => client.query(
       `SELECT u.id, u.email_normalized, u.role
          FROM facturations_staff_sessions s
          JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id
         WHERE s.business_id=$1 AND s.token_hash=$2 AND s.revoked_at IS NULL
           AND s.expires_at > now() AND u.enabled AND u.email_verified_at IS NOT NULL`,
       [tenant, tokenDigest(token)]
-    );
+    ));
     if (!result.rows.length) return null;
     return { id: result.rows[0].id, email: result.rows[0].email_normalized,
       role: result.rows[0].role, businessId: tenant };
@@ -173,11 +167,11 @@ function createStaffAuthStore({ pool, businessId, totpStore = null }) {
 
   async function revokeSession(token) {
     if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) return false;
-    const result = await pool.query(
+    const result = await withTenantTransaction(pool, tenant, client => client.query(
       `UPDATE facturations_staff_sessions SET revoked_at=now()
         WHERE business_id=$1 AND token_hash=$2 AND revoked_at IS NULL RETURNING id`,
       [tenant, tokenDigest(token)]
-    );
+    ));
     return result.rows.length === 1;
   }
 
@@ -187,11 +181,11 @@ function createStaffAuthStore({ pool, businessId, totpStore = null }) {
     if (typeof staffId !== 'string' || !UUID_PATTERN.test(staffId)) {
       throw new StaffAuthError('INVALID_STAFF_ID', 422);
     }
-    const result = await pool.query(
+    const result = await withTenantTransaction(pool, tenant, client => client.query(
       `UPDATE facturations_staff_sessions SET revoked_at=now()
         WHERE business_id=$1 AND user_id=$2 AND revoked_at IS NULL RETURNING id`,
       [tenant, staffId]
-    );
+    ));
     return result.rows.length;
   }
 

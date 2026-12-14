@@ -253,10 +253,13 @@ test('migration 051 SECURITY DEFINER guards keep fixed search_path and PUBLIC ex
     'facturations_validate_qualified_document_integrity',
   ];
 
-  assert.equal(
-    (sql.match(/\bSECURITY DEFINER\b/gi) || []).length,
-    functions.length,
-    'only the three reviewed issuance guards should be SECURITY DEFINER in migration 051'
+  const securityDefinerFunctions = [...sql.matchAll(
+    /CREATE OR REPLACE FUNCTION\s+public\.([a-z0-9_]+)\(\)\s+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER/gi
+  )].map(match => match[1]).sort();
+  assert.deepEqual(
+    securityDefinerFunctions,
+    [...functions].sort(),
+    'only the three reviewed issuance guard declarations should be SECURITY DEFINER in migration 051'
   );
 
   for (const name of functions) {

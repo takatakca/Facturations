@@ -24,10 +24,13 @@ function requireGithubActionsContext(env = process.env) {
   const valid = env.GITHUB_ACTIONS === 'true' &&
     env.CI === 'true' &&
     /^\d+$/.test(env.GITHUB_RUN_ID || '') &&
-    typeof env.GITHUB_WORKFLOW === 'string' && env.GITHUB_WORKFLOW.trim() !== '' &&
-    typeof env.GITHUB_JOB === 'string' && env.GITHUB_JOB.trim() !== '';
+    env.GITHUB_REPOSITORY === 'takatakca/Facturations' &&
+    typeof env.GITHUB_WORKFLOW_REF === 'string' &&
+    /\\.github\\/workflows\\/ci\\.yml@/.test(env.GITHUB_WORKFLOW_REF) &&
+    env.GITHUB_JOB === 'test' &&
+    ['pull_request', 'push'].includes(env.GITHUB_EVENT_NAME);
   if (!valid) {
-    throw new Error('Backup/restore drill is restricted to a verified GitHub Actions CI context');
+    throw new Error('Backup/restore drill is restricted to the Facturations ci.yml test job');
   }
 }
 

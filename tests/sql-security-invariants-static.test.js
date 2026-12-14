@@ -207,6 +207,14 @@ test('runtime summary-view SELECT grants are restricted to the parameterized run
   assert.match(opsGrants, /\bGRANT\s+USAGE\s+ON\s+SCHEMA\s+public\s+TO\s+:"runtime_role"\s*;/i,
     'runtime schema access must be explicitly limited to USAGE');
 
+  const appliedVerifier = fs.readFileSync(path.join(ROOT, 'scripts', 'verify-applied-migrations.js'), 'utf8');
+  assert.match(appliedVerifier, /const LEDGER\s*=\s*'facturations_schema_migrations'/,
+    'the applied-migration verifier must identify the dedicated migration ledger');
+  assert.match(appliedVerifier, /FROM ONLY public\.facturations_schema_migrations ORDER BY sequence LIMIT \$1/i,
+    'the applied-migration verifier must read the complete ordered ledger plus one overflow row');
+  assert.equal(grantStatementsForObject(statements, 'facturations_schema_migrations').length, 0,
+    'the migration ledger must remain unavailable to the application runtime role');
+
   for (const viewName of SUMMARY_VIEWS) {
     const grants = grantStatementsForObject(statements, viewName);
     assert.equal(grants.length, 1, viewName + ' must have exactly one explicit GRANT statement');

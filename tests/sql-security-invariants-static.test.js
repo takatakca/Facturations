@@ -157,6 +157,40 @@ function grantStatementsForObject(statements, objectName) {
   return statements.filter(statement => objectPattern.test(statement.objects));
 }
 
+function findViewInvokerTransitions(migrations, viewName) {
+  const name = escapeRegExp(viewName);
+  const transitions = [];
+
+  for (let fileIndex = 0; fileIndex < migrations.length; fileIndex += 1) {
+    const sql = migrations[fileIndex].sql;
+    const createPattern = new RegExp('\\bCREATE\\s+(?:OR\\s+REPLACE\\s+)?VIEW\\s+(?:public\\.)?' + name + '\\b[\\s\\S]*?;', 'gi');
+    const alterPattern = new RegExp('\\bALTER\\s+VIEW\\s+(?:public\\.)?' + name + '\\b[\\s\\S]*?;', 'gi');
+
+    for (const match of sql.matchAll(createPattern)) {
+      transitions.push({
+        fileIndex,
+        position: match.index,
+        securityInvoker: /\bsecurity_invoker\s*=\s*true\b/i.test(match[0]),
+      });
+    }
+
+    for (const match of sql.matchAll(alterPattern)) {
+      const set = /\bSET\s*\([^)]*\bsecurity_invoker\s*=\s*(true|false)\b[^)]*\)/i.exec(match[0]);
+      if (set) {
+        transitions.push({
+          fileIndex,
+          position: match.index,
+          securityInvoker: set[1].toLowerCase() === 'true',
+        });
+      } else if (/\bRESET\s*\(\s*security_invoker\s*\)/i.test(match[0])) {
+        transitions.push({ fileIndex, position: match.index, securityInvoker: false });
+      }
+    }
+  }
+
+  return transitions.sort((left, right) => left.fileIndex - right.fileIndex || left.position - right.position);
+}
+
 function isNonRelationFromExpression(body, match) {
   const prefix = body.slice(Math.max(0, match.index - 40), match.index);
   if (/\bDISTINCT\s+$/i.test(prefix)) return true;
@@ -319,6 +353,48 @@ test('future RLS activation requires a transaction-local tenant-context guard be
     assert.doesNotMatch(raise[0], /NEW\.business_id|tenant_context/i,
       name + ' must use a generic failure message without exposing tenant identifiers');
   }
+});
+
+test('future RLS activation evaluates effective summary-view invoker options across additive migrations', () => {
+  const migrations = readMigrations();
+  const rlsEvents = [];
+
+  for (let fileIndex = 0; fileIndex < migrations.length; fileIndex += 1) {
+    const pattern = /\b(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY\b|\bCREATE\s+POLICY\b/gi;
+    for (const match of migrations[fileIndex].sql.matchAll(pattern)) {
+      rlsEvents.push({ fileIndex, position: match.index, file: migrations[fileIndex].file });
+    }
+  }
+  rlsEvents.sort((left, right) => left.fileIndex - right.fileIndex || left.position - right.position);
+  if (!rlsEvents.length) return;
+
+  const firstRlsEvent = rlsEvents[0];
+  for (const viewName of SUMMARY_VIEWS) {
+    const transitions = findViewInvokerTransitions(migrations, viewName)
+      .filter(item => item.fileIndex < firstRlsEvent.fileIndex ||
+        (item.fileIndex === firstRlsEvent.fileIndex && item.position < firstRlsEvent.position));
+    const effectiveState = transitions.length ? transitions[transitions.length - 1].securityInvoker : false;
+    assert.equal(effectiveState, true,
+      viewName + ' must be security_invoker=true in an additive migration before the first RLS policy/activation (' + firstRlsEvent.file + ')');
+  }
+});
+
+test('summary-view invoker scanner accepts additive ALTER VIEW and rejects a later RESET', () => {
+  const fixture = [
+    { file: '021_view.sql', sql: 'CREATE OR REPLACE VIEW public.fixture_summary AS SELECT 1;' },
+    { file: '061_invoker.sql', sql: 'ALTER VIEW public.fixture_summary SET (security_invoker = true);' },
+    { file: '062_rls.sql', sql: 'CREATE POLICY fixture_policy ON public.fixture_table USING (true);' },
+  ];
+  const safeTransitions = findViewInvokerTransitions(fixture, 'fixture_summary');
+  assert.deepEqual(safeTransitions.map(item => item.securityInvoker), [false, true]);
+
+  const resetFixture = [
+    ...fixture.slice(0, 2),
+    { file: '061_reset.sql', sql: 'ALTER VIEW public.fixture_summary RESET (security_invoker);' },
+    fixture[2],
+  ];
+  const resetTransitions = findViewInvokerTransitions(resetFixture, 'fixture_summary');
+  assert.deepEqual(resetTransitions.map(item => item.securityInvoker), [false, true, false]);
 });
 
 test('SECURITY DEFINER declaration scanning handles nested and quoted parameter signatures', () => {

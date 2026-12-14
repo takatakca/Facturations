@@ -125,6 +125,38 @@ test('both summary stores establish transaction-local context on the query clien
   assert.match(emailStore, /withTenantTransaction\(pool,tenant,client=>client\.query\(/);
 });
 
+const TRANSACTION_CONTEXT_STORE_FILES = [
+  'src/bank-import-store.js',
+  'src/client-portal-read-store.js',
+  'src/customer-contact-store.js',
+  'src/dashboard-store.js',
+  'src/email-evidence-summary-store.js',
+  'src/expense-review-store.js',
+  'src/integration-issuance-read-store.js',
+  'src/payment-summary-store.js',
+  'src/receipt-file-store.js',
+  'src/recent-workspace-store.js',
+  'src/staff-invitation-store.js',
+];
+
+const TRANSACTION_CONTEXT_NON_STORE_FILES = [
+  'src/approval-ledger.js',
+  'src/browser-submitted-workspace-guard.js',
+  'src/customer-directory.js',
+  'src/integration-replay-guard.js',
+  'src/login-attempt-limit.js',
+];
+
+test('all currently RLS-prepared tenant paths use the transaction helper instead of pool.query', () => {
+  const helper = fs.readFileSync(path.join(ROOT, 'src', 'tenant-transaction.js'), 'utf8');
+  assert.match(helper, /set_config\\('app\\.business_id', \\$1, true\\)/);
+  for (const relativePath of [...TRANSACTION_CONTEXT_STORE_FILES, ...TRANSACTION_CONTEXT_NON_STORE_FILES]) {
+    const source = fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
+    assert.match(source, /withTenantTransaction/, `${relativePath} must establish transaction-local tenant context`);
+    assert.doesNotMatch(source, /pool\\s*\\.\\s*query\\s*\\(/, `${relativePath} must not bypass the tenant transaction helper`);
+  }
+});
+
 test('RLS remains disabled in migrations 001–060 pending complete policy and view review', () => {
   const migrations = allMigrationSql();
   assert.equal(

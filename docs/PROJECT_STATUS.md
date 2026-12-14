@@ -1,3 +1,43 @@
+## REPRISE INDÉPENDANTE — 14 décembre 2026 (Facturations / Interac)
+
+### GitHub et CI
+- Dépôt : `takatakca/Facturations`. `main` reste au SHA complet `f5d6f0302686dcbcd67dbb57a150359bf9735703` (merge #301).
+- Les quatre workflows push de `main` sur ce SHA sont SUCCESS : Runtime DB least privilege (49017202664), Chromium MFA/PostgreSQL (49017202705), Chromium editor smoke (49017202665), Wave connector/draft tests (49017202697). Ces tests ne prouvent pas le déploiement.
+- PR #315, tests de calcul de facture : OPEN/DRAFT, HEAD `bf3d755b2239e4e3e5cb83af3c76c187b362c480`. Les quatre workflows pull_request ET les quatre workflows push du HEAD exact sont SUCCESS. Node 20 et Node 22, `npm run check`, `npm test`, intégrité du verrou et sauvegarde/restauration PostgreSQL jetable sont réussis. Aucun changement au code de production; aucune fusion.
+- PR #314 (diagnostic de route de sonde) et #313 (guide TLS/Coolify) sont toujours OPEN/DRAFT. Sur #314, les tests de régression réussissent, mais le job `public-https-and-readiness` est SKIPPED sur pull_request : ce n'est pas une preuve LIVE.
+- Les branches existantes #313–#315 sont conservées; aucun travail parallèle ni fusion n'a été effectué.
+
+### Production — NO-GO
+- Dernière sonde planifiée sur le SHA exact de main : run [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), job [151379199132](https://github.com/takatakca/Facturations/actions/runs/49207464800/job/151379199132), 2026-12-14 03:45:20Z : échec `PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=HTTP_503`.
+- Le journal n'identifie ni route en échec ni cause. Ne pas déduire que le problème vient d'une variable, de PostgreSQL, du proxy ou du certificat; ne pas redéployer sur la seule base du 503.
+- Les GET directs du lecteur Web vers la racine, `/health` et `/ready` ne sont pas accessibles via cet outil; aucun code HTTP, certificat TLS ni SHA servi n'a été reçu. Ce constat n'est pas un nouveau 503 et ne prouve pas une panne DNS.
+- Pas d'accès opérateur Coolify/DB disponible dans cette passe. Image/digest/SHA du conteneur actif, événements/logs, cible du domaine, TLS courant, migrations réelles 001–060, privilèges runtime, sauvegarde/restauration, OWNER/MFA et parcours E2E restent NON CERTIFIÉS.
+- Statut : **NOT FINALIZED / NOT LIVE-CERTIFIED**. CI verte ≠ application LIVE.
+
+### Interac — constat code et intégration
+- Le chemin de preuve fournisseur présent dans le code relu est le webhook Stripe signé (migration 046); aucun adaptateur/webhook Interac vérifié ni contrat/API bancaire autorisé n'a été trouvé dans le dépôt.
+- Le store d'import bancaire accepte CSV/OFX et persiste les lignes CAD. Le rapprochement actuel est OWNER-only et n'accepte que les débits négatifs pour les dépenses approuvées; les crédits entrants ne sont pas rapprochés à des factures par ce flux. Un CSV/OFX, une notification, un courriel ou une capture d'écran ne doit jamais marquer une facture PAID.
+- Interac Business Request Money permet l'intégration dans un site, une application, un QR code ou une facture, mais son activation passe par une institution financière participante et doit être demandée à la banque. Interac nomme actuellement BMO, CIBC, DC Bank, Peoples Trust et Scotiabank parmi les institutions participantes.
+- Si BMO est l'institution bancaire retenue, son portail documente une API Instant Payments utilisant Interac, OAuth 2.0, un Sandbox, une demande de préproduction et une demande distincte d'accès Production. Pour cette API BMO, `ACCC` signifie crédit complété côté bénéficiaire; `ACTC` est une validation initiale et `ACSP` signifie règlement en cours — ces deux derniers ne prouvent pas l'encaissement final.
+- Aucun lien bancaire, mandat, approbation de participant, accès Sandbox/Production ou secret autorisé pour Facturations n'est attesté. Aucun appel bancaire, demande de paiement, transfert ou transaction n'a été fait.
+- Critères obligatoires avant un adaptateur : source serveur authentifiée/contractuelle, identifiant de transaction stable, événement final propre au fournisseur, montant CAD en centimes, correspondance entreprise + facture + montant exact, idempotence et rejeu, concurrence, paiements partiels, trop-perçus/crédits, remboursements/contre-écritures, journal append-only, revue OWNER et contrôles comptables/fiscaux. Pour BMO Interac, seul `ACCC` est l'état terminal de crédit documenté.
+
+### Concurrence — delta du 14 décembre
+- **QuickBooks Canada** : facture payable en ligne par carte, Apple Pay ou bank payment avec enregistrement/matching automatiques; ses guides décrivent aussi Interac e-Transfer comme méthode distincte à indiquer sur la facture, avec les coordonnées de réception. Ne pas confondre instructions manuelles Interac et intégration Business Request Money.
+- **FreshBooks Canada** : rapprochement bancaire via connexion bancaire ou import CSV; rapproche les paiements de factures et autres écritures, mais les entrées d'argent non traitées par paiements en ligne doivent être ajoutées manuellement.
+- **Zoho Books Canada** : la page officielle des passerelles de paiement consultée liste des fournisseurs comme Stripe, Authorize.Net et PayPal; aucune passerelle Interac dédiée n'y est nommée.
+- **Positionnement** : le flux Interac intégré est une opportunité de différenciation, mais seulement après onboarding bancaire et preuve du statut de règlement. FreshBooks/QuickBooks conservent un avantage de maturité sur le rapprochement et l'automatisation.
+
+### Prochaines étapes exactes
+1. Opérateur : inspection READ-ONLY de la ressource Facturations dédiée dans Coolify — identité de ressource, domaine/Host/SNI, proxy, conteneur/healthcheck, image/digest/SHA, événements et logs expurgés. Aucun redémarrage ni redéploiement.
+2. Opérateur : prouver la base PostgreSQL dédiée, TLS `verify-full`, registre réel 001–060, `check:runtime-db`, sauvegarde chiffrée et restauration isolée; ne pas exécuter de migration réelle sans autorisation distincte.
+3. Propriétaire : confirmer l'institution financière et le rail choisi (Business Request Money ou API Instant Payments de la banque); obtenir le mandat, l'onboarding, les documents de statut, le Sandbox et les conditions d'accès Production.
+4. Ingénierie : seulement après les documents bancaires, bâtir l'adaptateur et ses tests PostgreSQL synthétiques; ne jamais assimiler une demande envoyée ou un statut en traitement à un encaissement final.
+5. Certifier OWNER/MFA, isolation tenant, PDF/client, sauvegarde/restauration, revue comptable/fiscale/Loi 25 et monitoring avant toute déclaration LIVE.
+
+Aucun email, message client, achat, paiement, remboursement, facture émise, appel bancaire, migration, écriture DB réelle, changement de secret, reset, déconnexion, redémarrage, déploiement ou modification DNS n'a été effectué.
+
+
 ## MISE À JOUR — 10 décembre 2026, après PR #235–#238 (main b916b80)
 
 - Fonctions OWNER ajoutées et fusionnées, **brouillons/usage interne seulement** : `/internal/recurring` (modèles récurrents, migration 057), `/internal/quotes` (devis, migration 058; conversion d'un devis approuvé en brouillon de facture, migration 059; livraison au client PRÉPARÉE en brouillon, jamais envoyée, migration 060), `/internal/incidents` (registre Loi 25, 052). Aucune ne livre, n'émet, n'envoie ni ne facture.

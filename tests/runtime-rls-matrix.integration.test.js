@@ -9,7 +9,9 @@ test('runtime RLS matrix: missing/empty GUC, CRUD isolation, A-B-A, commit/rollb
   assert.equal(Number((await runtime.query('SELECT count(*) FROM facturations_login_attempt_limits WHERE business_id IN ($1,$2)',[a,b])).rows[0].count),0);
   const e=await runtime.connect();try{await e.query('BEGIN');await e.query("SELECT set_config('app.business_id','',true)");assert.equal(Number((await e.query('SELECT count(*) FROM facturations_login_attempt_limits')).rows[0].count),0);await e.query('COMMIT');}finally{e.release();}
   const c=await runtime.connect();try{await tx(c,a,async()=>{assert.deepEqual((await c.query('SELECT DISTINCT business_id FROM facturations_login_attempt_limits WHERE business_id IN ($1,$2)',[a,b])).rows.map(r=>r.business_id),[a]);
+    await c.query('SAVEPOINT denied_cross_tenant_insert');
     await assert.rejects(c.query('INSERT INTO facturations_login_attempt_limits (business_id,identity_hash,attempts) VALUES ($1,$2,0)',[b,crypto.randomBytes(32)]),x=>x&&x.code==='42501');
+    await c.query('ROLLBACK TO SAVEPOINT denied_cross_tenant_insert');
     assert.equal((await c.query('UPDATE facturations_login_attempt_limits SET attempts=attempts+1 WHERE business_id=$1',[b])).rowCount,0);
     assert.equal((await c.query('DELETE FROM facturations_login_attempt_limits WHERE business_id=$1',[b])).rowCount,0);
     assert.equal((await c.query('INSERT INTO facturations_login_attempt_limits (business_id,identity_hash,attempts) VALUES ($1,$2,0)',[a,ho])).rowCount,1);

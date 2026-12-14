@@ -127,3 +127,19 @@ PR #318 RLS prep : HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd`, OPEN/DRAFT, 
 Runs PR : `49256380300`, `49256380262`, `49256380374`, `49256380305`. Runs push : `49256348769`, `49256348891`, `49256348921`, `49256348925`. Main n'a pas bougé; #318 n'est pas fusionnée. Cette CI reste entièrement synthétique.
 
 La dernière sonde de production connue reste HTTP_503 après validation TLS; la route et l'origine ne sont pas identifiées. La lecture directe Web de /health et /ready est inaccessible. Aucun SHA servi, ledger PostgreSQL réel, privilèges runtime effectifs ou backup/restore production n'est prouvé. RLS reste désactivée; les vues ne sont pas encore `security_invoker`; aucun adaptateur Interac/contrat/sandbox n'est attesté. NO-GO.
+
+
+## DERNIÈRE PREUVE PUBLIQUE — 14 décembre 2026, 12:31 HNE (17:31:33Z)
+
+**PASS HTTP/TLS/readiness et identité du build — PARTIAL LIVE PROOF; NOT FINALIZED / NOT FULLY LIVE-CERTIFIED.**
+
+- Workflow planifié main [run 49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), job 151863799857, journal horodaté 2026-12-14T17:31:33.151Z.
+- Sur https://facturations.bolon.ca, /health et /ready ont tous deux répondu HTTP 200, ok:true, TLS approuvé; certificat valide jusqu'au 2027-03-06T20:06:13.000Z.
+- Les deux réponses déclarent le build f5d6f0302686dcbcd67dbb57a150359bf9735703; releaseShaVerified:true, live:true. main reste protégé et inchangé à ce SHA.
+- Cette preuve remplace comme état public le diagnostic plus ancien du 14 décembre à 12:53:31Z, où la sonde de candidat #314 avait vu HTTP 503 HTML HOSTING_SITE_NOT_AVAILABLE sur les deux routes. La cause du 503 transitoire reste non attribuée; il n'est pas correct de conclure qu'un conteneur était arrêté.
+- La sonde précise expressément que le login, les migrations de production et Stripe ne sont pas vérifiés. Le runbook interdit de déclarer l'application entièrement LIVE avant preuve des étapes 1–7; /health et /ready seuls ne suffisent pas.
+- Toujours manquant côté production : ledger réel PostgreSQL dédié 001–060 (60/60), rôle runtime et matrice de droits, sauvegarde chiffrée et restauration isolée démontrée, bootstrap OWNER + login FR/EN/MFA + isolation interentreprises, émission native et archivage PDF sous le rôle runtime. Coolify et PostgreSQL de production restent inaccessibles depuis cette session.
+- #314 avant la présente note : HEAD c2ffa719ba15796b3f3b3f7953babab8ad736fd4, 6/6 workflows PR + 4/4 push SUCCESS. #316 avant la présente note : HEAD 81b3d59edf00e85484c9a0f592e0552cf8712149, 4/4 PR + 4/4 push SUCCESS; le nouveau commit documentaire exige sa propre CI exact-head.
+- Google Drive : connecteur DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false; aucun miroir Drive n'est mis à jour. Aucune migration, écriture DB, modification Coolify/DNS/secret, restart, redeploy, facture réelle, paiement, courriel ou achat n'a été effectué.
+
+**Verdict :** les endpoints publics sont revenus à 200 et servent le bon SHA; la disponibilité HTTP/readiness est vérifiée à l'instant du contrôle. Le projet n'est pas certifié à 100 % LIVE tant que les preuves de base de données, OWNER/MFA et émission/PDF ci-dessus ne sont pas closes.

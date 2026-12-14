@@ -237,3 +237,37 @@ Cette investigation a été comparée aux pages officielles ci-dessus le 14 déc
 - HEAD code diagnostic #314 `a9bf548368d3d88f0580f38eae9edd614ae1af11` : **6/6 workflows pull_request SUCCESS + 5/5 push SUCCESS**. Runs PR : Node 20/22 `49290528811`; MFA/PostgreSQL `49290528701`; Chromium `49290528685`; runtime DB `49290528823`; tests offline probe `49290528668`; tests offline public proof `49290528785`. Runs push : Node 20/22 `49290516311`; MFA/PostgreSQL `49290516316`; Chromium `49290516289`; runtime DB `49290516234`; GET-only route diagnostic `49290516354`.
 - Les runs de régression PR des deux workflows de diagnostic sont SUCCESS, mais leurs jobs de réseau public sont SKIPPED sur pull_request par conception; la vraie requête GET publique est le job push `151656446079`.
 - Après clôture du Worklog, la branche #314 est au HEAD `c2ffa719ba15796b3f3b3f7953babab8ad736fd4`; ce commit ne change que `WORKLOG.md`, pas la sonde ni le runtime. Ses quatre workflows push (`49292648790`, `49292648973`, `49292648817`, `49292648838`) sont QUEUED au dernier relevé, et aucun résultat pull_request exact-head n'est encore retourné. Ne pas transférer le 11/11 du parent à ce commit documentaire.
+
+## Reprise Facturations Live Status — 14 décembre 2026, 12:31 HNE
+
+### Preuve publique la plus récente (succède au 503 antérieur)
+
+Workflow planifié main [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), job 151863799857, contrôlé à 2026-12-14T17:31:33.151Z :
+- /health : HTTP 200, ok:true.
+- /ready : HTTP 200, ok:true.
+- TLS approuvé; expiration du certificat 2027-03-06T20:06:13.000Z.
+- SHA déclaré par les deux routes : f5d6f0302686dcbcd67dbb57a150359bf9735703.
+- releaseShaVerified=true, live=true; ce SHA correspond au main protégé.
+
+La sonde GET-only précédente [49290516354](https://github.com/takatakca/Facturations/actions/runs/49290516354), job 151656446079, avait vu /health et /ready en HTTP 503 HTML HOSTING_SITE_NOT_AVAILABLE sur le candidat a9bf5483... à 12:53:31Z. Le contrôle main plus récent à 17:31:33Z montre que cette condition publique n'est plus présente à l'heure de la dernière mesure. Aucune cause certaine du 503 transitoire n'a été établie; l'interprétation maintenance/fallback proxy vs backend reste une hypothèse non attribuée.
+
+### Portée exacte et éléments qui empêchent encore la certification complète
+
+La preuve ci-dessus établit une disponibilité HTTPS/readiness ponctuelle et l'identité du build servi; elle ne certifie pas l'ensemble de l'application. Le résultat de la sonde dit explicitement que login, migrations et Stripe ne sont pas vérifiés. Le runbook PRODUCTION_STARTUP_NO_WAVE.md exige les étapes 1–7 et précise que les seuls /health + /ready 200 ne suffisent pas.
+
+Non vérifié sur la base dédiée réelle :
+1. registre des migrations 001–060 — attendu 60/60 — par ops:verify-migrations en lecture seule et TLS verify-full;
+2. matrice effective des permissions du rôle runtime par check:runtime-db;
+3. sauvegarde chiffrée et restauration isolée de la base de production;
+4. bootstrap propriétaire, session OWNER FR/EN avec MFA et refus interentreprises;
+5. émission native sous le rôle runtime et PDF archivé, après confirmation des migrations requises.
+
+Ne pas exécuter ops:prepare-db en réponse à une donnée manquante; c'est une migration mutante et une action opérateur distincte. Aucun accès Coolify ni console PostgreSQL production n'est disponible dans cette session. Aucun changement de config/serveur/DB, redémarrage ou déploiement n'a été fait. Les actions SMTP, paiements, remboursements ou Stripe live restent hors périmètre sans approbation distincte explicite; aucune n'a été tentée.
+
+### Revalidation GitHub
+
+- PR #314 pré-note : c2ffa719ba15796b3f3b3f7953babab8ad736fd4, 6/6 workflows pull_request et 4/4 push SUCCESS; les jobs de preuve réseau sur pull_request sont SKIPPED par conception.
+- PR #316 pré-note : 81b3d59edf00e85484c9a0f592e0552cf8712149, 4/4 workflows pull_request et 4/4 push SUCCESS. Le commit qui ajoute cette mise à jour documentaire créera un nouveau HEAD; son CI doit être évaluée séparément.
+- Google Drive est DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false; aucun accès de lecture ni d'écriture Drive et aucune synchronisation Drive ne sont revendiqués.
+
+**Verdict à l'instant de la mesure :** LIVE HTTP/readiness confirmé, mais NOT FULLY LIVE-CERTIFIED tant que les preuves de base réelle, de sécurité OWNER/MFA et d'émission/PDF n'ont pas été obtenues.

@@ -1,5 +1,12 @@
 # Facturations — Liste de finalisation
 
+## DERNIÈRE PREUVE LIVE — 14 décembre 2026, 12:31 HNE
+
+- **HTTP/TLS/readiness : PASS ponctuel** — run planifié main [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), job 151863799857, à 17:31:33Z; /health et /ready HTTP 200, ok:true, TLS approuvé jusqu'au 2027-03-06T20:06:13Z, SHA servi f5d6f0302686dcbcd67dbb57a150359bf9735703, correspondance exacte (releaseShaVerified:true).
+- **Limite** — cela ne prouve pas les migrations réelles, les privilèges de la base, le backup/restore, le login OWNER/MFA ni l'émission native/PDF. Le runbook exige les preuves 1–7; l'étape HTTP seule ne suffit pas.
+- **Verdict** — endpoints publics et build servi confirmés à l'heure de cette sonde; projet non certifié à 100 % LIVE. Coolify/DB de production non accessibles dans cette session. Drive non synchronisable (DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false).
+- **Sécurité** — aucune opération de migration, redémarrage, déploiement, écriture DB, paiement, remboursement, émission client, courriel, achat ou reset n'a été exécutée.
+
 ## ÉTAT FACTUEL VÉRIFIÉ — 6 décembre 2026, mise à jour après PR #186
 
 - `main` protégée : `6c60095a493a0ae5ef7bd2cf5cc7a625a84ce148`. PR #181 catalogue + migration 047 fusionnée; PR #183 readiness schéma fusionnée; PR #186 précontrôle de justificatifs fusionnée dans ce SHA.

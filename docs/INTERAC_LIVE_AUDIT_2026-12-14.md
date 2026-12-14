@@ -159,3 +159,7 @@ Suivre exactement la checklist §5 de [INTERAC_RLS_REFUND_TEST_PLAN.md](INTERAC_
 ## Correction de HEAD PR #316 après la mise à jour des notes
 
 Le dernier commit documentaire a avancé la branche PR #316 au SHA `e1e086db7b6e9452329fa4de6d35783fca766110`. Les checks précédents sur `b88b7be5` ne certifient pas ce nouveau SHA. Les quatre workflows Pull Request (runs 49240970334, 49240970427, 49240970428, 49240970597) et les quatre Push (49240961872, 49240961812, 49240961816, 49240961850) étaient QUEUED au moment de cette note. PR #316 reste OPEN/DRAFT; les cinq fichiers changés sont uniquement WORKLOG et documents Markdown.
+
+## Règle de certification du HEAD documentaire
+
+Cette reprise a produit plusieurs commits documentaires successifs sur la branche PR #316. Les SHA mentionnés dans les entrées antérieures (notamment `b88b7be5`, `e1e086db`, `562ae728`) sont historiques. Pour éviter toute fausse certification, le SHA exact courant doit toujours être lu depuis le champ `head_sha` de PR #316; les workflows PR et Push doivent tous être terminés sur ce même SHA. Les résultats d'un HEAD précédent ne se transfèrent jamais. Aucun code runtime ni migration n'est modifié par cette PR.

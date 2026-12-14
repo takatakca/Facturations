@@ -1,5 +1,6 @@
 'use strict';
 const crypto=require('node:crypto');
+const {withTenantTransaction}=require('./tenant-transaction');
 const {previewDraft}=require('./draft-preview');
 const {computeDraftPreviewHash,verifyPersistedDraftSnapshot}=require('./draft-snapshot-integrity');
 const {dueOccurrences,planScheduledDraft,occurrenceDate}=require('./recurring-schedule');
@@ -8,10 +9,10 @@ class RecurringInvoiceError extends Error{constructor(code,statusCode=422){super
 const shift=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);};
 function makePayload(s,date){const offset=Math.round((Date.parse(s.dueDate+'T00:00:00Z')-Date.parse(s.invoiceDate+'T00:00:00Z'))/86400000);return {currency:s.currency,customer:s.customer,invoiceDate:date,dueDate:shift(date,offset),notes:s.notes,lines:s.lines.map(x=>({description:x.description,quantity:x.quantity,unitPriceCents:x.unitPriceCents,discountCents:x.discountCents,taxable:x.taxable})),taxes:s.taxes.map(x=>({code:x.code,label:x.label,rateMilliPercent:x.rateMilliPercent}))};}
 function createRecurringInvoiceStore({pool,businessId,draftStore}={}){
- if(!pool?.connect||!pool?.query||!draftStore?.createDraft||typeof businessId!=='string'||!businessId.trim())throw new TypeError('Dedicated PostgreSQL, tenant and draft store required');const tenant=businessId.trim();
+ if(!pool?.connect||!draftStore?.createDraft||typeof businessId!=='string'||!businessId.trim())throw new TypeError('Dedicated PostgreSQL, tenant and draft store required');const tenant=businessId.trim();
  function validate(a){if(!a||!TOKEN.test(a.sessionToken||'')||!UUID.test(a.ownerId||''))throw new RecurringInvoiceError('OWNER_SESSION_REQUIRED',401);}
  async function owner(c,a){validate(a);const h=crypto.createHash('sha256').update(a.sessionToken).digest();const r=await c.query("SELECT u.id FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'",[tenant,a.ownerId,h]);if(r.rows.length!==1)throw new RecurringInvoiceError('OWNER_AUTH_REQUIRED',403);}
- async function tx(fn){const c=await pool.connect();let begun=false;try{await c.query('BEGIN');begun=true;const v=await fn(c);await c.query('COMMIT');return v;}catch(e){if(begun)try{await c.query('ROLLBACK');}catch{}throw e;}finally{c.release();}}
+ async function tx(fn){return withTenantTransaction(pool,tenant,fn);}
  async function createTemplate({sessionToken,ownerId,customerId,frequency,startDate,endDate=null,payload}={}){if(!UUID.test(customerId||'')||!['MONTHLY','QUARTERLY','ANNUAL'].includes(frequency))throw new RecurringInvoiceError('INVALID_TEMPLATE');let snapshot;try{snapshot=previewDraft(payload);occurrenceDate(startDate,frequency,0);if(endDate!==null){occurrenceDate(endDate,'ANNUAL',0);if(endDate<startDate)throw Error();}}catch(e){throw new RecurringInvoiceError(e.code||'INVALID_TEMPLATE');}const hash=computeDraftPreviewHash(snapshot);return tx(async c=>{await owner(c,{sessionToken,ownerId});const cust=await c.query('SELECT id,email_normalized FROM invoice_customers WHERE business_id=$1 AND id=$2',[tenant,customerId.toLowerCase()]);if(!cust.rows.length)throw new RecurringInvoiceError('CUSTOMER_NOT_FOUND',404);if(cust.rows[0].email_normalized!==snapshot.customer.email.toLowerCase())throw new RecurringInvoiceError('CUSTOMER_SNAPSHOT_MISMATCH',409);const r=await c.query('INSERT INTO facturations_recurring_templates(business_id,customer_id,frequency,start_date,end_date,snapshot,snapshot_hash,created_by) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8) RETURNING id,frequency,start_date,end_date,created_at',[tenant,customerId.toLowerCase(),frequency,startDate,endDate,JSON.stringify(snapshot),hash,ownerId.toLowerCase()]);const row=r.rows[0];await c.query("INSERT INTO facturations_recurring_template_events(business_id,template_id,event_type,actor_id) VALUES($1,$2,'CREATED',$3)",[tenant,row.id,ownerId.toLowerCase()]);return {id:row.id,frequency:row.frequency,startDate:row.start_date,endDate:row.end_date,status:'DRAFT',approved:false};});}
  // The append-only template tables grant no UPDATE privilege. Serialize lifecycle
  // changes and new links with the same per-tenant, per-template transaction lock.
@@ -54,12 +55,12 @@ function createRecurringInvoiceStore({pool,businessId,draftStore}={}){
  // A retry can find a job written under an older idempotency key. The
  // immutable tenant/template/date link is authoritative, never a new draft.
  async function recordedDraft(templateId,date,payload){
-   const {rows}=await pool.query(
+   const {rows}=await withTenantTransaction(pool,tenant,c=>c.query(
      `SELECT j.invoice_draft_id,d.request_hash,d.snapshot
         FROM facturations_recurring_draft_jobs j
         JOIN invoice_drafts d ON d.business_id=j.business_id AND d.id=j.invoice_draft_id
        WHERE j.business_id=$1 AND j.template_id=$2 AND j.scheduled_for=$3`,
-     [tenant,templateId,date]);
+     [tenant,templateId,date]));
    if(!rows.length)return null;
    const row=rows[0],expected=computeDraftPreviewHash(previewDraft(payload));
    if(row.request_hash!==expected||!verifyPersistedDraftSnapshot(row.snapshot,expected)){

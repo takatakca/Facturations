@@ -205,7 +205,7 @@ function checkPortalLayout(binary) {
     if (summary !== 'PASS ' + frames.length) throw new Error(summary || 'Incomplete portal/banking layout test');
     console.log('PASS: ' + frames.length + ' portal/banking layouts with DOM-order focus smoke (FR/EN/ES, 320/375/768/1024px)');
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 

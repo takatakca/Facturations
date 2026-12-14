@@ -1,5 +1,21 @@
 # Facturations — Relève entre agents
 
+## REPRISE LIVE — 14 décembre 2026 (prioritaire sur les états historiques ci-dessous)
+
+- **Dépôt / branche** : `takatakca/Facturations`, `main` au SHA `f5d6f0302686dcbcd67dbb57a150359bf9735703` (commit de merge #301). Source de vérité pour les branches de PR : champs `head_sha` relus sur chaque PR; ne jamais réutiliser un verdict CI d'un SHA précédent.
+- **Schéma source** : le dépôt verrouille 60 migrations (001–060). Le ledger PostgreSQL de production et l'application réelle de ces migrations sont NON VÉRIFIÉS; ne pas traduire « 60 fichiers présents » par « 60 migrations appliquées ».
+- **CI main** : les quatre workflows push les plus récents observés sont SUCCESS : runs `49231817591` (Node 20/22), `49231817595` (Chromium), `49231817598` (MFA/PostgreSQL isolé), `49231817652` (runtime least-privilege). CI ne prouve pas le déploiement.
+- **Preuve HTTPS publique — échec actuel** : workflow programmé `49207464800`, job `151471954048`, terminé FAILURE le 14 décembre à `07:34:24Z`; journal exact : `PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=HTTP_503`. L'étape échoue après la vérification de certificat/TLS. Le script exécuté sur main ne publie pas quelle route (`/health` ou `/ready`) a échoué ni si le 503 vient du proxy ou de l'application. Aucun SHA servi n'est ainsi attesté.
+- **Accès externe** : les GET via le navigateur de cette session n'ont pas fourni de réponse; le curl local a échoué `curl: (6) Could not resolve host`. Ce dernier résultat ne prouve pas un défaut DNS mondial; les runners GitHub ont résolu l'hôte et validé TLS avant leur HTTP 503. Aucun accès Coolify ni connexion à la base de production disponibles ici.
+- **PR de diagnostic** : [#314](https://github.com/takatakca/Facturations/pull/314), OPEN/DRAFT, HEAD `de45978dfd1b6919c9f3036bbc6dad6dd9390ce6`; workflows de PR terminés avec succès, mais job de preuve publique SKIPPED sur `pull_request`. Son diagnostic de route nécessite un run autorisé hors PR; ne pas déclarer que le 503 est résolu.
+- **PR de notes** : [#316](https://github.com/takatakca/Facturations/pull/316), OPEN/DRAFT sur `docs/facturations-interac-live-audit-20261214`; HEAD observé au début de cette reprise `ecb978d9a7624763dfb45b3da137a74ef39c083b`. Les workflows exact-head sont encore QUEUED/IN_PROGRESS au dernier relevé; reconsulter le HEAD et les runs avant toute affirmation. La branche contient des documents d'audit; préserver les modifications parallèles et ne pas ouvrir de PR concurrente.
+- **Drive** : non synchronisé. Aucun outil Google Drive n'est disponible dans les connecteurs de cette session; le statut consigné dans les notes du projet est `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`. Ne pas prétendre à une lecture ou une écriture Drive.
+- **Prochain pas externe exact** : opérateur doit, en lecture seule et sur la seule ressource Facturations, identifier Host/SNI, la route 503, l'origine proxy/application, l'image/digest et SHA du conteneur, l'ID/heure/logs du déploiement Coolify; fournir aussi le registre réel 001–060, la preuve des privilèges runtime, puis les éléments de sauvegarde chiffrée et de restauration isolée. Ne pas redémarrer/redéployer ni exécuter de migration sur le seul constat 503. Après diagnostic, faire un run public strict sur le SHA autorisé. Le propriétaire/opérateur devra ensuite valider OWNER+MFA, parcours E2E, fiscalité/Loi 25 et accessibilité en staging.
+- **Restrictions confirmées** : aucun merge, aucun marquage Ready, aucun déploiement/restart, aucune migration ou écriture DB réelle, aucun secret/DNS, aucun appel fournisseur, facture, paiement, remboursement, achat, courriel ou commande. Facturations uniquement; ne pas toucher aux autres projets.
+- Les lignes d'état datées du 6 décembre qui suivent sont historiques et ne décrivent plus le HEAD ou le statut LIVE courant.
+
+---
+
 ## ÉTAT FACTUEL VÉRIFIÉ — 6 décembre 2026, mise à jour après PR #186
 
 - `main` protégée : `6c60095a493a0ae5ef7bd2cf5cc7a625a84ce148`. PR #181 catalogue + migration 047 fusionnée; PR #183 readiness schéma fusionnée; PR #186 précontrôle de justificatifs fusionnée dans ce SHA.

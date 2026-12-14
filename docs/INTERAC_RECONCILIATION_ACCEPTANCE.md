@@ -94,3 +94,10 @@ Required result:
 - the final tenant inventory reflects four import batches and five transaction rows across the earlier sequential and new concurrent cases.
 
 This specifically exercises concurrent line-level idempotency across different file fingerprints, not just concurrent duplicate upload of one identical file and not just sequential overlapping statements. It remains synthetic-only, local disposable PostgreSQL, and bank-evidence-only; it creates no payment evidence, invoice status, reconciliation, journal entry, or provider event. Exact-head CI must pass before this regression is considered verified.
+
+
+## Imported bank evidence immutability regression added on 2026-12-14
+
+The disposable PostgreSQL integration test now attempts direct SQL UPDATE and DELETE operations against both an imported bank transaction and its source import batch. Each operation must fail with SQLSTATE `55000` from the migration-054 immutable-history triggers. The test then continues to verify tenant isolation and the positive-credit reconciliation guard.
+
+This is a database-side append-only evidence check, independent of the JavaScript store's behavior. It uses only the local disposable `/facturations_test` database and synthetic tenants; it does not touch production or create payment, invoice, reconciliation or ledger state. Exact-head CI is required before certification.

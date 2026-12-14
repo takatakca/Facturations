@@ -136,18 +136,22 @@ const TRANSACTION_CONTEXT_STORE_FILES = [
   'src/delivery-receipt-store.js',
   'src/draft-approval-store.js',
   'src/draft-store.js',
+  'src/draft-workspace-store.js',
   'src/email-evidence-summary-store.js',
   'src/expense-review-store.js',
   'src/integration-issuance-read-store.js',
+  'src/incident-register-store.js',
   'src/invoice-issuer-binding-store.js',
   'src/issued-invoice-document-store.js',
   'src/issuer-profile-store.js',
   'src/payment-summary-store.js',
   'src/product-catalog-store.js',
+  'src/quote-store.js',
   'src/qualified-invoice-document-store.js',
   'src/receipt-file-store.js',
   'src/recent-workspace-store.js',
   'src/staff-invitation-store.js',
+  'src/workspace-submission-store.js',
 ];
 
 const TRANSACTION_CONTEXT_NON_STORE_FILES = [

@@ -16,7 +16,7 @@ const invoice = {
   qualifiedDocumentSha256: 'a'.repeat(64),
   payment: {
     paidCents: 0, refundedCents: 0, netPaidCents: 0, balanceCents: 123456789,
-    financialState: 'REFUND_EXCEEDS_PAYMENTS', proofScope: 'NONE', externallyVerified: false,
+    financialState: 'REFUND_EXCEEDS_PAYMENTS', proofScope: 'SYNTHETIC_ONLY', externallyVerified: false,
   },
 };
 const bankData = {

@@ -1,3 +1,15 @@
+## RELÈVE — 14 décembre 2026, 14:45 HNE — angle disponibilité indépendante
+
+- Projet/dépôt : `takatakca/Facturations`, `main=f5d6f0302686dcbcd67dbb57a150359bf9735703`.
+- Preuve publique la plus fraîche : `2026-12-14T19:45:50.880Z`, run `49207464800`, job `151962312247`; `/health=200`, `/ready=200`, TLS trusted, build SHA exact main, `releaseShaVerified=true`. Certificat jusqu’au `2027-03-06T20:06:13Z`.
+- Les relevés précédents du 14 décembre incluent `ECONNREFUSED` et `HTTP_503`, dont page d’hébergement `HOSTING_SITE_NOT_AVAILABLE`. Le dernier PASS est ponctuel et ne résout pas le flap. **P0 #184 reste OPEN; état global NON FINALISÉ / NON CERTIFIÉ EN CONTINU.**
+- Quatre CI push main sont SUCCESS sur ce SHA : 49374474694, 49374474620, 49374474903, 49374474584. La CI de PR/diagnostic est distincte de la sonde HTTPS; ne pas la citer comme preuve réseau.
+- 18 PR et 4 issues ouvertes vérifiées; conserver #184. #314 diagnostic, #316 note, #318 préparation RLS ne sont ni mergeées ni déployées dans cette reprise.
+- Aucune session Coolify/Traefik/PostgreSQL opérateur accessible ici; aucune inspection interne ni modification n’a été faite. La sonde locale échoue sur le DNS de l’environnement, ce n’est pas une preuve de panne de la production.
+- Drive non synchronisé : recherche Library sans résultat et connecteur Google Drive indisponible dans cette session.
+- Prochain geste attendu : Matt désigne/autorise un opérateur avec accès **strictement READ-ONLY** à Coolify/Traefik et au catalogue de la base PostgreSQL dédiée, afin d’identifier Maintenance Mode/fallback/Host-SNI/conteneur/healthcheck/port/logs et lire ledger/roles/ACL/backup. Ensuite seulement, établir une fenêtre de vérification de stabilité. Aucun redémarrage, DNS, fallback change, migration, write, merge/deploy, courriel ou opération financière.
+- Rapport complet : [PRODUCTION_AVAILABILITY_AUDIT_2026-12-14.md](PRODUCTION_AVAILABILITY_AUDIT_2026-12-14.md).
+
 # Facturations — Relève entre agents
 
 ## ÉTAT FACTUEL VÉRIFIÉ — 6 décembre 2026, mise à jour après PR #186

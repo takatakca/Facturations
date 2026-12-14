@@ -37,7 +37,8 @@ function paymentResult(row){
   const proofScope=row.proof_scope;
   const externallyVerified=row.has_verified_provider_evidence===true;
   if(!FINANCIAL_STATES.has(financialState) || !PROOF_SCOPES.has(proofScope) ||
-     (proofScope==='VERIFIED_PROVIDER_PRESENT')!==externallyVerified){
+     (proofScope==='VERIFIED_PROVIDER_PRESENT')!==externallyVerified ||
+     (financialState==='NO_EVIDENCE')!==(proofScope==='NONE')){
     throw new ClientPortalReadError('PORTAL_PAYMENT_STATE_INVALID',503);
   }
   return Object.freeze({

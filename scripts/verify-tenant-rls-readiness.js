@@ -15,23 +15,37 @@ async function verifyTenantRlsReadiness({pool,runtimeRole}) {
     WHERE n.nspname='public' AND c.relkind='r' AND c.relname=ANY($1::text[]) ORDER BY c.relname`,[EXPECTED_TABLES]);
   inv(tables.rows.length===EXPECTED_TABLES.length,'RLS_PREFLIGHT_TABLE_INVENTORY_MISMATCH');
   inv(tables.rows.every(r=>r.has_business_id&&!r.relrowsecurity&&!r.relforcerowsecurity&&r.owner!==runtimeRole),'RLS_PREFLIGHT_TABLE_STATE_MISMATCH');
-  const policies=await pool.query(`SELECT tablename,policyname,permissive,roles,cmd,qual,with_check FROM pg_policies
-    WHERE schemaname='public' AND tablename=ANY($1::text[]) ORDER BY tablename,policyname`,[EXPECTED_TABLES]);
+  const policies=await pool.query(`SELECT c.relname,
+      p.polname='facturations_tenant_business_isolation' AS name_ok,
+      p.polpermissive AS permissive_ok,
+      p.polcmd='*' AS command_ok,
+      p.polroles=ARRAY[0]::oid[] AS roles_ok,
+      pg_get_expr(p.polqual,p.polrelid)=pg_get_expr(p.polwithcheck,p.polrelid) AS predicates_match,
+      regexp_replace(pg_get_expr(p.polqual,p.polrelid),'[[:space:]]+|::text','','g')
+        IN ('(business_id=current_setting(''app.business_id'',true))',
+            'business_id=current_setting(''app.business_id'',true)') AS predicate_ok
+    FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relname=ANY($1::text[]) ORDER BY c.relname,p.polname`,[EXPECTED_TABLES]);
   inv(policies.rows.length===EXPECTED_TABLES.length,'RLS_PREFLIGHT_POLICY_COUNT_MISMATCH');
-  for(const r of policies.rows) inv(r.policyname==='facturations_tenant_business_isolation'&&r.permissive==='PERMISSIVE'&&r.cmd==='ALL'&&
-    Array.isArray(r.roles)&&r.roles.length===1&&r.roles[0]==='public'&&
-    r.qual==="(business_id = current_setting('app.business_id'::text, true))"&&r.with_check===r.qual,'RLS_PREFLIGHT_POLICY_DEFINITION_MISMATCH');
-  const views=await pool.query(`SELECT c.relname,c.reloptions FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+  for(const r of policies.rows) inv(r.name_ok===true&&r.permissive_ok===true&&r.command_ok===true&&
+    r.roles_ok===true&&r.predicates_match===true&&r.predicate_ok===true,'RLS_PREFLIGHT_POLICY_DEFINITION_MISMATCH');
+  const views=await pool.query(`SELECT c.relname,
+      COALESCE(c.reloptions @> ARRAY['security_invoker=true'],false) AS invoker_ok
+    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname='public' AND c.relkind='v' AND c.relname=ANY($1::text[])`,[EXPECTED_VIEWS]);
-  inv(views.rows.length===2&&views.rows.every(r=>Array.isArray(r.reloptions)&&r.reloptions.includes('security_invoker=true')),'RLS_PREFLIGHT_VIEW_INVOKER_REQUIRED');
-  const guards=await pool.query(`SELECT p.proname,p.prosecdef,p.proconfig,p.prosrc,pg_get_userbyid(p.proowner) AS owner,
-    EXISTS(SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl WHERE acl.grantee=0 AND acl.privilege_type='EXECUTE') AS public_execute
-    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=ANY($1::text[])`,[GUARDS]);
+  inv(views.rows.length===2&&views.rows.every(r=>r.invoker_ok===true),'RLS_PREFLIGHT_VIEW_INVOKER_REQUIRED');
+  const guards=await pool.query(`SELECT p.proname,p.prosrc,pg_get_userbyid(p.proowner) AS owner,
+      p.prosecdef AS secdef_ok,
+      COALESCE(p.proconfig @> ARRAY['search_path=pg_catalog, public'],false) AS path_ok,
+      NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl
+        WHERE acl.grantee=0 AND acl.privilege_type='EXECUTE') AS public_revoked
+    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='public' AND p.proname=ANY($1::text[])`,[GUARDS]);
   inv(guards.rows.length===3,'RLS_PREFLIGHT_GUARD_INVENTORY_MISMATCH');
   const marker="IF NULLIF(current_setting('app.business_id', true), '') IS DISTINCT FROM NEW.business_id THEN";
-  for(const r of guards.rows){const g=r.prosrc.indexOf(marker),s=r.prosrc.indexOf('SELECT');
-    inv(r.prosecdef===true&&Array.isArray(r.proconfig)&&r.proconfig.includes('search_path=pg_catalog, public')&&r.owner!==runtimeRole&&!r.public_execute&&
-      g>=0&&s>g&&r.prosrc.includes("RAISE EXCEPTION 'tenant context required'")&&r.prosrc.includes("ERRCODE='42501'"),'RLS_PREFLIGHT_GUARD_HARDENING_MISMATCH');}
+  for(const r of guards.rows){const g=r.prosrc.indexOf(marker),firstRead=r.prosrc.indexOf('SELECT');
+    inv(r.secdef_ok===true&&r.path_ok===true&&r.owner!==runtimeRole&&r.public_revoked===true&&
+      g>=0&&firstRead>g&&r.prosrc.includes("RAISE EXCEPTION 'tenant context required'")&&r.prosrc.includes("ERRCODE='42501'"),'RLS_PREFLIGHT_GUARD_HARDENING_MISMATCH');}
   return Object.freeze({tables:tables.rows.length,policies:policies.rows.length,views:views.rows.length,guards:guards.rows.length});
 }
 async function main(){const ownerRaw=process.env.FACTURATIONS_TEST_DATABASE_URL,runtimeRaw=process.env.FACTURATIONS_RUNTIME_DATABASE_URL;

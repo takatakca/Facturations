@@ -35,7 +35,9 @@ test('normalizes content types without preserving parameters', () => {
 test('classifies standard proxy and hosting failure pages without logging their text', () => {
   assert.equal(classifyBody(Buffer.from('no healthy upstream'), 'text/plain', 503), 'NO_HEALTHY_UPSTREAM');
   assert.equal(classifyBody(Buffer.from('upstream connect error or disconnect/reset before headers'), 'text/plain', 503), 'UPSTREAM_CONNECTION_ERROR');
-  assert.equal(classifyBody(Buffer.from('Site not available'), 'text/html', 503), 'HOSTING_PLACEHOLDER');
+  assert.equal(classifyBody(Buffer.from('Site not available'), 'text/html', 503), 'HOSTING_SITE_NOT_AVAILABLE');
+  assert.equal(classifyBody(Buffer.from('No application is currently deployed'), 'text/html', 503), 'HOSTING_NO_ACTIVE_DEPLOYMENT');
+  assert.equal(classifyBody(Buffer.from('Application not found'), 'text/html', 503), 'HOSTING_APPLICATION_NOT_FOUND');
   assert.equal(classifyBody(Buffer.from('<html><body>private diagnostics</body></html>'), 'html', 503), 'HTML_ERROR_PAGE');
   assert.equal(classifyBody(Buffer.from(''), 'text/plain', 503), 'EMPTY_503');
   assert.equal(classifyBody(Buffer.from('unclassified proxy response'), 'text/plain', 503), 'HTTP_503_UNCLASSIFIED');

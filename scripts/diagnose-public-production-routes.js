@@ -59,9 +59,9 @@ function classifyBody(body, contentType, status) {
   if (/upstream connect error|upstream reset|connection refused|reset before headers/.test(lower)) {
     return 'UPSTREAM_CONNECTION_ERROR';
   }
-  if (/site not available|no application is currently deployed|application not found/.test(lower)) {
-    return 'HOSTING_PLACEHOLDER';
-  }
+  if (/site not available/.test(lower)) return 'HOSTING_SITE_NOT_AVAILABLE';
+  if (/no application is currently deployed/.test(lower)) return 'HOSTING_NO_ACTIVE_DEPLOYMENT';
+  if (/application not found/.test(lower)) return 'HOSTING_APPLICATION_NOT_FOUND';
   if (/database (connection|unavailable|timeout|error)|postgres(?:ql)?[\s\S]{0,80}(connection|unavailable|timeout|refused)/.test(lower)) {
     return 'DATABASE_ERROR_TEXT';
   }

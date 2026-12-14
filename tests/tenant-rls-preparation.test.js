@@ -232,3 +232,25 @@ test('063 is the sole activation migration, explicitly latched, catalogue-gated 
  assert.doesNotMatch(sql,/FORCE ROW LEVEL SECURITY/i);assert.equal((sql.match(/ALTER TABLE public\.[a-z0-9_]+ ENABLE ROW LEVEL SECURITY;/g)||[]).length,58);
 });
 test('rollback is forward-only inert template with its own latch',()=>{const sql=fs.readFileSync(path.join(ROOT,'ops','rls-forward-rollback-064-template.sql'),'utf8');assert.match(sql,/DISABLE_FACTURATIONS_TENANT_RLS_FORWARD_ONLY/);assert.equal((sql.match(/ALTER TABLE public\.[a-z0-9_]+ DISABLE ROW LEVEL SECURITY;/g)||[]).length,58);assert.doesNotMatch(sql,/DROP POLICY|DROP VIEW|DROP FUNCTION/i);});
+
+
+test('tenant runtime SQL paths cannot bypass withTenantTransaction except reviewed global probes', () => {
+  const srcDir = path.join(ROOT, 'src');
+  const allowed = new Map([
+    ['readiness-probe.js', { query: 2, connect: 0 }],
+    ['postgres-runtime-security.js', { query: 1, connect: 0 }],
+    ['tenant-transaction.js', { query: 0, connect: 1 }],
+  ]);
+  const violations = [];
+  for (const file of fs.readdirSync(srcDir).filter(name => name.endsWith('.js')).sort()) {
+    const source = fs.readFileSync(path.join(srcDir, file), 'utf8');
+    const directQuery = (source.match(/\bpool\.query\s*\(/g) || []).length;
+    const directConnect = (source.match(/\bpool\.connect\s*\(/g) || []).length;
+    const expected = allowed.get(file) || { query: 0, connect: 0 };
+    if (directQuery !== expected.query || directConnect !== expected.connect) {
+      violations.push({ file, directQuery, directConnect, expected });
+    }
+  }
+  assert.deepEqual(violations, [],
+    'all tenant SQL must flow through withTenantTransaction; only reviewed global probes may query the pool directly');
+});

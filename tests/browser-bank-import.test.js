@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),http=require('node:http'),crypto=require('node:crypto');
-const {attachBrowserBankImport,csrfFor,renderPage,createNotice,readNotice,indexExpensesByAmount,candidateExpenses}=require('../src/browser-bank-import');
+const {attachBrowserBankImport,csrfFor,renderPage,createNotice,readNotice,indexExpensesForMatching,candidateExpenses}=require('../src/browser-bank-import');
 const {createStaffSessionCookie}=require('../src/staff-session-cookie');
 const OWNER='11111111-1111-4111-8111-111111111111',TOKEN='A'.repeat(43),KEY='a'.repeat(64);
 const IMPORT='44444444-4444-4444-8444-444444444444';
@@ -113,14 +113,13 @@ test('expense reconciliation requires an explicit non-default candidate selectio
  assert.match(html,/<legend>Confirmer le rapprochement<\/legend>/);
 });
 
-test('bank matching indexes expenses by exact amount before running evidence matching',()=>{
- const expenses=Array.from({length:500},(_,i)=>({id:String(i),date:'2026-12-01',vendor:'Other '+i,total_cents:String(20000+i)}));
+test('bank matching indexes amount, date and vendor evidence before the final matcher',()=>{
+ const expenses=Array.from({length:500},(_,i)=>({id:String(i),date:'2026-12-01',vendor:'Other Vendor '+i,total_cents:'11498'}));
  expenses.push({id:EXPENSE,date:'2026-12-01',vendor:'Papeterie Exemple',total_cents:'11498'});
- const index=indexExpensesByAmount(expenses);
- assert.equal(index.size,501);
- assert.equal(index.get(11498).length,1);
+ const index=indexExpensesForMatching(expenses);
  const candidates=candidateExpenses({id:BANK,date:'2026-12-01',description:'PAPETERIE EXEMPLE',amount_cents:'-11498'},index);
  assert.deepEqual(candidates.map(x=>x.id),[EXPENSE]);
+ assert.ok(index.size<20,'500 same-amount expenses are indexed by evidence words rather than scanned per transaction');
 });
 
 test('import summary is re-read with the authenticated tenant-scoped access object',async t=>{

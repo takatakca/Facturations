@@ -89,3 +89,41 @@ Aucun mandat bancaire, contrat de participation, accès Sandbox/Production, cons
 - Le contexte Browser local est indisponible (« originating browser context »). Aucune session Coolify, ressource hôte, console/DB PostgreSQL ou connecteur opérateur n'est accessible. L'intégration Google Drive est déclarée `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`; ce rapport met donc à jour GitHub uniquement et ne prétend pas avoir modifié la note Drive.
 - **Décision sûre et réversible :** ne pas redéployer, redémarrer, changer de variables/DNS, exécuter `ops:prepare-db` ou toucher au service à partir du seul 503. L'étape qui peut attribuer la cause est une inspection opérateur READ-ONLY de l'unique ressource Facturations : Host/SNI et route proxy, image/digest/SHA, état/healthcheck du conteneur, événements et logs expurgés au même instant; ensuite lecture seule du endpoint DB dédié et de son registre/permissions. Ne modifier qu'après preuve de la cause et autorisation applicable.
 - Toujours **NOT LIVE-CERTIFIED / NO-GO** : pas de SHA actif attesté, TLS public validé, `/health` et `/ready` 200 ensemble, migrations 001–060 vérifiées sur la base dédiée, sauvegarde/restauration réelle, OWNER/MFA et parcours E2E confirmés. Aucun déploiement, redémarrage, migration, écriture DB, paiement, remboursement, émission, courriel ou achat n'a eu lieu.
+
+## Addendum — 14 décembre 2026, test PostgreSQL, RLS et nouvelle sonde LIVE
+
+### GitHub — état exact après le travail indépendant
+
+- main reste exactement f5d6f0302686dcbcd67dbb57a150359bf9735703. Les quatre derniers workflows push main contrôlés sont SUCCESS : Wave connector/draft 49231817591, Chromium editor 49231817595, Chromium MFA/PostgreSQL 49231817598 et runtime least privilege 49231817652.
+- PR #317 reste OPEN/DRAFT, branche tests/interac-bank-credit-isolation-20261214, HEAD 5bd5460f65b52fddd57f439dac03b46493846ea4, base main f5d6f0302686dcbcd67dbb57a150359bf9735703. CI exacte : 4/4 workflows pull_request SUCCESS et 4/4 workflows push SUCCESS (runs 49236182292/82272/82317/82328 et 49236178777/78725/78823/78824).
+- Sur les deux jobs Node 20 et Node 22 de la matrice PR, le nouveau sous-test PostgreSQL « bank imports are idempotent and tenant-scoped; incoming credit cannot reconcile as an expense » est PASS. Chaque suite rapporte 734 tests, 733 pass, 0 fail, 1 skipped. Les étapes npm ci, npm audit, verrou d'intégrité des migrations, setup-test-db, npm run check, npm test et backup/restore PostgreSQL jetable sont SUCCESS. Les deux jobs Node du push exact-head passent aussi.
+- Le nouveau test crée deux tenants fictifs uniques sur localhost /facturations_test, vérifie la course de doublon, l'indépendance tenant, le refus de session OWNER étrangère, le refus d'un crédit bancaire positif face à une dépense approuvée, le garde-fou DB migration 055 (23514), et l'absence d'écriture de paiement/grand livre. Aucun fournisseur ou compte bancaire n'est appelé.
+- PR #315 reste OPEN/DRAFT, HEAD bf3d755b2239e4e3e5cb83af3c76c187b362c480, 4/4 PR + 4/4 push SUCCESS. PR #314 HEAD de45978dfd1b6919c9f3036bbc6dad6dd9390ce6, 5/5 PR SUCCESS; le job de preuve publique est SKIPPED en pull_request. PR #316 était à HEAD fd98c6a7ea9f42b0447b73a3733da1ffee69041a avec 4/4 PR + 4/4 push SUCCESS avant cette nouvelle mise à jour documentaire; le nouveau HEAD doit repasser CI.
+- Recontrôle historique des branches demandées : #13, #16, #17 et #19 fermées/fusionnées, leur CI PR et push historique 2/2 SUCCESS; #18 fermée/non fusionnée, sa CI PR et push historique 2/2 FAILURE. Aucune branche historique rouverte ni modifiée.
+
+### RLS — écart explicite
+
+La revue des migrations et du code ne trouve pas de ENABLE ROW LEVEL SECURITY ni de CREATE POLICY sur les tables tenant. Les tests actuels valident le périmètre applicatif business_id, les sessions OWNER, les clés étrangères composées et le rôle runtime sans BYPASSRLS. Ce n'est pas une RLS PostgreSQL active. Le test #317 prouve une isolation au niveau store/application sur PostgreSQL jetable, pas une politique RLS. Ne pas déclarer la RLS activée ou certifiée. Une migration RLS, un contexte tenant transaction-local et des tests sous rôle runtime exigeraient une conception et une revue séparées; aucun changement SQL/RLS n'est inclus.
+
+### Remboursements — couverture existante, portée synthétique
+
+Le test main tests/payment-evidence-store.integration.test.js couvre les événements synthétiques idempotents, les conflits de réutilisation d'identifiant, l'absence de parent de remboursement, la filiation du remboursement au paiement d'origine sur la même facture, les remboursements partiels, le trop-perçu et l'état REFUND_EXCEEDS_PAYMENTS, les refus DB de filiation inter-facture et remboursement-vers-remboursement, la lecture tenant et l'immutabilité append-only. Cela n'exécute aucun remboursement réel et ne constitue pas une intégration Interac. L'adaptateur Interac et ses règles de reversal/refund restent à définir après contrat bancaire.
+
+### Production — nouvelle tentative publique en lecture seule
+
+- Run planifié main 49207464800, job latest-attempt 151471954048, exécuté le 14 décembre à 07:34:15–07:34:26Z : échec de l'étape « Actual external HTTPS certificate + HTTP + PostgreSQL readiness proof » avec PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=HTTP_503.
+- Le script main autorise uniquement /health puis /ready, séquentiellement; il vérifie TLS/certificat avant le statut HTTP, mais n'inscrit pas la route qui a échoué. Le journal du job ne permet donc pas de distinguer /health de /ready ni proxy de l'application. Le runner a reçu un HTTP 503 après validation TLS; aucune cause ne peut être attribuée.
+- Les GET web directs sur racine, /health et /ready sont restés « not accessible via this tool ». Le curl indépendant antérieur a échoué à résoudre l'hôte depuis cet environnement (curl 6), ce qui n'établit pas une panne DNS publique. Aucun SHA servi n'a été vérifié.
+- Toujours aucun accès opérateur Coolify/DB; aucun diagnostic de ressource, aucune lecture de base réelle, aucun déploiement/redémarrage/migration/écriture. État : NOT LIVE-CERTIFIED / NO-GO.
+
+### Revue concurrentielle
+
+La revalidation officielle Canada du 14 décembre est ajoutée dans COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md : Interac Business Request Money exige une institution financière participante; BMO Instant Payments sépare Sandbox, Pre-Production et Production et documente ACTC/ACSP/ACCC; QuickBooks Canada documente bank payments (1 %, plafond 100 000 $, 3–4 jours ouvrables, onboarding QuickBooks Payments); FreshBooks documente connexion bancaire ou CSV et ajout manuel des entrées d'argent hors paiement en ligne; Zoho documente les passerelles et l'import/règles/rapprochement bancaires sans passerelle Interac nommée dans la page Canada consultée. Aucun accès fournisseur ni formulaire n'a été demandé.
+
+### Prochaines actions sans décision cachée
+
+1. Opérateur : inspection READ-ONLY de la ressource Facturations et des logs expurgés pour identifier l'origine/route du 503; aucune relance aveugle ni changement.
+2. Opérateur : prouver SHA/image, TLS public, /health + /ready 200, base dédiée 001–060, rôle runtime et sauvegarde/restauration.
+3. Propriétaire : confirmer banque/rail, contrat/mandat, Sandbox, schéma et statut terminal.
+4. Ingénierie : seulement après contrat, définir adaptateur, idempotence fournisseur, paiements partiels, trop-perçus, remboursements/contre-écritures et vraie RLS si exigée.
+5. Garder #314/#315/#316/#317 ouverts en brouillon jusqu'à revue humaine. Aucun merge, email, transaction, remboursement, achat ou changement production.

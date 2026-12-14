@@ -111,9 +111,16 @@ function parseFunctionBody(afterAs) {
   return bodyEnd < 0 ? '' : source.slice(bodyStart, bodyEnd);
 }
 
+function normalizeFunctionIdentifier(identifier) {
+  if (identifier.startsWith('"') && identifier.endsWith('"')) {
+    return identifier.slice(1, -1).replace(/""/g, '"');
+  }
+  return identifier.toLowerCase();
+}
+
 function findSecurityDefinerFunctions(migrations) {
   const definitions = [];
-  const declaration = /\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([a-z_][a-z0-9_.]*)\s*\(/gi;
+  const declaration = /\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+((?:"(?:[^"]|"")+"|[a-z_][a-z0-9_]*)(?:\s*\.\s*(?:"(?:[^"]|"")+"|[a-z_][a-z0-9_]*))?)\s*\(/gi;
 
   for (const migration of migrations) {
     for (const match of migration.sql.matchAll(declaration)) {
@@ -128,10 +135,11 @@ function findSecurityDefinerFunctions(migrations) {
       const header = tail.slice(0, asMatch.index);
       if (!/\bSECURITY\s+DEFINER\b/i.test(header)) continue;
 
-      const name = match[1].split('.').pop().toLowerCase();
+      const nameParts = match[1].split(/\s*\.\s*/).map(normalizeFunctionIdentifier);
+      const name = nameParts[nameParts.length - 1];
       definitions.push({
         file: migration.file,
-        qualifiedName: match[1].toLowerCase(),
+        qualifiedName: nameParts.join('.'),
         name,
         header,
         body: parseFunctionBody(tail.slice(asMatch.index + asMatch[0].length)),
@@ -448,7 +456,7 @@ test('summary-view invoker scanner accepts additive ALTER VIEW and rejects late 
   assert.equal(isViewInvokerSafeBeforeRls(resetFixture, 'fixture_summary'), false);
 });
 
-test('SECURITY DEFINER declaration scanning handles nested and quoted parameter signatures', () => {
+test('SECURITY DEFINER declaration scanning handles nested arguments and quoted function identifiers', () => {
   const fixtureSql = [
     'CREATE OR REPLACE FUNCTION public.synthetic_guard(',
     '  p_amount numeric(12, 2),',
@@ -457,6 +465,7 @@ test('SECURITY DEFINER declaration scanning handles nested and quoted parameter 
     'SET search_path = pg_catalog, public AS $synthetic$',
     'BEGIN RETURN 1; END;',
     '$synthetic$;',
+    'CREATE FUNCTION public."SyntheticUnsafe"(p_value text) RETURNS text LANGUAGE sql SECURITY DEFINER AS $quoted$ SELECT p_value $quoted$;',
   ].join('\n');
   const fixture = [{
     file: 'synthetic-function-signature-fixture.sql',
@@ -464,8 +473,10 @@ test('SECURITY DEFINER declaration scanning handles nested and quoted parameter 
   }];
 
   const found = findSecurityDefinerFunctions(fixture);
-  assert.equal(found.length, 1, 'parameterized SECURITY DEFINER function must be discovered');
+  assert.equal(found.length, 2, 'parameterized and quoted SECURITY DEFINER functions must be discovered');
   assert.equal(found[0].name, 'synthetic_guard');
+  assert.equal(found[1].name, 'SyntheticUnsafe');
+  assert.equal(found[1].qualifiedName, 'public.SyntheticUnsafe');
   assert.match(found[0].header, /\bSECURITY\s+DEFINER\b/i);
   assert.match(found[0].body, /\bRETURN\s+1\b/i);
 });

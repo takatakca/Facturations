@@ -13,8 +13,8 @@ const path = require('node:path');
 const SRC = path.join(__dirname, '..', 'src');
 const read = (f) => fs.readFileSync(path.join(SRC, f), 'utf8');
 
-// SQL statements of the read store: strings (or concatenations) passed to pool.query, plus the
-// parameter array that follows them.
+// SQL statements of the read store: strings (or concatenations) passed to client.query inside
+// withTenantTransaction, plus the parameter array that follows them.
 function portalQueries(text) {
   const out = [];
   const re = /pool\.query\(/g;
@@ -41,6 +41,8 @@ function auditReadStore(text) {
     if (!/ISSUED_CONFIRMED/.test(body)) problems.push('query does not require a confirmed issued invoice');
     if (!/\[\s*tenant\s*,\s*session\.customerId/.test(q)) problems.push('parameters do not start with tenant and session.customerId');
   }
+  if (/pool\\.query\\(/.test(text)) problems.push('direct pool query bypasses tenant transaction');
+  if ((text.match(/withTenantTransaction\\(pool,tenant,client=>client\\.query\\(/g) || []).length !== 3) problems.push('every portal query must use a tenant transaction');
   // Identity comes from the authenticated session only.
   if (/input\.(customerId|businessId|customer_id|business_id)/.test(text)) problems.push('customer/business identity read from request input');
   if (!/session\.businessId\s*!==\s*tenant/.test(text)) problems.push('session tenant is not compared to the store tenant');

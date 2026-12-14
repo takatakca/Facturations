@@ -180,6 +180,8 @@ const TRANSACTION_CONTEXT_NON_STORE_FILES = [
   'src/customer-directory.js',
   'src/integration-replay-guard.js',
   'src/login-attempt-limit.js',
+  'src/native-invoice-issuance.js',
+  'src/smtp-delivery.js',
 ];
 
 test('all currently RLS-prepared tenant paths use the transaction helper instead of pool.query', () => {

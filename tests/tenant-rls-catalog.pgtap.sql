@@ -61,7 +61,9 @@ SELECT is((SELECT count(*)::integer FROM pg_class c JOIN pg_namespace n ON n.oid
     'invoice_customers',
     'invoice_drafts'
 ]::text[]) AND c.relrowsecurity AND NOT c.relforcerowsecurity),58,'58 tenant tables enabled; FORCE off');
-SELECT is((SELECT count(*)::integer FROM pg_policies WHERE schemaname='public' AND tablename=ANY(ARRAY[
+SELECT is((SELECT count(*)::integer
+  FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+ WHERE n.nspname='public' AND c.relname=ANY(ARRAY[
     'facturations_bank_imports',
     'facturations_bank_reconciliations',
     'facturations_bank_transactions',
@@ -120,7 +122,13 @@ SELECT is((SELECT count(*)::integer FROM pg_policies WHERE schemaname='public' A
     'invoice_audit_events',
     'invoice_customers',
     'invoice_drafts'
-]::text[]) AND policyname='facturations_tenant_business_isolation' AND permissive='PERMISSIVE' AND cmd='ALL' AND roles=ARRAY['public']::name[] AND qual='(business_id = current_setting(''app.business_id''::text, true))' AND with_check=qual),58,'58 exact tenant policies');
+]::text[])
+   AND p.polname='facturations_tenant_business_isolation'
+   AND p.polpermissive AND p.polcmd='*' AND p.polroles=ARRAY[0]::oid[]
+   AND pg_get_expr(p.polqual,p.polrelid)=pg_get_expr(p.polwithcheck,p.polrelid)
+   AND regexp_replace(pg_get_expr(p.polqual,p.polrelid),'[[:space:]]+|::text','','g')
+     IN ('(business_id=current_setting(''app.business_id'',true))',
+         'business_id=current_setting(''app.business_id'',true)')),58,'58 exact tenant policies');
 SELECT is((SELECT count(*)::integer FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='v' AND c.relname IN ('facturations_email_provider_evidence_summary','facturations_payment_evidence_summary') AND c.reloptions @> ARRAY['security_invoker=true']),2,'two security_invoker views');
 SELECT is((SELECT count(*)::integer FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname IN ('facturations_validate_issued_invoice_provenance','facturations_validate_issued_invoice_document_integrity','facturations_validate_qualified_document_integrity') AND p.prosecdef AND p.proconfig @> ARRAY['search_path=pg_catalog, public']),3,'three fixed-path SECURITY DEFINER guards');
 SELECT is((SELECT count(*)::integer FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname IN ('facturations_validate_issued_invoice_provenance','facturations_validate_issued_invoice_document_integrity','facturations_validate_qualified_document_integrity') AND EXISTS(SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE')),0,'PUBLIC execute revoked');

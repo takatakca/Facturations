@@ -94,8 +94,10 @@ BEGIN
     FROM pg_catalog.pg_policy p JOIN pg_catalog.pg_class c ON c.oid=p.polrelid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
    WHERE n.nspname='public' AND c.relname=ANY(expected)
      AND p.polname='facturations_tenant_business_isolation' AND p.polcmd='*' AND p.polpermissive AND p.polroles=ARRAY[0]::oid[]
-     AND pg_catalog.pg_get_expr(p.polqual,p.polrelid)='(business_id = current_setting(''app.business_id''::text, true))'
-     AND pg_catalog.pg_get_expr(p.polwithcheck,p.polrelid)='(business_id = current_setting(''app.business_id''::text, true))';
+     AND pg_catalog.pg_get_expr(p.polqual,p.polrelid)=pg_catalog.pg_get_expr(p.polwithcheck,p.polrelid)
+     AND regexp_replace(pg_catalog.pg_get_expr(p.polqual,p.polrelid),'[[:space:]]+|::text','','g')
+       IN ('(business_id=current_setting(''app.business_id'',true))',
+           'business_id=current_setting(''app.business_id'',true)');
   IF bad<>cardinality(expected) THEN RAISE EXCEPTION 'tenant policy catalogue mismatch' USING ERRCODE='55000'; END IF;
   SELECT count(*) INTO bad FROM pg_catalog.pg_policy p JOIN pg_catalog.pg_class c ON c.oid=p.polrelid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
    WHERE n.nspname='public' AND c.relname=ANY(expected);

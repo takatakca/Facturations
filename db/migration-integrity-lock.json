@@ -315,8 +315,8 @@
     },
     {
       "file": "063_enable_tenant_rls.sql",
-      "gitBlobSha1": "1445bf43b63a1b04239fc89f10a65f28614e6623",
-      "bytes": 14372
+      "gitBlobSha1": "0c87769855018ed48dee70b5ae414d9746f01b27",
+      "bytes": 14466
     }
   ]
 }

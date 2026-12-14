@@ -861,6 +861,18 @@ test('delivery authorization binds OWNER consent to exact qualified PDF and exac
         error.code === 'DELIVERY_RECEIPT_NOT_FOUND' &&
         error.statusCode === 404
     );
+    const ownEvidenceSummary=await evidenceSummary.getByQualifiedDocument({
+      qualifiedDocumentId:qualified.id,
+    });
+    assert.ok(ownEvidenceSummary.length>0);
+    const foreignEvidenceSummary=createEmailEvidenceSummaryStore({
+      pool,businessId:otherBusinessId,
+    });
+    assert.deepEqual(
+      await foreignEvidenceSummary.getByQualifiedDocument({qualifiedDocumentId:qualified.id}),
+      [],
+      'a foreign tenant cannot read another tenant email-summary view rows'
+    );
 
     await assert.rejects(
       pool.query(

@@ -1,0 +1,47 @@
+'use strict';
+
+// Establishes a server-derived tenant context for one PostgreSQL transaction.
+// The custom GUC is defense in depth for future RLS policies, not protection
+// against arbitrary SQL execution or a compromised runtime role.
+function validateBusinessId(value) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 200) {
+    throw new TypeError('Dedicated business ID required');
+  }
+  return value.trim();
+}
+
+async function withTenantTransaction(pool, businessId, work) {
+  if (!pool || typeof pool.connect !== 'function') {
+    throw new TypeError('Dedicated PostgreSQL pool required');
+  }
+  if (typeof work !== 'function') {
+    throw new TypeError('Tenant transaction callback required');
+  }
+  const tenant = validateBusinessId(businessId);
+  const client = await pool.connect();
+  let begun = false;
+  try {
+    await client.query('BEGIN');
+    begun = true;
+    const context = await client.query(
+      "SELECT set_config('app.business_id', $1, true) AS business_id",
+      [tenant]
+    );
+    if (!context.rows || !context.rows[0] || context.rows[0].business_id !== tenant) {
+      throw new Error('TENANT_CONTEXT_NOT_ESTABLISHED');
+    }
+    const result = await work(client);
+    await client.query('COMMIT');
+    begun = false;
+    return result;
+  } catch (error) {
+    if (begun) {
+      try { await client.query('ROLLBACK'); } catch {}
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { withTenantTransaction };

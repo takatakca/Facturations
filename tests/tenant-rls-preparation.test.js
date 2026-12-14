@@ -1,0 +1,144 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..');
+const EXPECTED_TENANT_TABLES = [
+  'invoice_customers',
+  'invoice_drafts',
+  'invoice_audit_events',
+  'facturations_staff_users',
+  'facturations_staff_sessions',
+  'facturations_staff_invitations',
+  'facturations_draft_approvals',
+  'facturations_login_attempt_limits',
+  'facturations_staff_totp',
+  'facturations_draft_workspaces',
+  'facturations_draft_workspace_revisions',
+  'facturations_workspace_submissions',
+  'facturations_customer_contact_events',
+  'facturations_issuance_authorizations',
+  'facturations_provider_issuance_attempts',
+  'facturations_provider_issuance_events',
+  'facturations_issued_invoices',
+  'facturations_issued_invoice_documents',
+  'facturations_issuer_profiles',
+  'facturations_invoice_issuer_bindings',
+  'facturations_qualified_invoice_documents',
+  'facturations_delivery_authorizations',
+  'facturations_delivery_attempts',
+  'facturations_delivery_events',
+  'facturations_delivery_receipts',
+  'facturations_email_provider_evidence',
+  'facturations_payment_evidence',
+  'facturations_client_portal_users',
+  'facturations_client_access_links',
+  'facturations_client_sessions',
+  'facturations_client_portal_publications',
+  'facturations_client_portal_publication_revocations',
+  'facturations_mfa_recovery_authorizations',
+  'facturations_mfa_recovery_events',
+  'facturations_integration_token_uses',
+  'facturations_stripe_pending_reversals',
+  'facturations_catalog_products',
+  'facturations_catalog_product_events',
+  'facturations_native_invoice_numbers',
+  'facturations_incidents',
+  'facturations_incident_events',
+  'facturations_receipt_files',
+  'facturations_expense_drafts',
+  'facturations_expense_reviews',
+  'facturations_bank_imports',
+  'facturations_bank_transactions',
+  'facturations_bank_reconciliations',
+  'facturations_ledger_accounts',
+  'facturations_journal_entries',
+  'facturations_journal_lines',
+  'facturations_journal_postings',
+  'facturations_recurring_templates',
+  'facturations_recurring_template_events',
+  'facturations_recurring_draft_jobs',
+  'facturations_quotes',
+  'facturations_quote_events',
+  'facturations_quote_conversions',
+  'facturations_quote_delivery_drafts',
+];
+
+function migrationFiles() {
+  return fs.readdirSync(path.join(ROOT, 'db')).filter(file => /^\d{3}_.+\.sql$/.test(file)).sort();
+}
+
+function tenantTables() {
+  const tables = new Set();
+  for (const file of migrationFiles()) {
+    const sql = fs.readFileSync(path.join(ROOT, 'db', file), 'utf8');
+    const re = /CREATE TABLE(?: IF NOT EXISTS)?\s+([a-z_0-9]+)\s*\(([\s\S]*?)\n?\);/gi;
+    let match;
+    while ((match = re.exec(sql))) {
+      if (/\bbusiness_id\b/.test(match[2])) tables.add(match[1]);
+    }
+  }
+  return [...tables].sort();
+}
+
+function allMigrationSql() {
+  return migrationFiles().map(file => fs.readFileSync(path.join(ROOT, 'db', file), 'utf8')).join('\n');
+}
+
+test('reviewed tenant-table inventory matches all 58 business_id table definitions', () => {
+  assert.deepEqual(tenantTables(), [...EXPECTED_TENANT_TABLES].sort());
+});
+
+test('runtime SELECT grants are 56 tenant tables plus the two reviewed summary views', () => {
+  const grants = fs.readFileSync(path.join(ROOT, 'ops', 'runtime-db-grants.sql'), 'utf8');
+  const selectGrant = grants.match(/GRANT SELECT ON([\s\S]*?)TO :"runtime_role";/i);
+  assert.ok(selectGrant, 'runtime SELECT grant block must exist');
+  const relations = selectGrant[1].split(',').map(value => value.trim()).filter(Boolean);
+  const views = [
+    'facturations_email_provider_evidence_summary',
+    'facturations_payment_evidence_summary',
+  ];
+  assert.equal(relations.length, 58);
+  assert.equal(relations.filter(name => !views.includes(name)).length, 56);
+  for (const view of views) assert.ok(relations.includes(view), view);
+  assert.ok(!relations.includes('facturations_mfa_recovery_authorizations'));
+  assert.ok(!relations.includes('facturations_mfa_recovery_events'));
+});
+
+test('summary views preserve business_id in their grouping and join keys', () => {
+  const emailView = fs.readFileSync(path.join(ROOT, 'db', '021_email_evidence_summary_view.sql'), 'utf8');
+  const paymentView = fs.readFileSync(path.join(ROOT, 'db', '024_payment_evidence_summary.sql'), 'utf8');
+  assert.match(emailView, /GROUP BY business_id,\s*qualified_document_id,\s*provider_key,\s*provider_message_id/i);
+  assert.match(paymentView, /ON e\.business_id=i\.business_id AND e\.issued_invoice_id=i\.id/i);
+  assert.match(paymentView, /GROUP BY i\.business_id,i\.id,i\.issued_snapshot/i);
+});
+
+test('both summary stores establish transaction-local context on the query client', () => {
+  const helper = fs.readFileSync(path.join(ROOT, 'src', 'tenant-transaction.js'), 'utf8');
+  const paymentStore = fs.readFileSync(path.join(ROOT, 'src', 'payment-summary-store.js'), 'utf8');
+  const emailStore = fs.readFileSync(path.join(ROOT, 'src', 'email-evidence-summary-store.js'), 'utf8');
+  assert.match(helper, /set_config\('app\.business_id', \$1, true\)/);
+  assert.match(paymentStore, /withTenantTransaction\(pool,tenant,client=>client\.query\(/);
+  assert.match(emailStore, /withTenantTransaction\(pool,tenant,client=>client\.query\(/);
+});
+
+test('RLS remains disabled until both summary views are safe for invoker execution', () => {
+  const migrations = allMigrationSql();
+  const rlsEnabled = /ENABLE ROW LEVEL SECURITY|FORCE ROW LEVEL SECURITY|CREATE POLICY/i.test(migrations);
+  assert.equal(rlsEnabled, false, 'do not enable RLS until the complete tenant policy and view plan is reviewed');
+  if (rlsEnabled) {
+    for (const name of [
+      'facturations_email_provider_evidence_summary',
+      'facturations_payment_evidence_summary',
+    ]) {
+      const option = new RegExp(
+        `(?:CREATE\\s+(?:OR\\s+REPLACE\\s+)?VIEW|ALTER\\s+VIEW)\\s+(?:public\\.)?${name}[\\s\\S]{0,300}?security_invoker\\s*=\\s*true`,
+        'i'
+      );
+      assert.match(migrations, option, `${name} must use security_invoker before RLS is enabled`);
+    }
+  }
+});

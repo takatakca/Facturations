@@ -1,0 +1,84 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { withTenantTransaction } = require('../src/tenant-transaction');
+
+function fakePool({ contextBusinessId } = {}) {
+  const calls = [];
+  let released = 0;
+  const client = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      if (sql.includes("set_config('app.business_id'")) {
+        return { rows: [{ business_id: contextBusinessId || params[0] }] };
+      }
+      if (sql === 'SELECT payload') return { rows: [{ payload: 'synthetic-ok' }] };
+      return { rows: [] };
+    },
+    release() { released += 1; },
+  };
+  let connects = 0;
+  return {
+    pool: { async connect() { connects += 1; return client; } },
+    client,
+    calls,
+    get released() { return released; },
+    get connects() { return connects; },
+  };
+}
+
+test('tenant transaction sets server-derived context and runs the callback on the same client', async () => {
+  const fake = fakePool();
+  const result = await withTenantTransaction(fake.pool, ' tenant-a ', async client => {
+    assert.equal(client, fake.client);
+    const query = await client.query('SELECT payload');
+    return query.rows[0].payload;
+  });
+
+  assert.equal(result, 'synthetic-ok');
+  assert.deepEqual(fake.calls.map(call => call.sql), [
+    'BEGIN',
+    "SELECT set_config('app.business_id', $1, true) AS business_id",
+    'SELECT payload',
+    'COMMIT',
+  ]);
+  assert.deepEqual(fake.calls[1].params, ['tenant-a']);
+  assert.equal(fake.released, 1);
+});
+
+test('tenant transaction rolls back and releases the connection when work fails', async () => {
+  const fake = fakePool();
+  await assert.rejects(
+    withTenantTransaction(fake.pool, 'tenant-a', async () => {
+      throw new Error('synthetic transaction failure');
+    }),
+    /synthetic transaction failure/
+  );
+  assert.deepEqual(fake.calls.map(call => call.sql), [
+    'BEGIN',
+    "SELECT set_config('app.business_id', $1, true) AS business_id",
+    'ROLLBACK',
+  ]);
+  assert.equal(fake.released, 1);
+});
+
+test('tenant transaction fails closed if PostgreSQL does not confirm the requested context', async () => {
+  const fake = fakePool({ contextBusinessId: 'tenant-b' });
+  let called = false;
+  await assert.rejects(
+    withTenantTransaction(fake.pool, 'tenant-a', async () => { called = true; }),
+    /TENANT_CONTEXT_NOT_ESTABLISHED/
+  );
+  assert.equal(called, false);
+  assert.equal(fake.calls.at(-1).sql, 'ROLLBACK');
+  assert.equal(fake.released, 1);
+});
+
+test('tenant transaction rejects invalid input before acquiring a connection', async () => {
+  const fake = fakePool();
+  await assert.rejects(withTenantTransaction(fake.pool, '  ', async () => {}), /Dedicated business ID required/);
+  await assert.rejects(withTenantTransaction(fake.pool, 'tenant-a', null), /Tenant transaction callback required/);
+  assert.equal(fake.connects, 0);
+  assert.equal(fake.released, 0);
+});

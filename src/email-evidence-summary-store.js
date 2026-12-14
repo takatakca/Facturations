@@ -1,5 +1,7 @@
 'use strict';
 
+const { withTenantTransaction } = require('./tenant-transaction');
+
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
 class EmailEvidenceSummaryError extends Error{
@@ -44,7 +46,7 @@ function resultOf(row){
 }
 
 function createEmailEvidenceSummaryStore({pool,businessId}={}){
-  if(!pool || typeof pool.query!=='function'){
+  if(!pool || typeof pool.connect!=='function' || typeof pool.query!=='function'){
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if(typeof businessId!=='string' || !businessId.trim() || businessId.trim().length>200){
@@ -58,13 +60,13 @@ function createEmailEvidenceSummaryStore({pool,businessId}={}){
       throw new EmailEvidenceSummaryError('INVALID_EVIDENCE_SUMMARY_LOOKUP');
     }
     const qualifiedDocumentId=uuid(input.qualifiedDocumentId,'INVALID_QUALIFIED_DOCUMENT_ID');
-    const found=await pool.query(
+    const found=await withTenantTransaction(pool,tenant,client=>client.query(
       `SELECT *
          FROM facturations_email_provider_evidence_summary
         WHERE business_id=$1 AND qualified_document_id=$2
         ORDER BY latest_event_at DESC,provider_key,provider_message_id`,
       [tenant,qualifiedDocumentId]
-    );
+    ));
     return Object.freeze(found.rows.map(resultOf));
   }
 

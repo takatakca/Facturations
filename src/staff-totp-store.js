@@ -82,22 +82,28 @@ function createStaffTotpStore({ pool, businessId, encryptionKeyHex, now = Date.n
     return matched;
   }
 
-  async function provisionTrusted(staffId) {
+  async function provisionTrusted(staffId, queryClient = null) {
     const id = staffIdValue(staffId);
+    if (queryClient !== null && (!queryClient || typeof queryClient.query !== 'function')) {
+      throw new TypeError('A PostgreSQL query client is required');
+    }
     const secret = crypto.randomBytes(20);
     const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
     cipher.setAAD(Buffer.from(`${tenant}\0${id}`, 'utf8'));
     const encrypted = Buffer.concat([cipher.update(secret), cipher.final()]);
     const tag = cipher.getAuthTag();
-    const result = await withTenantTransaction(pool, tenant, client => client.query(
+    const insert = client => client.query(
       `INSERT INTO facturations_staff_totp
          (business_id,user_id,secret_iv,secret_ciphertext,secret_tag)
        SELECT u.business_id,u.id,$3,$4,$5 FROM facturations_staff_users u
         WHERE u.business_id=$1 AND u.id=$2 AND u.enabled AND u.email_verified_at IS NOT NULL
        ON CONFLICT (business_id,user_id) DO NOTHING RETURNING user_id`,
       [tenant, id, iv, encrypted, tag]
-    ));
+    );
+    const result = queryClient
+      ? await insert(queryClient)
+      : await withTenantTransaction(pool, tenant, insert);
     if (result.rows.length !== 1) throw new Error('TOTP provisioning unavailable');
     // The plaintext secret is returned ONCE; never persist it in logs, URLs or the repo.
     return { secretBase32: base32Encode(secret) };
@@ -189,7 +195,7 @@ function createStaffTotpStore({ pool, businessId, encryptionKeyHex, now = Date.n
   return Object.freeze({
     provisionTrusted,
     rotateTrusted,
-    confirmTrusted: (staffId, code) => check(staffId, code, true),
+    confirmTrusted: (staffId, code, transactionClient = null) => check(staffId, code, true, transactionClient),
     verify: (staffId, code, transactionClient = null) => check(staffId, code, false, transactionClient),
   });
 }

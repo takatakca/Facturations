@@ -50,6 +50,24 @@ test('tenant transaction sets server-derived context and runs the callback on th
   assert.equal(fake.releaseError, null);
 });
 
+test('tenant transaction preserves explicit read-only repeatable-read mode', async () => {
+  const fake = fakePool();
+  const result = await withTenantTransaction(fake.pool, 'tenant-a', async client => {
+    const query = await client.query('SELECT payload');
+    return query.rows[0].payload;
+  }, { readOnlyRepeatableRead: true });
+
+  assert.equal(result, 'synthetic-ok');
+  assert.deepEqual(fake.calls.map(call => call.sql), [
+    'BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ',
+    "SELECT set_config('app.business_id', $1, true) AS business_id",
+    'SELECT payload',
+    'COMMIT',
+  ]);
+  assert.equal(fake.released, 1);
+  assert.equal(fake.releaseError, null);
+});
+
 test('tenant transaction rolls back and releases the connection when work fails', async () => {
   const fake = fakePool();
   await assert.rejects(
@@ -108,6 +126,10 @@ test('tenant transaction rejects invalid input before acquiring a connection', a
   const fake = fakePool();
   await assert.rejects(withTenantTransaction(fake.pool, '  ', async () => {}), /Dedicated business ID required/);
   await assert.rejects(withTenantTransaction(fake.pool, 'tenant-a', null), /Tenant transaction callback required/);
+  await assert.rejects(
+    withTenantTransaction(fake.pool, 'tenant-a', async () => {}, { readOnlyRepeatableRead: 'yes' }),
+    /Tenant transaction mode must be boolean/
+  );
   assert.equal(fake.connects, 0);
   assert.equal(fake.released, 0);
 });

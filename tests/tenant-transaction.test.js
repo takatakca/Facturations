@@ -111,3 +111,33 @@ test('tenant transaction rejects invalid input before acquiring a connection', a
   assert.equal(fake.connects, 0);
   assert.equal(fake.released, 0);
 });
+
+test('tenant transaction discards the client when BEGIN fails before confirmation', async () => {
+  const fake = fakePool();
+  const failure = new Error('synthetic BEGIN response lost');
+  fake.client.query = async sql => { fake.calls.push({sql}); throw failure; };
+  let invoked = 0;
+  await assert.rejects(withTenantTransaction(fake.pool, 'tenant-a', async () => { invoked++; }), error => error === failure);
+  assert.equal(invoked, 0);
+  assert.deepEqual(fake.calls.map(call => call.sql), ['BEGIN']);
+  assert.equal(fake.released, 1);
+  assert.equal(fake.releaseError, failure);
+});
+
+test('tenant transaction discards the client and never retries work after ambiguous COMMIT', async () => {
+  const fake = fakePool();
+  const failure = new Error('synthetic COMMIT response lost');
+  const query = fake.client.query.bind(fake.client);
+  fake.client.query = async (sql, params) => {
+    if (sql === 'COMMIT') { fake.calls.push({sql, params}); throw failure; }
+    return query(sql, params);
+  };
+  let invoked = 0;
+  await assert.rejects(withTenantTransaction(fake.pool, 'tenant-a', async () => { invoked++; }), error => error === failure);
+  assert.equal(invoked, 1);
+  assert.deepEqual(fake.calls.map(call => call.sql), [
+    'BEGIN', "SELECT set_config('app.business_id', $1, true) AS business_id", 'COMMIT', 'ROLLBACK',
+  ]);
+  assert.equal(fake.released, 1);
+  assert.equal(fake.releaseError, failure);
+});

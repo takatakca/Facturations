@@ -265,28 +265,31 @@ function attachBrowserClientPortal(server,{origin,authStore,readStore}={}){
     if(!portalRoute && !accessRoute && !logoutRoute && !invoiceMatch && !pdfMatch){
       return previous(request,response);
     }
+    const hint=languageHint(url);
     if(request.headers.authorization!==undefined || request.headers['x-admin-key']!==undefined){
-      return reply(response,401,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
+      return reply(response,401,{'Content-Type':'text/html; charset=utf-8'},renderError(hint,'unavailable'));
     }
 
     if(accessRoute && request.method==='GET'){
       const parsed=languageWithToken(url);
-      if(!parsed || !safeGet(request,origin)) return reply(response,422,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
+      if(!parsed || !safeGet(request,origin)){
+        return reply(response,422,{'Content-Type':'text/html; charset=utf-8'},renderError(hint,'invalid'));
+      }
       return reply(response,200,{'Content-Type':'text/html; charset=utf-8'},renderAccess(parsed.language,parsed.token));
     }
 
     const language=languageOf(url);
-    if(!language) return reply(response,422,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
+    if(!language) return reply(response,422,{'Content-Type':'text/html; charset=utf-8'},renderError(hint,'invalid'));
 
     if(accessRoute){
-      if(request.method!=='POST') return reply(response,405,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
-      if(!sameOrigin(request,origin)) return reply(response,403,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
+      if(request.method!=='POST') return reply(response,405,{'Content-Type':'text/html; charset=utf-8'},renderError(language,'invalid'));
+      if(!sameOrigin(request,origin)) return reply(response,403,{'Content-Type':'text/html; charset=utf-8'},renderError(language,'invalid'));
       if(!/^application\/x-www-form-urlencoded(?:\s*;\s*charset=utf-8)?$/iu.test(request.headers['content-type']||'')){
-        return reply(response,415,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
+        return reply(response,415,{'Content-Type':'text/html; charset=utf-8'},renderError(language,'invalid'));
       }
       let token;
       try{token=await readTokenForm(request);}catch(status){
-        return reply(response,status===413?413:status===422?422:400,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
+        return reply(response,status===413?413:status===422?422:400,{'Content-Type':'text/html; charset=utf-8'},renderError(language,'invalid'));
       }
       try{
         const session=await authStore.redeemAccessLink({token});
@@ -296,18 +299,18 @@ function attachBrowserClientPortal(server,{origin,authStore,readStore}={}){
         });
       }catch(error){
         if(error instanceof ClientPortalAuthError && error.statusCode===401){
-          return reply(response,401,{'Content-Type':'text/html; charset=utf-8'},renderAccess(language,token,true));
+          return reply(response,401,{'Content-Type':'text/html; charset=utf-8'},renderAccessError(language));
         }
-        return reply(response,503,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
+        return reply(response,503,{'Content-Type':'text/html; charset=utf-8'},renderError(language,'unavailable'));
       }
     }
 
     const sessionToken=readClientSessionCookie(request.headers.cookie);
     if(logoutRoute){
-      if(request.method!=='POST') return reply(response,405,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
-      if(!sameOrigin(request,origin)) return reply(response,403,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
+      if(request.method!=='POST') return reply(response,405,{'Content-Type':'text/html; charset=utf-8'},renderError(language,'invalid'));
+      if(!sameOrigin(request,origin)) return reply(response,403,{'Content-Type':'text/html; charset=utf-8'},renderError(language,'invalid'));
       try{if(sessionToken) await authStore.revokeSession(sessionToken);}catch{
-        return reply(response,503,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
+        return reply(response,503,{'Content-Type':'text/html; charset=utf-8'},renderError(language,'unavailable'));
       }
       return reply(response,303,{
         Location:'/portal?lang='+language,
@@ -315,8 +318,8 @@ function attachBrowserClientPortal(server,{origin,authStore,readStore}={}){
       });
     }
 
-    if(request.method!=='GET') return reply(response,405,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
-    if(!safeGet(request,origin)) return reply(response,403,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
+    if(request.method!=='GET') return reply(response,405,{'Content-Type':'text/html; charset=utf-8'},renderError(language,'invalid'));
+    if(!safeGet(request,origin)) return reply(response,403,{'Content-Type':'text/html; charset=utf-8'},renderError(language,'invalid'));
     if(!sessionToken) return reply(response,401,{'Content-Type':'text/html; charset=utf-8'},renderSignedOut(language));
 
     try{
@@ -339,15 +342,15 @@ function attachBrowserClientPortal(server,{origin,authStore,readStore}={}){
     }catch(error){
       const status=error && Number.isInteger(error.statusCode) ? error.statusCode : 503;
       if(status===401) return reply(response,401,{'Content-Type':'text/html; charset=utf-8','Set-Cookie':clearClientSessionCookie()},renderSignedOut(language));
-      if(status===404) return reply(response,404,{'Content-Type':'text/plain; charset=utf-8'},'Not found');
-      return reply(response,503,{'Content-Type':'text/plain; charset=utf-8'},'Portal unavailable');
+      if(status===404) return reply(response,404,{'Content-Type':'text/html; charset=utf-8'},renderError(language,'notFound'));
+      return reply(response,503,{'Content-Type':'text/html; charset=utf-8'},renderError(language,'unavailable'));
     }
-    return reply(response,404,{'Content-Type':'text/plain; charset=utf-8'},'Not found');
+    return reply(response,404,{'Content-Type':'text/html; charset=utf-8'},renderError(language,'notFound'));
   });
   return server;
 }
 
 module.exports={
-  attachBrowserClientPortal,renderAccess,renderSignedOut,renderList,renderDetail,
+  attachBrowserClientPortal,renderAccess,renderAccessError,renderSignedOut,renderError,renderList,renderDetail,
   readTokenForm,sameOrigin,
 };

@@ -191,6 +191,48 @@ function findViewInvokerTransitions(migrations, viewName) {
   return transitions.sort((left, right) => left.fileIndex - right.fileIndex || left.position - right.position);
 }
 
+function firstRlsActivation(migrations) {
+  const events = [];
+  for (let fileIndex = 0; fileIndex < migrations.length; fileIndex += 1) {
+    const pattern = /\b(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY\b|\bCREATE\s+POLICY\b/gi;
+    for (const match of migrations[fileIndex].sql.matchAll(pattern)) {
+      events.push({ fileIndex, position: match.index, file: migrations[fileIndex].file });
+    }
+  }
+  events.sort((left, right) => left.fileIndex - right.fileIndex || left.position - right.position);
+  return events[0] || null;
+}
+
+function isViewInvokerSafeBeforeRls(migrations, viewName) {
+  const firstRls = firstRlsActivation(migrations);
+  if (!firstRls) return null;
+
+  const transitions = findViewInvokerTransitions(migrations, viewName).filter(item =>
+    item.fileIndex < firstRls.fileIndex ||
+    (item.fileIndex === firstRls.fileIndex && item.position < firstRls.position)
+  );
+  return transitions.length ? transitions[transitions.length - 1].securityInvoker : false;
+}
+
+function hasTenantContextGuardBeforeFirstRead(body) {
+  const begin = /\bBEGIN\b/i.exec(body);
+  const firstRead = /\b(?:SELECT|PERFORM|EXECUTE)\b/i.exec(body);
+  const declaration = /\btenant_context\s+text\s*;/i.exec(body);
+  const assignment = /\btenant_context\s*:=?\s*NULLIF\s*\(\s*current_setting\s*\(\s*'app\.business_id'\s*,\s*true\s*\)\s*,\s*''\s*\)\s*;/i.exec(body);
+  const guard = /\bIF\s+tenant_context\s+IS\s+NULL\s+OR\s+NEW\.business_id\s+IS\s+DISTINCT\s+FROM\s+tenant_context\s+THEN\b/i.exec(body);
+  const raise = /\bRAISE\s+EXCEPTION\b[\s\S]{0,240}?\bUSING\s+ERRCODE\s*=\s*'42501'/i.exec(body);
+
+  return Boolean(
+    begin &&
+    firstRead &&
+    declaration && declaration.index < begin.index &&
+    assignment && assignment.index > begin.index && assignment.index < firstRead.index &&
+    guard && guard.index > assignment.index && guard.index < firstRead.index &&
+    raise && raise.index > guard.index && raise.index < firstRead.index &&
+    !/NEW\.business_id|tenant_context/i.test(raise[0])
+  );
+}
+
 function isNonRelationFromExpression(body, match) {
   const prefix = body.slice(Math.max(0, match.index - 40), match.index);
   if (/\bDISTINCT\s+$/i.test(prefix)) return true;
@@ -321,10 +363,7 @@ test('only the three reviewed trigger guards are SECURITY DEFINER and remain ten
 
 test('future RLS activation requires a transaction-local tenant-context guard before SECURITY DEFINER trigger reads', () => {
   const migrations = readMigrations();
-  const rlsActivation = migrations.some(item =>
-    /\b(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY\b|\bCREATE\s+POLICY\b/i.test(item.sql)
-  );
-  if (!rlsActivation) return;
+  if (!firstRlsActivation(migrations)) return;
 
   const latest = new Map();
   for (const definition of findSecurityDefinerFunctions(migrations)) latest.set(definition.name, definition);
@@ -332,69 +371,81 @@ test('future RLS activation requires a transaction-local tenant-context guard be
   for (const name of Object.keys(DEFINER_FUNCTIONS)) {
     const definition = latest.get(name);
     assert.ok(definition, name + ' must have a current SECURITY DEFINER definition before RLS activation');
-
-    const body = definition.body;
-    const begin = /\bBEGIN\b/i.exec(body);
-    const firstRead = /\bSELECT\b/i.exec(body);
-    const declaration = /\btenant_context\s+text\s*;/i.exec(body);
-    const assignment = /\btenant_context\s*:=?\s*NULLIF\s*\(\s*current_setting\s*\(\s*'app\.business_id'\s*,\s*true\s*\)\s*,\s*''\s*\)\s*;/i.exec(body);
-    const guard = /\bIF\s+tenant_context\s+IS\s+NULL\s+OR\s+NEW\.business_id\s+IS\s+DISTINCT\s+FROM\s+tenant_context\s+THEN\b/i.exec(body);
-    const raise = /\bRAISE\s+EXCEPTION\b[\s\S]{0,240}?\bUSING\s+ERRCODE\s*=\s*'42501'/i.exec(body);
-
-    assert.ok(begin, name + ' must have a PL/pgSQL BEGIN block');
-    assert.ok(firstRead, name + ' must retain a source read after its tenant guard');
-    assert.ok(declaration && declaration.index < begin.index, name + ' must declare tenant_context before BEGIN');
-    assert.ok(assignment && assignment.index > begin.index && assignment.index < firstRead.index,
-      name + ' must read the transaction-local app.business_id before any SELECT');
-    assert.ok(guard && guard.index > assignment.index && guard.index < firstRead.index,
-      name + ' must reject NULL or mismatched NEW.business_id before any SELECT');
-    assert.ok(raise && raise.index > guard.index && raise.index < firstRead.index,
-      name + ' must fail with SQLSTATE 42501 before any privileged source read');
-    assert.doesNotMatch(raise[0], /NEW\.business_id|tenant_context/i,
-      name + ' must use a generic failure message without exposing tenant identifiers');
+    assert.equal(hasTenantContextGuardBeforeFirstRead(definition.body), true,
+      name + ' must validate transaction-local app.business_id against NEW.business_id before any privileged read');
   }
+});
+
+test('tenant-context guard parser accepts a fail-closed pre-read check and rejects late or weak checks', () => {
+  const valid = [
+    'DECLARE tenant_context text;',
+    'BEGIN',
+    "  tenant_context := NULLIF(current_setting('app.business_id', true), '');",
+    '  IF tenant_context IS NULL OR NEW.business_id IS DISTINCT FROM tenant_context THEN',
+    "    RAISE EXCEPTION 'tenant context mismatch' USING ERRCODE = '42501';",
+    '  END IF;',
+    '  SELECT 1;',
+    'END;',
+  ].join('\n');
+
+  const late = [
+    'DECLARE tenant_context text;',
+    'BEGIN',
+    '  SELECT 1;',
+    "  tenant_context := NULLIF(current_setting('app.business_id', true), '');",
+    '  IF tenant_context IS NULL OR NEW.business_id IS DISTINCT FROM tenant_context THEN',
+    "    RAISE EXCEPTION 'tenant context mismatch' USING ERRCODE = '42501';",
+    '  END IF;',
+    'END;',
+  ].join('\n');
+
+  const weak = [
+    'DECLARE tenant_context text;',
+    'BEGIN',
+    "  tenant_context := NULLIF(current_setting('app.business_id', true), '');",
+    '  IF tenant_context IS NULL OR NEW.business_id IS DISTINCT FROM tenant_context THEN',
+    "    RAISE EXCEPTION 'tenant mismatch' USING ERRCODE = '23514';",
+    '  END IF;',
+    '  SELECT 1;',
+    'END;',
+  ].join('\n');
+
+  assert.equal(hasTenantContextGuardBeforeFirstRead(valid), true);
+  assert.equal(hasTenantContextGuardBeforeFirstRead(late), false);
+  assert.equal(hasTenantContextGuardBeforeFirstRead(weak), false);
 });
 
 test('future RLS activation evaluates effective summary-view invoker options across additive migrations', () => {
   const migrations = readMigrations();
-  const rlsEvents = [];
+  if (!firstRlsActivation(migrations)) return;
 
-  for (let fileIndex = 0; fileIndex < migrations.length; fileIndex += 1) {
-    const pattern = /\b(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY\b|\bCREATE\s+POLICY\b/gi;
-    for (const match of migrations[fileIndex].sql.matchAll(pattern)) {
-      rlsEvents.push({ fileIndex, position: match.index, file: migrations[fileIndex].file });
-    }
-  }
-  rlsEvents.sort((left, right) => left.fileIndex - right.fileIndex || left.position - right.position);
-  if (!rlsEvents.length) return;
-
-  const firstRlsEvent = rlsEvents[0];
   for (const viewName of SUMMARY_VIEWS) {
-    const transitions = findViewInvokerTransitions(migrations, viewName)
-      .filter(item => item.fileIndex < firstRlsEvent.fileIndex ||
-        (item.fileIndex === firstRlsEvent.fileIndex && item.position < firstRlsEvent.position));
-    const effectiveState = transitions.length ? transitions[transitions.length - 1].securityInvoker : false;
-    assert.equal(effectiveState, true,
-      viewName + ' must be security_invoker=true in an additive migration before the first RLS policy/activation (' + firstRlsEvent.file + ')');
+    assert.equal(isViewInvokerSafeBeforeRls(migrations, viewName), true,
+      viewName + ' must be security_invoker=true in an additive migration before the first RLS policy/activation');
   }
 });
 
-test('summary-view invoker scanner accepts additive ALTER VIEW and rejects a later RESET', () => {
-  const fixture = [
+test('summary-view invoker scanner accepts additive ALTER VIEW and rejects late or reset options', () => {
+  const safeFixture = [
     { file: '021_view.sql', sql: 'CREATE OR REPLACE VIEW public.fixture_summary AS SELECT 1;' },
     { file: '061_invoker.sql', sql: 'ALTER VIEW public.fixture_summary SET (security_invoker = true);' },
     { file: '062_rls.sql', sql: 'CREATE POLICY fixture_policy ON public.fixture_table USING (true);' },
   ];
-  const safeTransitions = findViewInvokerTransitions(fixture, 'fixture_summary');
-  assert.deepEqual(safeTransitions.map(item => item.securityInvoker), [false, true]);
+  assert.equal(isViewInvokerSafeBeforeRls(safeFixture, 'fixture_summary'), true);
+
+  const lateFixture = [
+    safeFixture[0],
+    safeFixture[2],
+    safeFixture[1],
+  ];
+  assert.equal(isViewInvokerSafeBeforeRls(lateFixture, 'fixture_summary'), false);
 
   const resetFixture = [
-    ...fixture.slice(0, 2),
+    ...safeFixture.slice(0, 2),
     { file: '061_reset.sql', sql: 'ALTER VIEW public.fixture_summary RESET (security_invoker);' },
-    fixture[2],
+    safeFixture[2],
   ];
-  const resetTransitions = findViewInvokerTransitions(resetFixture, 'fixture_summary');
-  assert.deepEqual(resetTransitions.map(item => item.securityInvoker), [false, true, false]);
+  assert.equal(isViewInvokerSafeBeforeRls(resetFixture, 'fixture_summary'), false);
 });
 
 test('SECURITY DEFINER declaration scanning handles nested and quoted parameter signatures', () => {

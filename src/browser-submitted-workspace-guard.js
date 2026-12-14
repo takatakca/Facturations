@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const { readStaffSessionCookie } = require('./staff-session-cookie');
+const { withTenantTransaction } = require('./tenant-transaction');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const SUBMIT = /^\/internal\/submit\/([^/]+)$/;
@@ -26,7 +27,7 @@ function attachBrowserSubmittedWorkspaceGuard(server, { origin, pool, businessId
   } catch { /* Fail closed. */ }
   if (!server || typeof server.listeners !== 'function' ||
       server.listeners('request').length !== 1 || !validOrigin ||
-      !pool || typeof pool.query !== 'function' ||
+      !pool || typeof pool.connect !== 'function' ||
       typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
     throw new TypeError('Dedicated HTTPS origin and Facturations PostgreSQL pool required');
   }
@@ -58,7 +59,7 @@ function attachBrowserSubmittedWorkspaceGuard(server, { origin, pool, businessId
       // A valid, unrevoked OWNER session and ownership of the exact saved
       // workspace must BOTH match the dedicated tenant; UUIDs alone authorize nothing.
       const digest = crypto.createHash('sha256').update(token, 'utf8').digest();
-      const found = await pool.query(
+      const found = await withTenantTransaction(pool, tenant, client => client.query(
         `SELECT sub.draft_id FROM facturations_staff_sessions sess
            JOIN facturations_staff_users u
              ON u.business_id=sess.business_id AND u.id=sess.user_id
@@ -70,7 +71,7 @@ function attachBrowserSubmittedWorkspaceGuard(server, { origin, pool, businessId
             AND sess.revoked_at IS NULL AND sess.expires_at > now()
             AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'`,
         [tenant, digest, workspaceId]
-      );
+      ));
       if (found.rows.length === 0) return previous(request, response);
       if (found.rows.length !== 1 || !UUID.test(found.rows[0].draft_id)) throw new Error('Invalid mapping');
       response.writeHead(303, { ...HEADERS,

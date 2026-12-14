@@ -55,3 +55,27 @@ Safety: no merge, deployment, migration, provider call, email, invoice issuance,
 ## Current regression evidence added in PR #317
 
 The isolated test suite now exercises both positive-credit CSV shapes plus three fingerprint boundaries without a live database or provider: overlapping statement files preserve the same transaction fingerprint; repeated identical same-day credits remain separate occurrences; and same date/amount with distinct reference text cannot collapse to one fingerprint. These tests protect candidate evidence and deduplication behavior only. They do not promote CSV text to verified settlement evidence and do not enable invoice payment state changes.
+
+
+## PostgreSQL synthetic-tenant regression added on 2026-12-14 (PR #317)
+
+`tests/bank-import-store.integration.test.js` adds a real PostgreSQL integration test gated by `FACTURATIONS_TEST_DATABASE_URL`. It refuses non-local hosts, any database path other than `/facturations_test`, and any configured `FACTURATIONS_DATABASE_URL`.
+
+- Creates two unique fictional tenants and verified synthetic OWNER sessions.
+- Races two identical imports in tenant A; the unique constraint must yield one persisted import and one duplicate result, with exactly one transaction row.
+- Imports the same CSV in tenant B and verifies it creates an independent batch/transaction; tenant B cannot use tenant A's OWNER session and its list contains only tenant B's transaction.
+- Creates synthetic receipt metadata and a manually approved expense in tenant A, then verifies the positive bank credit is rejected as `BANK_LINE_NOT_EXPENSE` with no reconciliation row.
+- Attempts the same bypass directly against PostgreSQL; migration 055 must reject it with SQLSTATE `23514`.
+- Confirms no payment-evidence row or general-ledger journal entry is created by the bank import/reconciliation attempt.
+
+This test proves application/store tenant scoping and the migration-055 debit-only guard on a disposable PostgreSQL database. It does not prove an Interac provider adapter, provider settlement, or production behavior. The exact new PR head must complete CI before this test is marked verified.
+
+## PostgreSQL RLS status — not implemented / not verified
+
+A source review of the current migrations and application did not find `ENABLE ROW LEVEL SECURITY` or `CREATE POLICY` declarations for the tenant tables. The existing controls are explicit `business_id` predicates in store queries, tenant-scoped composite foreign keys, OWNER-session verification, a heuristic static SQL scope guard (`tests/tenant-scope-static.test.js`), and a runtime role that is configured without `BYPASSRLS`. These are application-enforced tenant boundaries, not PostgreSQL Row-Level Security. A role attribute of `rolbypassrls=false` does not enable RLS.
+
+Do not report RLS as enabled or certified. If database-enforced RLS is required, design and review a separate migration and safe transaction-local tenant-context contract, then test missing context, pool reuse, cross-tenant reads/writes, runtime-role behavior and owner/migrator separation on disposable PostgreSQL. No RLS migration is included in this PR.
+
+## Existing refund regression boundary
+
+The main-branch integration suite `tests/payment-evidence-store.integration.test.js` already covers synthetic-only payment evidence, duplicate event replay, transaction-ID reuse conflicts, missing refund parent rejection, same-invoice/provider refund lineage, partial refunds, overpayment and `REFUND_EXCEEDS_PAYMENTS` projection, cross-invoice and refund-to-refund database rejection, tenant-scoped reads, and append-only update/delete rejection. This is evidence-ledger testing with a synthetic processor; it does not execute a refund and is not an Interac integration. Interac refund/reversal handling remains blocked on the selected bank rail's contract, stable identifiers, finality and event semantics.

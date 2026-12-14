@@ -110,3 +110,11 @@ PR #316 est OPEN/DRAFT au HEAD \`adbf420ca5c0fad2f6232ab339a78c496730e981\`. Sur
 Inventaire statique : 58 tables avec `business_id`; SELECT runtime sur 56 tables + 2 vues; les deux tables MFA recovery sont exclues des grants. Aucune activation/policy RLS dans 001–060. Les deux vues n'ont pas `security_invoker=true`. PR #318 ajoute le helper transaction-local pour les deux stores de synthèse et les tests sur PostgreSQL jetable; les autres stores/jobs restent à convertir. Voir [l'inventaire détaillé](RLS_TENANT_RELATION_INVENTORY_2026-12-14.md).
 
 **LIVE : NO-GO.** Dernière sonde planifiée connue : run 49207464800/job 151471954048, HTTP_503 à 07:34:24Z après validation TLS; route /health ou /ready et origine proxy/application inconnues; SHA servi non prouvé. PostgreSQL dédié Coolify, ledger réel 001–060, privilèges, backup/restore, OWNER/MFA et E2E restent non certifiés. Aucun adaptateur Interac ni contrat/rail bancaire/sandbox approuvé. Aucun accès DB de production, merge, déploiement, migration, paiement, remboursement, émission, email, achat ou reset n'a eu lieu.
+
+## Actualisation CI exacte — 2026-12-14 04:42 EST
+
+PR #318 RLS prep : HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd`, OPEN/DRAFT, 4/4 PR + 4/4 push SUCCESS. Node20/22 : `npm run check` SUCCESS; `npm test` 737 total / 736 pass / 0 fail / 1 skip. Le test A→B→A/rollback sur PostgreSQL jetable est exécuté et PASS; les deux tests négatifs de lecture interentreprises des vues sont dans les suites intégrées. Backup/restore synthétique : 59 tables / 900 lignes, SHA-256 `d2858e034d8258265e3eb9ebad7116e231b417e8112bd9ca80fffa9c7df4ad61`.
+
+Runs PR : `49256380300`, `49256380262`, `49256380374`, `49256380305`. Runs push : `49256348769`, `49256348891`, `49256348921`, `49256348925`. Main n'a pas bougé; #318 n'est pas fusionnée. Cette CI reste entièrement synthétique.
+
+La dernière sonde de production connue reste HTTP_503 après validation TLS; la route et l'origine ne sont pas identifiées. La lecture directe Web de /health et /ready est inaccessible. Aucun SHA servi, ledger PostgreSQL réel, privilèges runtime effectifs ou backup/restore production n'est prouvé. RLS reste désactivée; les vues ne sont pas encore `security_invoker`; aucun adaptateur Interac/contrat/sandbox n'est attesté. NO-GO.

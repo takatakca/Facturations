@@ -248,3 +248,9 @@ Périmètre strict : `takatakca/Facturations`. Main `f5d6f0302686dcbcd67dbb57a15
 - LIVE : HTTP_503 sur la dernière sonde connue; route/origine/SHA servi inconnus. Coolify/PostgreSQL/ledger/backup/restore/OWNER/MFA restent des gestes opérateur.
 
 Prochaine suite indépendante : attendre la CI exacte #318; compléter la matrice `module → relation → opération → tenant source → rôle → transaction` sur les 58 tables; préparer le futur design des vues invoker-safe et des politiques sans migration active. Opérateur : inspection READ-ONLY Coolify/DB dédiée et preuves 001–060/backup-restore. Propriétaire : confirmer institution, rail Interac, contrat, sandbox, identifiants et statut terminal. Aucun merge, déploiement, migration, paiement, remboursement, facture ou envoi externe.
+
+## Delta CI PR #318 — 14 décembre 2026, 04:42 HNE
+
+PR #318 HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd` : 4/4 PR + 4/4 push SUCCESS. Node20/22 : 737 tests, 736 pass, 0 fail, 1 skip; `npm run check` et backup/restore jetable SUCCESS. Le test A→B→A/rollback a été exécuté sur PostgreSQL jetable; tests négatifs des deux vues PASS. Backup synthétique : 59 tables / 900 lignes, SHA-256 `d2858e034d8258265e3eb9ebad7116e231b417e8112bd9ca80fffa9c7df4ad61`.
+
+Prochaine action : revalider les 8 workflows de la nouvelle tête PR #316 créée par ce delta documentaire. Ne pas fusionner #318 ni #316 sans revue indépendante. Le travail RLS complet exige encore l'inventaire module→table→opération→tenant→rôle→transaction pour toutes les 58 tables, les vues invoker-safe, les fonctions/triggers et les jobs. Aucun RLS live n'est certifié.

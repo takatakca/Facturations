@@ -4,7 +4,7 @@
 
 | Priorité | Travail | État | Prochaine action |
 | --- | --- | --- | --- |
-| P1 | Préparation RLS tenant/vues | [PR #318](https://github.com/takatakca/Facturations/pull/318), OPEN/DRAFT, HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd`; CI PR en file/en cours, push en cours | Revalider les 8 workflows exact-head; revue sécurité; convertir tous les stores/jobs avant migration 061 |
+| P1 | Préparation RLS tenant/vues | [PR #318](https://github.com/takatakca/Facturations/pull/318), OPEN/DRAFT, HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd`; CI 4/4 PR + 4/4 push SUCCESS; 737 tests (736 pass, 0 fail, 1 skip) | Revalider les 8 workflows exact-head; revue sécurité; convertir tous les stores/jobs avant migration 061 |
 | P0 | Certification Facturations LIVE | [Issue #184](https://github.com/takatakca/Facturations/issues/184), NO-GO | Opérateur : Coolify/DB en lecture seule, SHA/TLS/health/ready, ledger 001–060, privilèges et backup/restore |
 | P1 | Adaptateur Interac | Bloqué contrat/rail/mandat | Propriétaire confirme institution, rail/API/version, sandbox, événement authentifié et statut terminal; aucun appel réel |
 | P1 | Remboursements Interac | Non spécifiables sans contrat fournisseur | Définir idempotence, partials, reversals et finalité après réception du contrat |

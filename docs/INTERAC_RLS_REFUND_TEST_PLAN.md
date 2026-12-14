@@ -234,3 +234,16 @@ Les vues `facturations_email_provider_evidence_summary` (021) et `facturations_p
 La PR [#318](https://github.com/takatakca/Facturations/pull/318), OPEN/DRAFT, HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd`, ajoute `withTenantTransaction` et déplace uniquement les deux lectures de synthèse sur un même client transactionnel : `BEGIN` → `set_config('app.business_id', tenant, true)` → SELECT avec prédicat explicite `business_id` → COMMIT/ROLLBACK. Elle ajoute tests unitaires, test PostgreSQL jetable A→B→A/rollback, tests négatifs interentreprises des deux vues et inventaire statique. À ce relevé, les quatre workflows PR sont QUEUED/IN_PROGRESS et les quatre workflows push IN_PROGRESS; **aucun résultat CI terminal n'est revendiqué**.
 
 Ce travail ne crée aucune migration 061 et n'active pas RLS. Il ne convertit pas les autres stores, scripts, jobs, fonctions, triggers ou chemins de téléchargement. Le GUC est une défense en profondeur contre les oublis de filtre, pas une défense contre une injection SQL arbitraire ou un rôle runtime compromis. Ne pas fusionner avant revue indépendante et CI exacte du HEAD; ne pas appliquer de SQL à la base de production.
+
+## 7.8 CI exacte de la préparation RLS — PR #318 — 14 décembre 2026, 04:42 HNE
+
+Le HEAD exact de [PR #318](https://github.com/takatakca/Facturations/pull/318), `f9525178a57a0ee1002848a27198b47cf2bb82dd`, a maintenant **4/4 workflows pull_request SUCCESS et 4/4 workflows push SUCCESS** :
+
+- Pull request : Wave/tests `49256380300`; Chromium editor `49256380262`; MFA/PostgreSQL `49256380374`; runtime DB least privilege `49256380305`.
+- Push : runtime DB `49256348769`; Chromium editor `49256348891`; MFA/PostgreSQL `49256348921`; Wave/tests `49256348925`.
+- Node 20 job `151538997511` et Node 22 job `151538998136` : npm ci, npm audit, integrity lock, DB jetable, `npm run check`, validation des docs et `npm test` tous SUCCESS.
+- Sur chacun des deux runtimes : **737 tests, 736 pass, 0 fail, 1 skip**. Les tests inventaire 58 tables, grants 56+2, clés tenant des vues, garde RLS-off, helper transaction-local, même client, rollback et séquence A→B→A sont PASS; le test PostgreSQL A→B→A a été exécuté, pas ignoré.
+- Backup/restore PostgreSQL jetable : **59 tables / 900 lignes**, SHA-256 `d2858e034d8258265e3eb9ebad7116e231b417e8112bd9ca80fffa9c7df4ad61`. Preuve synthétique CI seulement, pas la sauvegarde de production.
+- Runtime least-privilege, MFA/PostgreSQL et les deux tests Chromium sont également SUCCESS.
+
+Cette CI valide le code et les tests isolés, **pas** l'activation RLS ni l'état Coolify/production. #318 reste OPEN/DRAFT, non fusionnée. Le dernier HEAD #316 `2f7cc04c91b8bbde2a13cea68ef08535976d8c1c` a ses propres workflows en cours; le commit de cette actualisation documentaire créera un nouveau HEAD qui devra être revalidé.

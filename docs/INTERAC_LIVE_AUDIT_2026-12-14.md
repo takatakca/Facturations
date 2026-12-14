@@ -171,3 +171,9 @@ L'audit statique complet des migrations 001–060 sur main `f5d6f0302686dcbcd67d
 Les deux vues de synthèse conservent le tenant dans les clés, mais n'ont pas `security_invoker=true`. La PR [#318](https://github.com/takatakca/Facturations/pull/318) prépare le contexte `app.business_id` transaction-local pour les deux stores de lecture et ajoute tests A→B→A, rollback et refus de lecture interentreprises. HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd`, OPEN/DRAFT; CI exacte encore QUEUED/IN_PROGRESS au relevé. Aucun RLS réel n'est prouvé.
 
 Aucune base Supabase ou PostgreSQL de production n'a été interrogée. Le périmètre Facturations reste la PostgreSQL dédiée Coolify; l'opérateur doit prouver la version, le registre appliqué 001–060, les rôles, les vues et le backup/restore. Le dernier probe public connu reste HTTP 503 après validation TLS, route et origine inconnues. Aucun adaptateur Interac, contrat bancaire, sandbox ou événement final fournisseur n'est attesté. NO-GO / NOT LIVE-CERTIFIED.
+
+## Addendum CI exact-head #318 — 14 décembre 2026, 04:42 HNE
+
+PR #318 HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd` : 4/4 workflows PR + 4/4 push SUCCESS. Node 20 et Node 22 exécutent `npm run check` et `npm test` : 737 tests, 736 pass, 0 fail, 1 skip chacun. Les nouveaux tests tenant-inventory, vues, helper transaction-local et A→B→A/rollback sont PASS; le test PostgreSQL jetable A→B→A a réellement tourné. Backup/restore CI synthétique : 59 tables, 900 lignes, SHA-256 `d2858e034d8258265e3eb9ebad7116e231b417e8112bd9ca80fffa9c7df4ad61`. PR #318 demeure OPEN/DRAFT; aucune migration ni opération production.
+
+La nouvelle tête documentaire #316 doit encore passer ses huit workflows exact-head. Les GET Web directs /health et /ready restent inaccessibles depuis cette session; la dernière sonde GitHub connue est HTTP_503 après validation TLS, sans route/origine/SHA servi déterminés.

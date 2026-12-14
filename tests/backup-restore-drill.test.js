@@ -43,18 +43,22 @@ test('backup drill accepts only the exact disposable localhost database',()=>{
   }
 });
 
-test('backup/restore drill refuses execution without a complete GitHub Actions CI context', () => {
-  assert.throws(() => requireGithubActionsContext({}), /verified GitHub Actions CI context/);
-  assert.throws(() => requireGithubActionsContext({
-    GITHUB_ACTIONS: 'true', CI: 'true', GITHUB_RUN_ID: '123',
-  }), /verified GitHub Actions CI context/);
-  assert.doesNotThrow(() => requireGithubActionsContext({
+test('backup/restore drill refuses execution outside the Facturations ci.yml test job', () => {
+  const base = {
     GITHUB_ACTIONS: 'true',
     CI: 'true',
     GITHUB_RUN_ID: '123',
-    GITHUB_WORKFLOW: 'Wave connector and draft tests',
-    GITHUB_JOB: 'test (20)',
-  }));
+    GITHUB_REPOSITORY: 'takatakca/Facturations',
+    GITHUB_WORKFLOW_REF: 'takatakca/Facturations/.github/workflows/ci.yml@refs/heads/main',
+    GITHUB_JOB: 'test',
+    GITHUB_EVENT_NAME: 'push',
+  };
+  assert.throws(() => requireGithubActionsContext({}), /Facturations ci.yml test job/);
+  assert.throws(() => requireGithubActionsContext({ ...base, GITHUB_REPOSITORY: 'other/repo' }), /Facturations ci.yml test job/);
+  assert.throws(() => requireGithubActionsContext({ ...base, GITHUB_WORKFLOW_REF: 'takatakca/Facturations/.github/workflows/other.yml@refs/heads/main' }), /Facturations ci.yml test job/);
+  assert.throws(() => requireGithubActionsContext({ ...base, GITHUB_JOB: 'other' }), /Facturations ci.yml test job/);
+  assert.throws(() => requireGithubActionsContext({ ...base, GITHUB_EVENT_NAME: 'workflow_dispatch' }), /Facturations ci.yml test job/);
+  assert.doesNotThrow(() => requireGithubActionsContext(base));
 });
 
 test('the encrypted dump rejects a changed archive, tag or key before restore', () => {

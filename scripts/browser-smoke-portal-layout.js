@@ -1,8 +1,8 @@
 'use strict';
 
 // Render only local, synthetic HTML. No cookies, live accounts, network or database.
-const { spawnSync } = require('node:child_process');
-const { mkdtempSync, writeFileSync, rmSync } = require('node:fs');
+const { spawn, spawnSync } = require('node:child_process');
+const { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { pathToFileURL } = require('node:url');
@@ -83,6 +83,111 @@ addEventListener('load', () => {
   document.body.textContent = failures.length ? 'FAIL ' + failures.join(' ') : 'PASS ' + document.querySelectorAll('iframe').length;
 });
 </script>`;
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+async function waitForDevToolsPort(profile) {
+  const file = join(profile, 'DevToolsActivePort');
+  for (let i = 0; i < 200; i++) {
+    if (existsSync(file)) {
+      const [port] = readFileSync(file, 'utf8').trim().split(/\r?\n/);
+      if (/^\d+$/.test(port)) return Number(port);
+    }
+    await sleep(50);
+  }
+  throw new Error('Chrome DevTools port did not become available');
+}
+async function cdpPage(binary, html, label) {
+  const dir = mkdtempSync(join(tmpdir(), 'facturations-keyboard-'));
+  const profile = join(dir, 'profile');
+  const path = join(dir, label + '.html');
+  writeFileSync(path, html);
+  const child = spawn(binary, [
+    '--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--disable-extensions',
+    '--disable-background-networking','--no-first-run','--no-default-browser-check',
+    '--remote-debugging-port=0','--user-data-dir=' + profile,pathToFileURL(path).href,
+  ], { stdio: ['ignore','ignore','ignore'] });
+  const kill = () => { if (!child.killed) child.kill('SIGKILL'); };
+  try {
+    const port = await waitForDevToolsPort(profile);
+    let targets = [];
+    for (let i = 0; i < 100; i++) {
+      targets = await fetch('http://127.0.0.1:' + port + '/json/list').then(r => r.json());
+      if (targets.some(t => t.type === 'page' && t.url.startsWith('file:'))) break;
+      await sleep(50);
+    }
+    const target = targets.find(t => t.type === 'page' && t.url.startsWith('file:'));
+    if (!target?.webSocketDebuggerUrl) throw new Error('Chrome page target unavailable for keyboard smoke');
+    const ws = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(new Error('CDP WebSocket timeout')),5000);
+      ws.addEventListener('open',()=>{clearTimeout(timer);resolve();},{once:true});
+      ws.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('CDP WebSocket error'));},{once:true});
+    });
+    let next=1;
+    const pending=new Map();
+    ws.addEventListener('message',event=>{
+      const msg=JSON.parse(event.data);
+      if (!msg.id || !pending.has(msg.id)) return;
+      const {resolve,reject}=pending.get(msg.id); pending.delete(msg.id);
+      if (msg.error) reject(new Error(msg.error.message)); else resolve(msg.result||{});
+    });
+    const send=(method,params={})=>new Promise((resolve,reject)=>{
+      const id=next++;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));
+    });
+    const evaluate=async expression=>{
+      const out=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+      if (out.exceptionDetails) throw new Error('Runtime evaluation failed in keyboard smoke');
+      return out.result?.value;
+    };
+    await send('Page.bringToFront');
+    for (let i=0;i<100;i++) {
+      if (await evaluate('document.readyState === "complete"')) break;
+      await sleep(25);
+    }
+    const expected=await evaluate(`(() => {
+      const nodes=[...document.querySelectorAll('a[href],button,input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),summary')];
+      return nodes.filter(el => {
+        const s=getComputedStyle(el),r=el.getBoundingClientRect();
+        return s.visibility!=='hidden' && s.display!=='none' && r.width>0 && r.height>0;
+      }).map((el,index)=>{el.dataset.focusSmoke=String(index);return {index,tag:el.tagName,name:el.getAttribute('name')||'',text:(el.textContent||'').trim().slice(0,80)};});
+    })()`);
+    if (!Array.isArray(expected) || expected.length < 3) throw new Error(label + ': too few keyboard focus targets');
+    await evaluate('document.activeElement && document.activeElement.blur()');
+    for (const item of expected) {
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,nativeVirtualKeyCode:9});
+      await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,nativeVirtualKeyCode:9});
+      const actual=await evaluate(`(() => {
+        const el=document.activeElement;
+        const s=getComputedStyle(el);
+        return {id:el?.dataset?.focusSmoke ?? null,outlineStyle:s.outlineStyle,outlineWidth:s.outlineWidth};
+      })()`);
+      if (actual.id !== String(item.index)) throw new Error(label + ': native Tab order mismatch at ' + item.index);
+      if (actual.outlineStyle === 'none' || parseFloat(actual.outlineWidth) < 2) {
+        throw new Error(label + ': keyboard focus indicator missing at ' + item.index);
+      }
+    }
+    ws.close();
+    return expected.length;
+  } finally {
+    kill();
+    await Promise.race([
+      new Promise(resolve=>child.once('close',resolve)),
+      sleep(1000),
+    ]);
+    rmSync(dir,{recursive:true,force:true});
+  }
+}
+async function checkKeyboardFocus(binary) {
+  const portal=renderList([invoice],'fr');
+  const bank=renderBankPage({data:bankData,lang:'fr',csrf:'C'.repeat(43),
+    importSummary:{accepted:3,rejected:1,persisted:2},duplicate:false});
+  const portalCount=await cdpPage(binary,portal,'portal-list');
+  const bankCount=await cdpPage(binary,bank,'banking');
+  console.log('PASS: native Chromium Tab order and visible keyboard focus ('+portalCount+' portal targets, '+bankCount+' banking targets)');
+}
+
 function checkPortalLayout(binary) {
   const dir = mkdtempSync(join(tmpdir(), 'facturations-portal-'));
   try {
@@ -103,4 +208,4 @@ function checkPortalLayout(binary) {
 }
 
 if (require.main === module) checkPortalLayout(process.env.CHROME_BIN || 'chromium');
-module.exports = { checkPortalLayout };
+module.exports = { checkPortalLayout, checkKeyboardFocus };

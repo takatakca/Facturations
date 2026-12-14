@@ -1,5 +1,32 @@
 # Facturations — File des tâches
 
+## TRIAGE PRIORITAIRE — 14 décembre 2026 (remplace les priorités historiques ci-dessous)
+
+### P0 — blocage LIVE (aucune action destructive autorisée)
+
+1. **Identifier le HTTP 503 sans toucher au déploiement.** Preuve de référence : run programmé [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), job `151471954048`, erreur exacte `PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=HTTP_503` à `2026-12-14T07:34:24.569Z`, après validation TLS. Route et origine proxy/application inconnues. Opérateur : inspection READ-ONLY de Host/SNI, règles proxy, route `/health` et `/ready`, conteneur/image/digest, SHA servi, ID/horodatage et logs du déploiement. **Ne pas redémarrer ni redéployer sur le seul 503.**
+2. **Établir l'état réel du PostgreSQL dédié** : confirmer de façon READ-ONLY que la ressource est exclusivement Facturations; relever le registre 001–060, l'inventaire et les privilèges runtime. Aucun accès DB de production n'est disponible ici. Le verrou 001–060 est seulement un état du dépôt.
+3. **Établir la résilience réelle** : fournir preuve de sauvegarde chiffrée et restauration isolée, volume/coffre/clés et procédure de récupération; ne pas exécuter de migration ni toucher aux données clients dans cette reprise.
+4. **Après diagnostic et autorisation distincte** : run de preuve HTTPS strict sur le SHA autorisé, OWNER+MFA en staging, parcours authentifié E2E, sécurité mobile/accessibilité, validation fiscale/comptable et Loi 25. La production reste NO-GO jusqu'à toutes les preuves.
+
+### État GitHub / CI vérifié
+
+- `main` = `f5d6f0302686dcbcd67dbb57a150359bf9735703`; 4 workflows push récents SUCCESS : Node 20/22 (run `49231817591`), Chromium (`49231817595`), MFA/PostgreSQL isolé (`49231817598`), privilèges runtime (`49231817652`). Cela ne prouve ni la révision servie ni la base de production.
+- [#314](https://github.com/takatakca/Facturations/pull/314) — OPEN/DRAFT, HEAD `de45978dfd1b6919c9f3036bbc6dad6dd9390ce6`; 5 workflows PR conclus SUCCESS, mais job `public-https-and-readiness` SKIPPED sur `pull_request`; seul le test de régression est exécuté. La sonde planifiée sur main reste HTTP 503.
+- [#315](https://github.com/takatakca/Facturations/pull/315) — OPEN/DRAFT, HEAD contrôlé `30c0636624b2a662d352d6bf4514830271b1bc1a`; 4/4 workflows PR SUCCESS, tests de calcul seulement.
+- [#316](https://github.com/takatakca/Facturations/pull/316) — OPEN/DRAFT, branche documentaire `docs/facturations-interac-live-audit-20261214`. Cette reprise a ajouté la section LIVE à `docs/AGENT_HANDOFF.md`; son HEAD change à chaque commit. Après publication de la présente file, relire le HEAD courant et suivre **tous** les workflows PR + push de ce SHA jusqu'à une conclusion; les checks d'un SHA plus ancien ne sont pas transférables.
+- [#317](https://github.com/takatakca/Facturations/pull/317) — OPEN/DRAFT, HEAD contrôlé `0691b17c886bd47b9528ab65ebf88de2afff78d9`; 4/4 workflows PR SUCCESS, tests synthétiques d'import/crédit bancaire uniquement. Aucun rail bancaire, paiement ou comptabilisation live n'est autorisé.
+- #309 PDF v3, #310 récurrences, #311/#312 diagnostics PostgreSQL, #313 runbook Coolify et #305/#306/#307/#308 restent des PR brouillon distinctes; préserver leurs branches et revues. Aucun merge ou « ready » automatique.
+
+### Décisions et limites de cette reprise
+
+- Le dépôt verrouille 60 migrations; leur application live, le rôle runtime réel, le backup/restore, l'image Coolify et le SHA servi restent non prouvés.
+- Google Drive : `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`; aucun connecteur Drive n'est présent dans cette session. Aucune synchronisation n'est déclarée.
+- Ne pas fusionner les PR en attente sans décision/revue humaine propriétaire exigée par le projet. Ne pas créer une PR concurrente pour les notes : utiliser la branche #316 existante et préserver les commits parallèles.
+- Aucun email, achat, paiement, remboursement, facture, commande, appel bancaire, déploiement, redémarrage, migration, écriture de production, secret ou changement DNS.
+
+---
+
 ## ÉTAT FACTUEL VÉRIFIÉ — 6 décembre 2026 (GPT-6 / Facturations uniquement)
 
 - `main` protégée : **`b571a1a08a94c809778d73355556daff81fbb364`**. [PR #181](https://github.com/takatakca/Facturations/pull/181) catalogue de produits/services, migration 047, **fusionnée** au SHA `950baeb458308c4addd02f190439ba181e59a3b3`; 10/10 contrôles du commit de fusion réussis. [PR #183](https://github.com/takatakca/Facturations/pull/183) durcit `/ready` contre l'absence des tables/permissions, **fusionnée** au SHA `b571a1a08a94c809778d73355556daff81fbb364`; 10/10 contrôles sur le HEAD de la PR réussis, contrôles du commit de fusion à relever séparément.

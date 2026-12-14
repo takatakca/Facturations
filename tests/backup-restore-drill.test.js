@@ -13,6 +13,7 @@ const {
   withRestoreDatabase,
   sealDump,
   openDump,
+  requireGithubActionsContext,
 }=require('../scripts/backup-restore-drill');
 
 test('backup drill accepts only the exact disposable localhost database',()=>{
@@ -40,6 +41,20 @@ test('backup drill accepts only the exact disposable localhost database',()=>{
   ]){
     assert.throws(()=>validateTestDatabaseUrl(invalid));
   }
+});
+
+test('backup/restore drill refuses execution without a complete GitHub Actions CI context', () => {
+  assert.throws(() => requireGithubActionsContext({}), /verified GitHub Actions CI context/);
+  assert.throws(() => requireGithubActionsContext({
+    GITHUB_ACTIONS: 'true', CI: 'true', GITHUB_RUN_ID: '123',
+  }), /verified GitHub Actions CI context/);
+  assert.doesNotThrow(() => requireGithubActionsContext({
+    GITHUB_ACTIONS: 'true',
+    CI: 'true',
+    GITHUB_RUN_ID: '123',
+    GITHUB_WORKFLOW: 'Wave connector and draft tests',
+    GITHUB_JOB: 'test (20)',
+  }));
 });
 
 test('the encrypted dump rejects a changed archive, tag or key before restore', () => {

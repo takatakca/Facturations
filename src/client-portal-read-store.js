@@ -59,7 +59,6 @@ function invoiceResult(row){
   }
   return Object.freeze({
     issuedInvoiceId:row.issued_invoice_id,
-    qualifiedDocumentId:row.qualified_document_id,
     officialInvoiceNumber:row.official_invoice_number,
     invoiceDate:snapshot.invoiceDate,
     dueDate:snapshot.dueDate,
@@ -88,7 +87,6 @@ function listInvoiceResult(row){
     dueDate:row.due_date,
     currency:row.currency,
     totalCents:money(row.total_cents,'INVALID_PORTAL_INVOICE_TOTAL'),
-    qualifiedDocumentSha256:row.qualified_document_sha256,
     publishedAt,
     payment:paymentResult(row),
   });
@@ -157,7 +155,7 @@ function createClientPortalReadStore({pool,businessId,authStore}={}){
     const session=await sessionOf(input.sessionToken);
     const cursor=decodeCursor(input.cursor);
     const listSelect=
-      'SELECT p.id AS publication_id,p.issued_invoice_id,p.qualified_document_id,p.qualified_document_sha256,p.authorized_at,'+
+      'SELECT p.id AS publication_id,p.issued_invoice_id,p.authorized_at,'+
       "i.official_invoice_number,i.issued_snapshot->>'invoiceDate' AS invoice_date,"+
       "i.issued_snapshot->>'dueDate' AS due_date,i.issued_snapshot->>'currency' AS currency,"+
       "i.issued_snapshot->>'totalCents' AS total_cents,"+

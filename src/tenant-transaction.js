@@ -20,6 +20,7 @@ async function withTenantTransaction(pool, businessId, work) {
   const tenant = validateBusinessId(businessId);
   const client = await pool.connect();
   let begun = false;
+  let commitAttempted = false;
   let releaseError = null;
   try {
     await client.query('BEGIN');
@@ -32,10 +33,14 @@ async function withTenantTransaction(pool, businessId, work) {
       throw new Error('TENANT_CONTEXT_NOT_ESTABLISHED');
     }
     const result = await work(client);
+    commitAttempted = true;
     await client.query('COMMIT');
     begun = false;
     return result;
   } catch (error) {
+    // BEGIN or COMMIT may have reached PostgreSQL even when its response
+    // was lost. Never recycle such a connection or retry the callback.
+    if (!begun || commitAttempted) releaseError = error;
     if (begun) {
       try {
         await client.query('ROLLBACK');

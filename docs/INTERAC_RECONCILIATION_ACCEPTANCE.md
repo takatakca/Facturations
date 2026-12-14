@@ -1,0 +1,53 @@
+# Interac reconciliation — acceptance specification (pre-implementation)
+
+Status: design/test contract only. No Interac adapter, webhook, API call, migration, invoice status transition, payment event, or production write is implemented by this document.
+
+## Supported rails must remain distinct
+- Interac Business Request Money and an institution's Instant Payments API are separate products/contracts. Do not infer that access to one grants access to the other.
+- No provider or rail is selected. Implementation is blocked until the owner supplies/approves the institution, product, mandate/contract, API version, sandbox, production onboarding and documented event semantics.
+- If BMO Instant Payments is later selected, model its documented statuses explicitly: ACTC (initial validation) and ACSP (settlement in progress) are non-terminal; ACCC is the documented beneficiary-credit terminal status. Do not generalize these codes to another provider without its contract.
+
+## Evidence required before a transaction can be considered settled
+1. Authenticated provider provenance (approved OAuth/mTLS or signed callback per the selected contract; validate issuer, audience, signature/certificate, timestamp and replay window).
+2. Stable immutable provider transaction identifier. If the provider does not expose one, automatic reconciliation is disabled; a free-text memo or email subject is not a substitute.
+3. Provider account identity mapped to the exact Facturations tenant, without exposing bank account numbers in logs.
+4. Provider status mapped through a versioned allowlist; only the contract-defined terminal beneficiary-credit state can become settlement evidence.
+5. CAD currency, integer cents, exact positive amount, value/settlement date and the complete remittance/reference value as supplied by the provider.
+6. Payload hash and redacted evidence locator sufficient for audit/replay investigation; never store credentials or unredacted secrets.
+
+CSV/OFX imports, screenshots, email notifications, user-entered references and unverified statements remain evidence/candidates only. They must never create a payment event or set an invoice to PAID.
+
+## Matching and idempotency invariants
+- Scope every lookup and uniqueness rule by business/tenant.
+- Canonical idempotency key: (tenant_id, provider_id, provider_account_ref, provider_transaction_id). Enforce with a database unique constraint; do not rely only on a pre-insert SELECT.
+- Preserve the original provider reference byte-for-byte for audit; use a separately versioned normalized form for matching. Never silently trim, case-fold or discard significant characters.
+- A duplicate delivery of the same provider event returns the original receipt/result and creates no second payment, ledger entry or audit event that implies a second settlement.
+- Same idempotency key with a different amount, currency, beneficiary, invoice reference or payload identity is a conflict/quarantine, not an update.
+- Match only within the same tenant and exact invoice reference, CAD currency and amount. A fuzzy name/date/amount match may suggest a human review candidate but cannot settle an invoice.
+- Partial payments, overpayments, reversals, refunds and chargebacks require distinct explicit states and append-only compensating events. Never coerce them to full PAID.
+
+## Audit and state transition
+Append an immutable audit record for every received, verified, rejected, duplicate, matched, manually reviewed, settled, reversed or quarantined event. Record provider/rail/version, stable provider ID, tenant, invoice ID (if any), reference, amount/currency, provider status, evidence hash, event/received timestamps, verification outcome, actor/system identity, correlation/idempotency key and prior/new state. Redact bank credentials and personal account data.
+
+Only a verified terminal settlement event plus exact tenant/invoice/reference/currency/amount match may create a payment event, and only after separate owner-approved implementation and test gates. Keep raw bank evidence distinct from invoice/payment ledger entries.
+
+## Required isolated tests before any adapter exists
+1. Missing/blank/oversized/malformed provider transaction ID fails closed.
+2. Same event delivered twice sequentially and concurrently creates one receipt/payment/audit settlement.
+3. Same ID with changed amount, currency, beneficiary, reference or payload hash is quarantined and cannot overwrite the first event.
+4. Same provider ID under another tenant remains isolated; cross-tenant invoice/reference lookup is denied.
+5. ACTC and ACSP (or equivalent non-terminal provider statuses) never settle; terminal beneficiary-credit status may proceed only after all exact matches.
+6. Wrong invoice reference, amount by one cent, currency, beneficiary/account mapping or tenant blocks settlement.
+7. Positive bank credits remain bank evidence only; expense reconciliation rejects them and rolls back (covered in PR #317).
+8. Missing/unverified signature, wrong issuer/audience, expired timestamp, replay nonce, invalid certificate or revoked provider mapping is rejected.
+9. Duplicate webhook after timeout/retry returns the original result without a second ledger/payment event.
+10. Partial amount, overpayment, reversal, refund and out-of-order status transitions remain pending/review or append compensating events; no silent PAID.
+11. Audit records are append-only, tenant-scoped, redacted and include rejection/duplicate outcomes.
+12. Transaction rollback on any failed verification/match leaves invoice/payment/ledger state unchanged.
+
+## Current code boundary and next gate
+src/bank-import-store.js currently imports CSV/OFX using a SHA-256 whole-file fingerprint and per-line fingerprint; reconcile() is an expense-only workflow and explicitly rejects amount_cents >= 0 with BANK_LINE_NOT_EXPENSE. Its successful expense reconciliation returns ledgerPosted:false. This is not an Interac integration and must not be repurposed as one.
+
+Next engineering step after owner-approved provider contract: add provider-neutral receipt/event model and isolated PostgreSQL constraints/tests on a dedicated disposable database; keep invoice payment-state mutation separate and disabled until the owner approves the precise rail, terminal status mapping and end-to-end sandbox evidence.
+
+Safety: no merge, deployment, migration, provider call, email, invoice issuance, payment, refund, production database access or production write is authorized by this specification.

@@ -1,3 +1,29 @@
+## ACTUALISATION DE REPRISE — 14 décembre 2026, 17:51Z
+
+**État : NON FINALISÉ.** Mise à jour prioritaire; les historiques datés plus bas ne sont pas la preuve du statut public actuel.
+
+| Priorité | Travail / preuve | État vérifié | Prochaine action |
+| --- | --- | --- | --- |
+| P0 | HTTPS public de `facturations.bolon.ca` | Run planifié `49207464800`, job `151878926882`, 17:51:44.384Z : `/health` et `/ready` HTTP 200, TLS approuvé, SHA complet attendu/servi identique, `releaseShaVerified=true`. Un 503 antérieur `HOSTING_SITE_NOT_AVAILABLE` est historique, cause inconnue. | Suivre la prochaine preuve planifiée; opérateur lit Coolify en lecture seule pour déterminer la cause transitoire; aucun redémarrage/redéploiement à l'aveugle. |
+| P0 | Base dédiée / migrations / rôle runtime / sauvegarde | Lock du dépôt 001–060 seulement; aucun ledger prod, grants réels, backup chiffré ou restauration indépendante vérifiés. | Opérateur : relever version PG, ledger réel 60/60, rôle runtime et objets autorisés, preuve backup+restore isolée. Aucun `ops:prepare-db`, DDL, migration 061 ou write. |
+| P0 | Coolify / image et route hôte | Pas d'accès opérateur depuis cette session; Host/SNI, Maintenance Mode/fallback, image/digest/SHA, conteneur, healthcheck, port 3000, proxy et logs internes non inspectés. | Matt/opérateur fournit preuve READ-ONLY expurgée; ne pas conclure à un conteneur arrêté sur la seule page placeholder. |
+| P0 | Issue #184 — certification globale | Toujours OPEN. HTTP/readiness est vérifié ponctuellement, mais login, OWNER/MFA, isolation inter-tenant, émission/PDF et preuves de DB/récupération manquent. | Fermer uniquement les gates appuyées de preuves indépendantes; pas de déclaration 100% LIVE avant toutes les étapes du runbook. |
+| P0 | Drive/Git réconciliation #182 | OPEN; Drive est `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`; README reste 001–045, DEPLOYMENT 0/46. | Réactiver l'accès Drive par l'administrateur hors de cette session; ensuite rapprochement documentaire/migrations avec base réelle. Ne pas inventer d'état Drive. |
+| P1 | RLS / tenant isolation (#318) | OPEN/DRAFT, HEAD `482399481e204dd3cf07bad2ac0ddac37df9c59d`, 8/8 CI SUCCESS. Préparation seulement; RLS non activée, 26 stores restent à couvrir selon inventaire PR, deux vues sans `security_invoker=true`. | Revue sécurité, inventaire complet routes/jobs/scripts/triggers/fonctions; aucun SQL RLS ou migration production. |
+| P1 | Crédit bancaire / Interac (#317) | OPEN/DRAFT, HEAD `0ab8820eb3b97274ad3bc91cc0d703df6a13581a`, 8/8 CI SUCCESS sur données synthétiques; pas d'adaptateur/contrat bancaire ou Interac attesté. | Décision distincte du propriétaire sur institution/rail/contrat/sandbox; pas d'appel bancaire, import réel, paiement ou remboursement. |
+| P1 | Reçus/dépenses #187 | OPEN; flux complet/OCR/homologation réelle restent incomplets. | Continuer après disponibilité DB privée, sécurité stockage, conservation et revue fonctionnelle; aucune donnée client réelle pendant la préparation. |
+| P1 | Accessibilité, SEO et performance | Garde statique accessibility/CSP présente; pas de certification WCAG, test réel mobile/staging, score Lighthouse, TTFB/Core Web Vitals ni preuve SEO complète; robots/sitemap non trouvés dans l'arbre main. | Audit staging autorisé après disponibilité; mesurer séparément a11y, SEO crawlability et performance réelle. |
+| P1 | Politique de revue GitHub | Ruleset main actif, PR + status checks et fils résolus; `required_approving_review_count=0`. | Matt décide si au moins une revue indépendante doit être obligatoire; aucun réglage modifié. |
+
+### PR et SHA relus
+
+- `main` protégée : `f5d6f0302686dcbcd67dbb57a150359bf9735703`; CI push exacte la plus récente : `test (20)`, `test (22)`, Chromium editor, MFA/PostgreSQL isolé, runtime least privilege, tous SUCCESS (runs 49366429753 / 49366429172 / 49366429349 / 49366429444).
+- #316 HEAD `51148e9520cb031741248cbd39e2269417f168cb` : 4/4 PR + 4/4 push SUCCESS; #314 `c2ffa719ba15796b3f3b3f7953babab8ad736fd4` 6/6 + 4/4; #315 `30c0636624b2a662d352d6bf4514830271b1bc1a` 4/4 + 4/4; #317 `0ab8820eb3b97274ad3bc91cc0d703df6a13581a` 4/4 + 4/4; #318 `482399481e204dd3cf07bad2ac0ddac37df9c59d` 4/4 + 4/4. Garder ces PR en brouillon, sans merge, et revalider chaque nouveau HEAD.
+
+### Claim / sécurité
+
+29 cycles lecture seule avant cette mise à jour; aucun doublon de PR. Google Drive recherché avant audit et après écriture : désactivé par administrateur, aucune synchronisation. Aucune facture réelle, commande, paiement, remboursement, écritures DB, secrets, PII, modification Coolify/DNS, merge, déploiement, restart, courriel ou brouillon de courriel.
+
 ## Correctif de dernière revalidation — 2026-12-14, 13:44Z
 
 - La PR #318 a avancé après le relevé à 08:39 EST. Son HEAD courant est maintenant `482399481e204dd3cf07bad2ac0ddac37df9c59d` (updated `2026-12-14T13:44:19Z`), toujours OPEN/DRAFT. Sur ce SHA neuf : **4/4 workflows pull_request SUCCESS** (`49300227515`, `49300227571`, `49300227471`, `49300227490`) et **4/4 workflows push SUCCESS** (`49300218183`, `49300218275`, `49300218227`, `49300218184`). Le précédent échec OFX `TENANT_CONTEXT_NOT_ESTABLISHED` est confirmé historiquement sur l'ancien HEAD `a532e581...`; il ne décrit plus la tête actuelle.

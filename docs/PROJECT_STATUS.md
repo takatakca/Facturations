@@ -57,3 +57,20 @@ Après l'ajout des cinq fichiers/documentations de cette reprise, le HEAD couran
 ## Note de méthode — HEAD PR #316
 
 La branche documentaire a reçu plusieurs commits successifs pendant cette reprise. Les SHA `b88b7be5`, `e1e086db` et `562ae728` cités dans les relevés précédents sont des références historiques, pas une affirmation du HEAD courant après cette dernière correction. **La source de vérité pour le HEAD courant est le champ `head_sha` de PR #316**. Aucun résultat CI d'un SHA antérieur ne vaut pour un nouveau commit; le HEAD courant doit avoir ses propres checks PR et Push terminés avant toute affirmation.
+
+## Reprise indépendante — 2026-12-14 03:10 EST
+
+**NOT FINALIZED / NOT LIVE-CERTIFIED — NO-GO.** Main reste \`f5d6f0302686dcbcd67dbb57a150359bf9735703\`; les quatre derniers workflows push main sont SUCCESS, mais la sonde LIVE planifiée reste en échec HTTP_503.
+
+| PR | HEAD relu | CI PR | CI Push | Statut |
+|---|---|---:|---:|---|
+| #314 | \`de45978dfd1b6919c9f3036bbc6dad6dd9390ce6\` | 5/5 | 4/4 | OPEN/DRAFT; job public PR SKIPPED |
+| #315 | \`30c0636624b2a662d352d6bf4514830271b1bc1a\` | 4/4 | 4/4 | OPEN/DRAFT |
+| #316 | \`d6400130ab08cc54fb8c801c776ddcc60bbf500e\` | 4 QUEUED | 4 QUEUED | OPEN/DRAFT au relevé, avant les nouveaux commits documentaires |
+| #317 | \`0691b17c886bd47b9528ab65ebf88de2afff78d9\` | 4/4 | 4/4 | OPEN/DRAFT; tests bancaires synthétiques |
+
+Sonde planifiée : run 49207464800/job 151471954048, \`HTTP_503\` à 07:34:24Z après validation TLS; route \`/health\` ou \`/ready\` et origine proxy/application inconnues. Les GET Web des deux origines et de leurs endpoints restent inaccessibles. \`billing.takatak.ca\` est un alias à confirmer; \`facturations.bolon.ca\` reste l'origine canonique du dépôt.
+
+Aucun adaptateur Interac vérifié; le store de preuve reste Stripe-only, et les remboursements testés sont synthétiques. Aucun RLS n'est activé; le design doit couvrir les lectures \`pool.query\` avant toute migration. Le plan technique ajoute la frontière d'adaptateur, les tests de concurrence/refund, les contraintes de hash/idempotence, et la revue concurrentielle officielle QuickBooks/FreshBooks/Zoho.
+
+Prochaines actions : revalider les workflows PR + Push du nouveau HEAD #316 après les commits documentaires; inspection opérateur READ-ONLY Host/SNI/proxy/Coolify/SHA/TLS/PostgreSQL/backup; confirmation propriétaire du rail, contrat, sandbox, finalité et remboursements; tests synthétiques concurrents et conception RLS avant implémentation. Aucun merge, déploiement, migration, redémarrage, écriture DB, appel bancaire, paiement/refund, courriel, achat, reset ou déconnexion; inntime.ca intact.

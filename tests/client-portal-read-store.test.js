@@ -94,6 +94,8 @@ test('portal invoice financial and proof enums fail closed when storage is outsi
     {proof_scope:'VERIFIED_PROVIDER_PRESENT',has_verified_provider_evidence:false},
     {proof_scope:'NONE',has_verified_provider_evidence:true},
     {proof_scope:'SYNTHETIC_ONLY',has_verified_provider_evidence:true},
+    {financial_state:'NO_EVIDENCE',proof_scope:'SYNTHETIC_ONLY',has_verified_provider_evidence:false},
+    {financial_state:'UNPAID',proof_scope:'NONE',has_verified_provider_evidence:false},
   ]){
     const store=storeWithRow(invoiceRow(changes));
     await assert.rejects(
@@ -107,10 +109,15 @@ test('portal invoice financial and proof enums fail closed when storage is outsi
 
 test('portal invoice accepts each supported financial state with a coherent proof state',async()=>{
   for(const financialState of ['NO_EVIDENCE','UNPAID','PARTIALLY_PAID','PAID','OVERPAID','FULLY_REFUNDED','REFUND_EXCEEDS_PAYMENTS']){
-    const store=storeWithRow(invoiceRow({financial_state:financialState}));
+    const noEvidence=financialState==='NO_EVIDENCE';
+    const store=storeWithRow(invoiceRow({
+      financial_state:financialState,
+      proof_scope:noEvidence?'NONE':'SYNTHETIC_ONLY',
+      has_verified_provider_evidence:false,
+    }));
     const invoice=await store.getInvoice({sessionToken:SESSION,issuedInvoiceId:'33333333-3333-4333-8333-333333333333'});
     assert.equal(invoice.payment.financialState,financialState);
-    assert.equal(invoice.payment.proofScope,'NONE');
+    assert.equal(invoice.payment.proofScope,noEvidence?'NONE':'SYNTHETIC_ONLY');
     assert.equal(invoice.payment.externallyVerified,false);
   }
   const verified=storeWithRow(invoiceRow({financial_state:'PAID',proof_scope:'VERIFIED_PROVIDER_PRESENT',has_verified_provider_evidence:true}));

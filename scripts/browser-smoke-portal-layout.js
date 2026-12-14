@@ -107,8 +107,16 @@ async function cdpPage(binary, html, label) {
     '--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--disable-extensions',
     '--disable-background-networking','--no-first-run','--no-default-browser-check',
     '--remote-debugging-port=0','--user-data-dir=' + profile,pathToFileURL(path).href,
-  ], { stdio: ['ignore','ignore','ignore'] });
-  const kill = () => { if (!child.killed) child.kill('SIGKILL'); };
+  ], { stdio: ['ignore','ignore','ignore'], detached: process.platform !== 'win32' });
+  const kill = () => {
+    if (!child.pid) return;
+    try {
+      if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL');
+      else child.kill('SIGKILL');
+    } catch (error) {
+      if (error.code !== 'ESRCH') throw error;
+    }
+  };
   try {
     const port = await waitForDevToolsPort(profile);
     let targets = [];

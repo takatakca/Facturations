@@ -23,7 +23,7 @@ Ne pas modifier ou réécrire les migrations 016 ou 043, leurs empreintes, ni le
 
 ### 1. Sélection immuable à la première matérialisation
 
-- Le premier archivage choisit exactement un render_version et une render_language pour la facture.
+- Pour une nouvelle archive v3, le premier archivage choisit exactement un render_version et une render_language. Les archives v1/v2 historiques conservent leurs métadonnées actuelles, y compris l’absence éventuelle de langue persistée; aucune langue n’est inférée ni ajoutée rétroactivement.
 - Pour v3, render_version doit être exactement invoice-pdf-v3-issuer-winansi et render_language exactement fr, en ou es.
 - Une reprise idempotente avec la même facture, liaison, profil, version, langue et contenu retourne la même archive et le même identifiant.
 - Une reprise qui demande une autre version, une autre langue, un autre profil, un autre document source ou des octets différents retourne un conflit fermé. Elle ne remplace pas le document déjà archivé.

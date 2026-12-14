@@ -221,3 +221,16 @@ Recherche GitHub au main \`f5d6f0302686dcbcd67dbb57a150359bf9735703\` :
 - Étape préalable à toute migration : bâtir une matrice \`module → relation → opération SELECT/INSERT/UPDATE/DELETE → tenant source → rôle → transaction\`; couvrir aussi les scripts, les jobs, les vues, les fonctions et les chemins de readiness. Refuser l'activation si une requête tenant reste sur un client hors contexte.
 
 Cette recherche n'a modifié aucun code ni exécuté de requête sur la base.
+
+
+## 7.7 Inventaire tenant exact et contexte transaction-local — 14 décembre 2026, 04:20 HNE
+
+La relecture des migrations SQL 001–060 de `main` (`f5d6f0302686dcbcd67dbb57a150359bf9735703`) a extrait **58 tables dont le bloc CREATE TABLE contient `business_id`**. L'inventaire complet par migration est dans [RLS_TENANT_RELATION_INVENTORY_2026-12-14.md](RLS_TENANT_RELATION_INVENTORY_2026-12-14.md). Le script `ops/runtime-db-grants.sql` accorde SELECT sur 58 relations : 56 tables + les deux vues de synthèse; les tables `facturations_mfa_recovery_authorizations` et `facturations_mfa_recovery_events` restent hors des grants runtime.
+
+Aucune instruction `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY` ou `CREATE POLICY` n'existe dans les migrations 001–060. Il s'agit d'un constat statique GitHub, pas d'une lecture de la base Coolify.
+
+Les vues `facturations_email_provider_evidence_summary` (021) et `facturations_payment_evidence_summary` (024) conservent les clés tenant dans leurs groupements/jointures, mais leur définition initiale n'a pas `security_invoker=true`. Elles doivent être rendues invoker-safe avec une option compatible avec la version PostgreSQL réellement déployée, ou remplacées par un chemin sécurisé, avant toute politique RLS sur les tables sous-jacentes.
+
+La PR [#318](https://github.com/takatakca/Facturations/pull/318), OPEN/DRAFT, HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd`, ajoute `withTenantTransaction` et déplace uniquement les deux lectures de synthèse sur un même client transactionnel : `BEGIN` → `set_config('app.business_id', tenant, true)` → SELECT avec prédicat explicite `business_id` → COMMIT/ROLLBACK. Elle ajoute tests unitaires, test PostgreSQL jetable A→B→A/rollback, tests négatifs interentreprises des deux vues et inventaire statique. À ce relevé, les quatre workflows PR sont QUEUED/IN_PROGRESS et les quatre workflows push IN_PROGRESS; **aucun résultat CI terminal n'est revendiqué**.
+
+Ce travail ne crée aucune migration 061 et n'active pas RLS. Il ne convertit pas les autres stores, scripts, jobs, fonctions, triggers ou chemins de téléchargement. Le GUC est une défense en profondeur contre les oublis de filtre, pas une défense contre une injection SQL arbitraire ou un rôle runtime compromis. Ne pas fusionner avant revue indépendante et CI exacte du HEAD; ne pas appliquer de SQL à la base de production.

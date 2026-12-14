@@ -96,3 +96,17 @@ Après ajout du complément de compatibilité adaptateur/refund/RLS et de la bas
 ## Revalidation exacte avant dernier relevé — 2026-12-14 03:15 EST
 
 PR #316 est OPEN/DRAFT au HEAD \`adbf420ca5c0fad2f6232ab339a78c496730e981\`. Sur ce SHA, 4 workflows pull_request et 4 push sont déclenchés : les jobs restent QUEUED/IN_PROGRESS au relevé; combined status ne retourne aucun statut consolidé. Aucun résultat d'un commit précédent ne certifie ce HEAD. Le job push MFA/PostgreSQL est le run \`49243011026\`; les autres runs sont \`49243011056\`, \`49243011107\`, \`49243011199\` et PR \`49243014595\`, \`49243014476\`, \`49243014629\`, \`49243014633\`. Cette note crée un nouveau HEAD documentaire qui devra être contrôlé séparément.
+
+
+## Reprise successor — RLS / Interac — 2026-12-14 04:20 EST
+
+- Référence main inchangée : `f5d6f0302686dcbcd67dbb57a150359bf9735703`.
+- #314 `de45978dfd1b6919c9f3036bbc6dad6dd9390ce6`: 5/5 PR + 4/4 push SUCCESS; le job public reste SKIPPED sur pull_request.
+- #315 `30c0636624b2a662d352d6bf4514830271b1bc1a`: 4/4 PR + 4/4 push SUCCESS.
+- #316 (HEAD avant cette actualisation) `8aa620c5218da61f44219c0cdd0a5432e501230f`: 4/4 PR + 4/4 push SUCCESS; cette mise à jour documentaire crée un nouveau HEAD à revalider.
+- #317 `0691b17c886bd47b9528ab65ebf88de2afff78d9`: 4/4 PR + 4/4 push SUCCESS; tests synthétiques d'import bancaire/crédits, aucun adaptateur Interac.
+- #318 [préparation RLS](https://github.com/takatakca/Facturations/pull/318), OPEN/DRAFT, HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd`: 4 workflows PR QUEUED/IN_PROGRESS, 4 workflows push IN_PROGRESS au dernier relevé. Aucun résultat terminal annoncé.
+
+Inventaire statique : 58 tables avec `business_id`; SELECT runtime sur 56 tables + 2 vues; les deux tables MFA recovery sont exclues des grants. Aucune activation/policy RLS dans 001–060. Les deux vues n'ont pas `security_invoker=true`. PR #318 ajoute le helper transaction-local pour les deux stores de synthèse et les tests sur PostgreSQL jetable; les autres stores/jobs restent à convertir. Voir [l'inventaire détaillé](RLS_TENANT_RELATION_INVENTORY_2026-12-14.md).
+
+**LIVE : NO-GO.** Dernière sonde planifiée connue : run 49207464800/job 151471954048, HTTP_503 à 07:34:24Z après validation TLS; route /health ou /ready et origine proxy/application inconnues; SHA servi non prouvé. PostgreSQL dédié Coolify, ledger réel 001–060, privilèges, backup/restore, OWNER/MFA et E2E restent non certifiés. Aucun adaptateur Interac ni contrat/rail bancaire/sandbox approuvé. Aucun accès DB de production, merge, déploiement, migration, paiement, remboursement, émission, email, achat ou reset n'a eu lieu.

@@ -163,3 +163,11 @@ Le dernier commit documentaire a avancé la branche PR #316 au SHA `e1e086db7b6e
 ## Règle de certification du HEAD documentaire
 
 Cette reprise a produit plusieurs commits documentaires successifs sur la branche PR #316. Les SHA mentionnés dans les entrées antérieures (notamment `b88b7be5`, `e1e086db`, `562ae728`) sont historiques. Pour éviter toute fausse certification, le SHA exact courant doit toujours être lu depuis le champ `head_sha` de PR #316; les workflows PR et Push doivent tous être terminés sur ce même SHA. Les résultats d'un HEAD précédent ne se transfèrent jamais. Aucun code runtime ni migration n'est modifié par cette PR.
+
+## Addendum — inventaire RLS et préparation transactionnelle (14 décembre 2026, 04:20 HNE)
+
+L'audit statique complet des migrations 001–060 sur main `f5d6f0302686dcbcd67dbb57a150359bf9735703` trouve 58 tables tenant avec `business_id`; les grants runtime SELECT couvrent 56 tables + 2 vues, et excluent les deux tables de récupération MFA. Aucun RLS/policy n'est activé dans le code SQL versionné. Inventaire : [RLS_TENANT_RELATION_INVENTORY_2026-12-14.md](RLS_TENANT_RELATION_INVENTORY_2026-12-14.md).
+
+Les deux vues de synthèse conservent le tenant dans les clés, mais n'ont pas `security_invoker=true`. La PR [#318](https://github.com/takatakca/Facturations/pull/318) prépare le contexte `app.business_id` transaction-local pour les deux stores de lecture et ajoute tests A→B→A, rollback et refus de lecture interentreprises. HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd`, OPEN/DRAFT; CI exacte encore QUEUED/IN_PROGRESS au relevé. Aucun RLS réel n'est prouvé.
+
+Aucune base Supabase ou PostgreSQL de production n'a été interrogée. Le périmètre Facturations reste la PostgreSQL dédiée Coolify; l'opérateur doit prouver la version, le registre appliqué 001–060, les rôles, les vues et le backup/restore. Le dernier probe public connu reste HTTP 503 après validation TLS, route et origine inconnues. Aucun adaptateur Interac, contrat bancaire, sandbox ou événement final fournisseur n'est attesté. NO-GO / NOT LIVE-CERTIFIED.

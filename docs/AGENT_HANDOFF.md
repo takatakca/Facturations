@@ -234,3 +234,17 @@ Faire homologuer les PR #164 et #166 et réintégrer les correctifs Stripe #169 
 Main verified at `963b8946165e0e5921bc20332bc18cdf7360e7c5`; PR #229 merged, PR #227 merged, main check-runs 10/10 success. PR #230 remains open and docs-only. Reusable receipts/expenses, bank CSV import/reconciliation and double-entry GL are now integrated in main (migrations 053–056 in source; production application not verified).
 
 A new isolated branch `feat/recurring-invoice-persistence-20261209` proposes migration 057 and an OWNER-only PostgreSQL store for recurring templates, append-only approval/pause/stop events, immutable hashed snapshots, and idempotent scheduled invoice drafts. This work does not issue invoices, send emails/reminders or trigger payments. CI is pending. The UI, quote/proposal persistence/acceptance, prepared reminders and LIVE operation remain outstanding. Never run migration 057 in production without operator backup and explicit authorization.
+
+
+## Successeur — checkpoint Interac / RLS du 14 décembre 2026, 04:20 HNE
+
+Périmètre strict : `takatakca/Facturations`. Main `f5d6f0302686dcbcd67dbb57a150359bf9735703`, non modifiée.
+
+- Inventaire statique migrations 001–060 : 58 tables avec `business_id`; 56 tables + 2 vues dans le SELECT runtime; deux tables MFA recovery hors grants runtime. Voir [RLS_TENANT_RELATION_INVENTORY_2026-12-14.md](RLS_TENANT_RELATION_INVENTORY_2026-12-14.md).
+- Aucune policy RLS n'est présente/activée dans les migrations. Les deux vues de synthèse n'ont pas `security_invoker=true`; ne pas créer/appliquer la migration 061.
+- PR #318 OPEN/DRAFT, HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd`, prépare uniquement le contexte transaction-local pour les deux stores de synthèse et les tests synthétiques A→B→A, rollback et isolation de vue. CI exacte encore en cours; revalider PR + push sur le HEAD exact.
+- Les autres stores, scripts, jobs, vues, triggers, fonctions et téléchargements doivent être inventoriés et convertis avant RLS. Aucun contexte GUC ne remplace l'authentification serveur.
+- Interac : aucun adaptateur/API/webhook ni contrat bancaire/sandbox autorisé. PR #317 reste test-only CSV/OFX; un crédit n'est pas un paiement de facture.
+- LIVE : HTTP_503 sur la dernière sonde connue; route/origine/SHA servi inconnus. Coolify/PostgreSQL/ledger/backup/restore/OWNER/MFA restent des gestes opérateur.
+
+Prochaine suite indépendante : attendre la CI exacte #318; compléter la matrice `module → relation → opération → tenant source → rôle → transaction` sur les 58 tables; préparer le futur design des vues invoker-safe et des politiques sans migration active. Opérateur : inspection READ-ONLY Coolify/DB dédiée et preuves 001–060/backup-restore. Propriétaire : confirmer institution, rail Interac, contrat, sandbox, identifiants et statut terminal. Aucun merge, déploiement, migration, paiement, remboursement, facture ou envoi externe.

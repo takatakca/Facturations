@@ -74,3 +74,8 @@ Sonde planifiée : run 49207464800/job 151471954048, \`HTTP_503\` à 07:34:24Z a
 Aucun adaptateur Interac vérifié; le store de preuve reste Stripe-only, et les remboursements testés sont synthétiques. Aucun RLS n'est activé; le design doit couvrir les lectures \`pool.query\` avant toute migration. Le plan technique ajoute la frontière d'adaptateur, les tests de concurrence/refund, les contraintes de hash/idempotence, et la revue concurrentielle officielle QuickBooks/FreshBooks/Zoho.
 
 Prochaines actions : revalider les workflows PR + Push du nouveau HEAD #316 après les commits documentaires; inspection opérateur READ-ONLY Host/SNI/proxy/Coolify/SHA/TLS/PostgreSQL/backup; confirmation propriétaire du rail, contrat, sandbox, finalité et remboursements; tests synthétiques concurrents et conception RLS avant implémentation. Aucun merge, déploiement, migration, redémarrage, écriture DB, appel bancaire, paiement/refund, courriel, achat, reset ou déconnexion; inntime.ca intact.
+
+
+## Correction HEAD documentaire — 2026-12-14 03:12 EST
+
+Après ajout du complément de compatibilité adaptateur/refund/RLS et de la baseline d'inventaire des privilèges runtime, le HEAD #316 est \`064050ee24a49f0a8ed22612b51bee3b4a44bf85\`. Ses huit workflows exact-head (4 pull_request + 4 push) sont QUEUED au dernier relevé; les résultats des commits antérieurs ne se transfèrent pas. Le plan identifie 58 relations accordées en SELECT dans \`ops/runtime-db-grants.sql\` (56 tables + 2 vues) comme baseline minimale, avec 2 tables MFA recovery séparées hors privilèges runtime. Aucun RLS n'est activé.

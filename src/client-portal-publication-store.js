@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto=require('node:crypto');
+const {withTenantTransaction}=require('./tenant-transaction');
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
@@ -40,7 +41,7 @@ function publicationOf(row){
 }
 
 function createClientPortalPublicationStore({pool,businessId}={}){
-  if(!pool || typeof pool.connect!=='function' || typeof pool.query!=='function'){
+  if(!pool || typeof pool.connect!=='function'){
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if(typeof businessId!=='string' || !businessId.trim() || businessId.trim().length>200){
@@ -74,14 +75,14 @@ function createClientPortalPublicationStore({pool,businessId}={}){
       throw new ClientPortalPublicationError('INVALID_PUBLICATION_LOOKUP');
     }
     const qualifiedDocumentId=uuid(input.qualifiedDocumentId,'INVALID_QUALIFIED_DOCUMENT_ID');
-    const found=await pool.query(
+    const found=await withTenantTransaction(pool,tenant,client=>client.query(
       `SELECT p.*, (r.id IS NOT NULL) AS revoked,r.revoked_at,r.reason_code
          FROM facturations_client_portal_publications p
          LEFT JOIN facturations_client_portal_publication_revocations r
            ON r.business_id=p.business_id AND r.publication_id=p.id
         WHERE p.business_id=$1 AND p.qualified_document_id=$2`,
       [tenant,qualifiedDocumentId]
-    );
+    ));
     if(!found.rows.length) throw new ClientPortalPublicationError('PUBLICATION_NOT_FOUND',404);
     return publicationOf(found.rows[0]);
   }
@@ -96,11 +97,7 @@ function createClientPortalPublicationStore({pool,businessId}={}){
       throw new ClientPortalPublicationError('PUBLICATION_CONFIRMATION_REQUIRED');
     }
     const qualifiedDocumentId=uuid(input.qualifiedDocumentId,'INVALID_QUALIFIED_DOCUMENT_ID');
-    const client=await pool.connect();
-    let transaction=false;
-    try{
-      await client.query('BEGIN');
-      transaction=true;
+    return withTenantTransaction(pool,tenant,async client=>{
       const ownerId=await requireOwner(client,input);
 
       const chain=await client.query(
@@ -160,17 +157,8 @@ function createClientPortalPublicationStore({pool,businessId}={}){
         }
       }
 
-      await client.query('COMMIT');
-      transaction=false;
       return publicationOf(saved);
-    }catch(error){
-      if(transaction){
-        try{await client.query('ROLLBACK');}catch{}
-      }
-      throw error;
-    }finally{
-      client.release();
-    }
+    });
   }
 
   async function revoke(input){
@@ -187,11 +175,7 @@ function createClientPortalPublicationStore({pool,businessId}={}){
       throw new ClientPortalPublicationError('INVALID_REVOCATION_REASON');
     }
 
-    const client=await pool.connect();
-    let transaction=false;
-    try{
-      await client.query('BEGIN');
-      transaction=true;
+    return withTenantTransaction(pool,tenant,async client=>{
       const ownerId=await requireOwner(client,input);
       const publication=await client.query(
         `SELECT id FROM facturations_client_portal_publications
@@ -230,17 +214,8 @@ function createClientPortalPublicationStore({pool,businessId}={}){
           WHERE p.business_id=$1 AND p.id=$2`,
         [tenant,publicationId]
       );
-      await client.query('COMMIT');
-      transaction=false;
       return publicationOf(full.rows[0]);
-    }catch(error){
-      if(transaction){
-        try{await client.query('ROLLBACK');}catch{}
-      }
-      throw error;
-    }finally{
-      client.release();
-    }
+    });
   }
 
   return Object.freeze({authorize,revoke,getByQualifiedDocument});

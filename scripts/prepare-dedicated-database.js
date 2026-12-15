@@ -16,6 +16,7 @@
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { Client } = require('pg');
+const { operatorTarget, psqlEnvironment } = require('./operator-database-target');
 const { CONFIRMATION, RLS_CONFIRMATION, prepareDedicatedDatabase } = require('../src/dedicated-db-migrator');
 
 function argument(name) {
@@ -24,37 +25,34 @@ function argument(name) {
   return found ? found.slice(prefix.length) : null;
 }
 
-function psqlEnvironment(databaseUrl) {
-  const url = new URL(databaseUrl);
-  const env = {
-    PATH: process.env.PATH,
-    PGHOST: url.hostname,
-    PGPORT: url.port || '5432',
-    PGUSER: decodeURIComponent(url.username),
-    PGPASSWORD: decodeURIComponent(url.password),
-    PGDATABASE: decodeURIComponent(url.pathname.slice(1)),
-  };
-  const sslmode = url.searchParams.get('sslmode');
-  if (sslmode) env.PGSSLMODE = sslmode === 'no-verify' ? 'require' : sslmode;
-  return env;
-}
-
 async function main() {
   const databaseUrl = (process.env.FACTURATIONS_MIGRATION_DATABASE_URL || '').trim();
-  if (!/^postgres(?:ql)?:\/\//u.test(databaseUrl)) {
-    throw new Error('FACTURATIONS_MIGRATION_DATABASE_URL (PostgreSQL URL) is required');
-  }
-  if (databaseUrl === (process.env.FACTURATIONS_DATABASE_URL || '').trim()) {
-    throw new Error('The migration URL must differ from the runtime FACTURATIONS_DATABASE_URL');
-  }
   const runtimeRole = (process.env.FACTURATIONS_RUNTIME_DB_ROLE || '').trim() || null;
   const runtimePassword = process.env.FACTURATIONS_RUNTIME_DB_PASSWORD || null;
 
-  const client = new Client({ connectionString: databaseUrl, connectionTimeoutMillis: 10000 });
+  const options = operatorTarget(databaseUrl, process.env.FACTURATIONS_DATABASE_URL, runtimeRole);
+  if (argument('confirm') !== CONFIRMATION) throw new Error('CONFIRMATION_REQUIRED');
+  // Prove the second client's trust chain before the first write, not after
+  // migrations have already committed. Only the optional grant phase needs it.
+  const grantEnv = runtimeRole ? psqlEnvironment(databaseUrl) : null;
+  if (grantEnv) {
+    const probe = spawnSync('psql', [
+      '-X', '-w', '-qAt', '-v', 'ON_ERROR_STOP=1', '-v', 'database_name=' + options.database,
+      '-v', 'operator_name=' + options.user,
+    ], {
+      env: grantEnv, encoding: 'utf8', timeout: 15000,
+      input: "SELECT current_database() = :'database_name' AND current_user = :'operator_name';",
+    });
+    if (probe.status !== 0 || probe.stdout.trim() !== 't') throw new Error('PSQL_TARGET_UNVERIFIED');
+  }
+  const client = new Client({ ...options, connectionTimeoutMillis: 10000 });
   client.on('error', () => { /* Never print connection details. */ });
   await client.connect();
   let result;
   try {
+    const target = await client.query(
+      'SELECT current_database() = $1 AND current_user = $2 AS ok', [options.database, options.user]);
+    if (target.rows[0]?.ok !== true) throw new Error('TARGET_MISMATCH');
     result = await prepareDedicatedDatabase({
       client,
       confirmation: argument('confirm'),
@@ -69,14 +67,14 @@ async function main() {
 
   if (runtimeRole) {
     const grants = spawnSync('psql', [
-      '-X', '-q',
+      '-X', '-w', '-q',
       '-v', 'ON_ERROR_STOP=1',
       '-v', `runtime_role=${runtimeRole}`,
       '-v', `database_name=${result.database}`,
       '-f', path.join(__dirname, '..', 'ops', 'runtime-db-grants.sql'),
-    ], { env: psqlEnvironment(databaseUrl), encoding: 'utf8' });
+    ], { env: grantEnv, encoding: 'utf8' });
     if (grants.status !== 0) {
-      throw new Error('Runtime grants failed (psql exit ' + grants.status + ')');
+      throw new Error('RUNTIME_GRANTS_FAILED');
     }
   }
 
@@ -89,8 +87,14 @@ async function main() {
 
 if (require.main === module) {
   main().catch((error) => {
-    console.error('FAIL: ' + (error && error.code ? error.code : error.message || 'prepare failed') +
-      (error && error.detail ? ' ' + JSON.stringify(error.detail) : ''));
+    // Driver messages and schema details can contain private data.
+    const safe = new Set(['CONFIRMATION_REQUIRED', 'RLS_CONFIRMATION_REQUIRED', 'RLS_RUNTIME_ROLE_REQUIRED',
+      'RLS_STAGING_REQUIRED', 'UNSAFE_MIGRATION_TARGET', 'TARGET_MISMATCH',
+      'PSQL_TARGET_UNVERIFIED', 'RUNTIME_GRANTS_FAILED', 'RUNTIME_ROLE_INVALID', 'RUNTIME_PASSWORD_INVALID',
+      'RUNTIME_ROLE_EQUALS_MIGRATOR', 'FOREIGN_SCHEMA_DETECTED', 'UNTRACKED_FACTURATIONS_SCHEMA',
+      'INTERRUPTED_MIGRATION', 'MIGRATION_LEDGER_DRIFT', 'MIGRATION_FAILED', 'MIGRATION_CONTENT_DRIFT',
+      'MIGRATION_SET_DRIFT', 'MIGRATION_LOCK_INVALID', 'DATABASE_URL_REQUIRED', 'DATABASE_URL_INVALID']);
+    console.error('FAIL: ' + (safe.has(error.message) ? error.message : 'PREPARATION_FAILED'));
     console.error(`Usage: node scripts/prepare-dedicated-database.js --confirm=${CONFIRMATION} [--confirm-rls=${RLS_CONFIRMATION}]`);
     process.exitCode = 1;
   });

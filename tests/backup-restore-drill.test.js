@@ -10,6 +10,8 @@ const {
   adminDatabaseUrl,
   captureTableProof,
   captureColumnProof,
+  captureAccessProof,
+  captureDatabaseProof,
   withRestoreDatabase,
   sealDump,
   openDump,
@@ -152,6 +154,78 @@ test('the backup proof detects changed values with equal counts, ignores inserti
       assert.equal(changed.count, first.count);
       assert.notEqual(changed.sha256, first.sha256);
       assert.doesNotMatch(JSON.stringify(first), /synthetic/);
+    } finally {
+      await client.query('ROLLBACK');
+      await client.end();
+    }
+  });
+
+test('both restore comparisons include the public access metadata in their database proof', async () => {
+  const pool = { async query(sql, params) {
+    if (sql.includes('relrowsecurity') || sql.includes('pg_policies')) {
+      assert.deepEqual(params, ['public']);
+      return { rows: [{ marker: sql.includes('relrowsecurity') ? 'relation' : 'policy' }] };
+    }
+    return { rows: [] };
+  } };
+  const proof = await captureDatabaseProof(pool);
+  assert.deepEqual(proof.access, {
+    relations: [{ marker: 'relation' }],
+    policies: [{ marker: 'policy' }],
+  });
+});
+
+test('restore proof detects policy, RLS and view option drift independently of row content and object IDs',
+  { skip: !process.env.FACTURATIONS_TEST_DATABASE_URL }, async () => {
+    const { Client } = require('pg');
+    const target = validateTestDatabaseUrl(process.env.FACTURATIONS_TEST_DATABASE_URL);
+    const client = new Client({ connectionString: target.raw });
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('CREATE TEMP TABLE proof_tenant (business_id int)');
+      await client.query('CREATE TEMP VIEW proof_summary AS SELECT business_id FROM proof_tenant');
+      const { rows: [namespace] } = await client.query(
+        'SELECT nspname FROM pg_namespace WHERE oid = pg_my_temp_schema()');
+      const read = () => captureAccessProof(client, namespace.nspname);
+      const initial = await read();
+      assert.deepEqual(initial.relations.map(r => r.name), ['proof_summary', 'proof_tenant']);
+      assert.deepEqual(initial.policies, []);
+      const policy = 'CREATE POLICY proof_policy ON proof_tenant USING (business_id = 1) WITH CHECK (business_id = 2)';
+      await client.query(policy);
+      const staged = await read();
+      assert.notDeepEqual(staged, initial);
+      assert.deepEqual(staged.policies[0].roles, ['public']);
+      assert.equal(staged.policies[0].cmd, 'ALL');
+      assert.equal(staged.policies[0].permissive, 'PERMISSIVE');
+      await client.query('DROP POLICY proof_policy ON proof_tenant');
+      await client.query(policy);
+      assert.deepEqual(await read(), staged);
+      for (const change of [
+        'ALTER POLICY proof_policy ON proof_tenant USING (business_id = 3)',
+        'ALTER POLICY proof_policy ON proof_tenant WITH CHECK (business_id = 4)',
+        'ALTER POLICY proof_policy ON proof_tenant TO CURRENT_USER',
+        'ALTER TABLE proof_tenant ENABLE ROW LEVEL SECURITY',
+        'ALTER TABLE proof_tenant FORCE ROW LEVEL SECURITY',
+        'ALTER VIEW proof_summary SET (security_invoker = true)',
+      ]) {
+        await client.query('SAVEPOINT drift');
+        await client.query(change);
+        assert.notDeepEqual(await read(), staged, change);
+        await client.query('ROLLBACK TO drift');
+        assert.deepEqual(await read(), staged);
+      }
+      for (const clause of ['AS RESTRICTIVE', 'FOR UPDATE']) {
+        await client.query('SAVEPOINT semantics');
+        await client.query('DROP POLICY proof_policy ON proof_tenant');
+        await client.query(policy.replace('ON proof_tenant', 'ON proof_tenant ' + clause));
+        assert.notDeepEqual(await read(), staged, clause);
+        await client.query('ROLLBACK TO semantics');
+      }
+      await client.query('ALTER VIEW proof_summary SET (security_invoker=true, security_barrier=true)');
+      const options = await read();
+      await client.query('ALTER VIEW proof_summary SET (security_invoker=true)');
+      assert.deepEqual(await read(), options);
     } finally {
       await client.query('ROLLBACK');
       await client.end();

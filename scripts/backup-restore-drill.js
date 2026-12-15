@@ -109,7 +109,30 @@ async function captureColumnProof(pool, schema = 'public', table = null) {
   return result.rows;
 }
 
+// Catalog OIDs and the order of option/role arrays can change across a restore.
+// Compare names, policy semantics and flags even when enforcement is disabled.
+async function captureAccessProof(pool, schema = 'public') {
+  const relations = await pool.query(`
+      SELECT c.relname AS name, c.relkind, c.relrowsecurity, c.relforcerowsecurity,
+             ARRAY(SELECT opt FROM unnest(c.reloptions) AS opt ORDER BY opt) AS options
+        FROM pg_catalog.pg_class AS c
+        JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+       WHERE n.nspname = $1 AND c.relkind IN ('r', 'p', 'v', 'm')
+       ORDER BY c.relname
+    `, [schema]);
+  const policies = await pool.query(`
+      SELECT p.tablename, p.policyname, p.permissive, p.cmd,
+             ARRAY(SELECT r::text FROM unnest(p.roles) AS r ORDER BY r::text) AS roles,
+             p.qual, p.with_check
+        FROM pg_catalog.pg_policies AS p
+       WHERE p.schemaname = $1
+       ORDER BY p.tablename, p.policyname
+    `, [schema]);
+  return { relations: relations.rows, policies: policies.rows };
+}
+
 async function captureDatabaseProof(pool) {
+  const access = await captureAccessProof(pool);
   const columns = await captureColumnProof(pool);
   const constraints = await pool.query(`
       SELECT c.conrelid::regclass::text AS table_name,c.conname,c.contype,
@@ -168,6 +191,7 @@ async function captureDatabaseProof(pool) {
   }
 
   return Object.freeze({
+    access,
     columns,
     constraints: constraints.rows,
     indexes: indexes.rows,
@@ -422,5 +446,5 @@ if (require.main === module) {
 
 module.exports = {
   SOURCE_DB, RESTORE_DB, validateTestDatabaseUrl, restoredDatabaseUrl, adminDatabaseUrl,
-  captureTableProof, captureColumnProof, captureDatabaseProof, withRestoreDatabase, sealDump, openDump, requireGithubActionsContext, runDrill,
+  captureTableProof, captureColumnProof, captureAccessProof, captureDatabaseProof, withRestoreDatabase, sealDump, openDump, requireGithubActionsContext, runDrill,
 };

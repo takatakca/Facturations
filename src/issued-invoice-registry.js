@@ -69,6 +69,23 @@ function createIssuedInvoiceRegistry({ pool, businessId }) {
     return asResult(found.rows[0]);
   }
 
+  async function getById(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input) ||
+        Object.keys(input).join(',') !== 'id') {
+      throw new IssuedInvoiceRegistryError('INVALID_ISSUED_INVOICE_LOOKUP');
+    }
+    const id = uuid(input.id, 'INVALID_ISSUED_INVOICE_ID');
+    const found = await pool.query(
+      `SELECT * FROM facturations_issued_invoices
+        WHERE business_id=$1 AND id=$2`,
+      [tenant, id]
+    );
+    if (!found.rows.length) {
+      throw new IssuedInvoiceRegistryError('ISSUED_INVOICE_NOT_FOUND', 404);
+    }
+    return asResult(found.rows[0]);
+  }
+
   async function materialize(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input) ||
         Object.keys(input).join(',') !== 'attemptId') {
@@ -201,7 +218,7 @@ function createIssuedInvoiceRegistry({ pool, businessId }) {
     }
   }
 
-  return Object.freeze({ materialize, getByAttempt });
+  return Object.freeze({ materialize, getByAttempt, getById });
 }
 
 module.exports = {

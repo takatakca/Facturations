@@ -131,3 +131,59 @@ test('accepts only exact lowercase full release SHAs', () => {
   assert.equal(isFullSha(SHA.slice(0, 39)), false);
   assert.equal(isFullSha('private-token'), false);
 });
+
+const { EventEmitter } = require('node:events');
+const { probeRoute } = require('../scripts/diagnose-public-production-routes');
+
+test('route timings distinguish last completed phase without exposing network details', async () => {
+  for (const [events, phase] of [
+    [[], 'lookup'],
+    [['lookup'], 'tcp'],
+    [['lookup', 'connect'], 'tls'],
+    [['lookup', 'connect', 'secureConnect'], 'headers'],
+    [['lookup', 'connect', 'secureConnect', 'response'], 'body'],
+  ]) {
+    let closed = false;
+    const result = await probeRoute('/ready', SHA, { requestImpl(url, options, onResponse) {
+      assert.equal(url.href, 'https://facturations.bolon.ca/ready');
+      assert.equal(options.rejectUnauthorized, true);
+      assert.equal(options.agent, false);
+      assert.equal(options.method, 'GET');
+      const request = new EventEmitter();
+      const socket = new EventEmitter();
+      request.destroy = () => { closed = true; };
+      request.end = () => {
+        request.emit('socket', socket);
+        for (const event of events) {
+          if (event === 'response') onResponse(new EventEmitter());
+          else socket.emit(event, null, 'private-value');
+        }
+        request.emit('timeout');
+      };
+      return request;
+    } });
+    assert.equal(closed, true);
+    assert.equal(result.waitingFor, phase);
+    assert.equal(result.errorCode, 'REQUEST_TIMEOUT');
+    assert.doesNotMatch(JSON.stringify(result), /private-value/);
+  }
+});
+
+test('wall clock deadline closes a stalled request even without a socket timeout event', async () => {
+  const result = await probeRoute('/health', SHA, { deadlineMs: 15, requestImpl() {
+    const request = new EventEmitter();
+    request.end = () => {};
+    request.destroy = () => {};
+    return request;
+  } });
+  assert.equal(result.errorCode, 'REQUEST_TIMEOUT');
+  assert.equal(result.waitingFor, 'socket');
+  assert.equal(result.timingMs.tls, null);
+});
+
+test('no client is constructed outside the two fixed public paths', async () => {
+  let invoked = false;
+  const result = await probeRoute('/other', SHA, { requestImpl() { invoked = true; } });
+  assert.equal(invoked, false);
+  assert.equal(result.errorCode, 'PATH_NOT_ALLOWED');
+});

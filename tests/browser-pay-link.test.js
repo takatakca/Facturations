@@ -74,15 +74,6 @@ test('checkout refusal maps to its status and leaks nothing', async () => {
   assert.equal(r2.status, 503); assert.doesNotMatch(r2.body, /secret/);
 });
 
-test('public return page is neutral, GET only, strict query', async () => {
-  const ok = await call(build(), { path: '/pay/return?status=success&lang=en' });
-  assert.equal(ok.status, 200); assert.match(ok.body, /signed confirmation/); assert.doesNotMatch(ok.body, /paid in full|payment confirmed/i);
-  assert.equal((await call(build(), { path: '/pay/return?status=cancel' })).status, 200);
-  assert.equal((await call(build(), { path: '/pay/return?status=hack' })).status, 422);
-  assert.equal((await call(build(), { path: '/pay/return?status=success&x=1' })).status, 422);
-  assert.equal((await call(build(), { method: 'POST', path: '/pay/return?status=success' })).status, 405);
-});
-
 test('other paths fall through to the previous handler', async () => {
   assert.equal((await call(build(), { path: '/nope' })).body, 'fallthrough');
 });

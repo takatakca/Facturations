@@ -1,7 +1,7 @@
 'use strict';
 
 // OWNER-only page that creates a Stripe Checkout link for the exact open balance of
-// one issued invoice, plus a neutral public /pay/return page. Creating a link charges
+// one issued invoice, (the neutral public /pay/return page lives in browser-client-portal.js). Creating a link charges
 // nothing and sends nothing: the OWNER copies the link and delivery to a customer
 // stays a separate, explicit approval. Payment is only ever confirmed by the signed
 // Stripe webhook, never by this page or by the return URL.
@@ -22,8 +22,6 @@ const COPY = Object.freeze({
     notice: 'Créer un lien ne débite rien et n’envoie rien. Le lien est affiché ici pour que vous le copiiez; son envoi à un client reste une autorisation distincte. Le paiement n’est confirmé que par le webhook signé de Stripe.',
     create: 'Créer le lien de paiement', link: 'Lien de paiement (à ne partager qu’avec le client concerné)', mode: 'Mode',
     test: 'ESSAI (aucun vrai débit)', live: 'RÉEL',
-    returnSuccess: 'Merci. Votre paiement a été transmis à Stripe. Il sera confirmé sur la facture une fois la confirmation signée reçue; cela peut prendre quelques instants.',
-    returnCancel: 'Le paiement a été annulé. Aucun montant n’a été débité. Vous pouvez reprendre le lien reçu pour réessayer.',
     unavailable: 'Cette facture n’est pas payable en ligne en ce moment.',
   },
   en: {
@@ -31,8 +29,6 @@ const COPY = Object.freeze({
     notice: 'Creating a link charges nothing and sends nothing. The link is shown here for you to copy; sending it to a customer remains a separate authorization. Payment is only confirmed by Stripe’s signed webhook.',
     create: 'Create payment link', link: 'Payment link (share only with the customer concerned)', mode: 'Mode',
     test: 'TEST (no real charge)', live: 'LIVE',
-    returnSuccess: 'Thank you. Your payment was submitted to Stripe. It will show on the invoice once the signed confirmation arrives; this can take a moment.',
-    returnCancel: 'The payment was cancelled. Nothing was charged. You can reuse the link you received to try again.',
     unavailable: 'This invoice cannot be paid online right now.',
   },
   es: {
@@ -40,8 +36,6 @@ const COPY = Object.freeze({
     notice: 'Crear un enlace no cobra ni envía nada. El enlace se muestra aquí para que lo copie; enviarlo a un cliente requiere una autorización distinta. El pago solo se confirma mediante el webhook firmado de Stripe.',
     create: 'Crear enlace de pago', link: 'Enlace de pago (compártalo solo con el cliente correspondiente)', mode: 'Modo',
     test: 'PRUEBA (sin cobro real)', live: 'REAL',
-    returnSuccess: 'Gracias. Su pago fue enviado a Stripe. Aparecerá en la factura cuando llegue la confirmación firmada; puede tardar un momento.',
-    returnCancel: 'El pago fue cancelado. No se cobró nada. Puede volver a usar el enlace recibido para reintentar.',
     unavailable: 'Esta factura no se puede pagar en línea por ahora.',
   },
 });
@@ -57,12 +51,6 @@ const money = cents => `${Math.trunc(cents / 100)}.${String(cents % 100).padStar
 
 function shell(lang, title, body, nav = '') {
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title><style>body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#0a1330;color:#eef3ff}main{max-width:40rem;margin:0 auto;padding:1rem}a{color:#5aa9ff}.notice{background:#14214a;padding:.75rem;border-radius:.5rem}.ok{border-left:4px solid #2fbf71}code{word-break:break-all;display:block;background:#14214a;padding:.5rem;border-radius:.5rem}button{min-height:44px;padding:0 1rem;font:inherit;background:#1e6bff;color:#fff;border:0;border-radius:.5rem}</style></head><body><main><header><b>GROUPE TAKATAK</b> ${nav}</header><h1>${escapeHtml(title)}</h1>${body}</main></body></html>`;
-}
-
-function renderReturn(lang, status) {
-  const t = COPY[lang];
-  const message = status === 'success' ? t.returnSuccess : t.returnCancel;
-  return shell(lang, t.title, `<p class="notice" role="status">${escapeHtml(message)}</p>`);
 }
 
 function renderPage({ lang, csrf, invoice, link, livemodeLabel }) {
@@ -98,14 +86,6 @@ function attachBrowserPayLink(server, { origin, businessId, encryptionKeyHex, st
   server.on('request', async (req, res) => {
     let url;
     try { url = new URL(req.url, 'http://localhost'); } catch { return previous(req, res); }
-    if (url.pathname === '/pay/return') {
-      if (req.method !== 'GET') return deny(res, 405);
-      const lang = url.searchParams.get('lang') || 'fr';
-      const status = url.searchParams.get('status');
-      if (!Object.hasOwn(COPY, lang) || !['success', 'cancel'].includes(status) ||
-          [...url.searchParams.keys()].some(k => !['lang', 'status'].includes(k))) return deny(res, 422);
-      return reply(res, 200, 'text/html; charset=utf-8', renderReturn(lang, status));
-    }
     if (url.pathname !== '/internal/pay-link') return previous(req, res);
     if (!['GET', 'POST'].includes(req.method)) return deny(res, 405);
     const lang = url.searchParams.get('lang') || 'fr';
@@ -148,4 +128,4 @@ function attachBrowserPayLink(server, { origin, businessId, encryptionKeyHex, st
   return server;
 }
 
-module.exports = { attachBrowserPayLink, renderPage, renderReturn, csrfFor };
+module.exports = { attachBrowserPayLink, renderPage, csrfFor };

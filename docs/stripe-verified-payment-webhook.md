@@ -91,7 +91,7 @@ Module implémenté et testé avec un client HTTP simulé (aucun appel réseau r
 ## Page OWNER du lien de paiement et page de retour (2026-12-15)
 
 - `GET /internal/pay-link?id=<uuid>` (OWNER seulement, session + même entreprise) affiche la facture émise et son solde; `POST` (CSRF dérivé de la session + contrôle Origin + champs stricts) crée la session Checkout et **affiche** l'URL à copier. Rien n'est envoyé, rien n'est débité à la création du lien.
-- `GET /pay/return?status=success|cancel` (public, statique) : texte neutre; le paiement n'est confirmé que par le webhook Stripe signé.
+- `/pay/return` (public) est servi par `src/browser-client-portal.js` (texte neutre); le paiement n'est confirmé que par le webhook Stripe signé.
 - Montée dans `app.js` uniquement si `FACTURATIONS_STRIPE_SECRET_KEY`, la base et `FACTURATIONS_PUBLIC_ORIGIN` sont configurés.
 - **Testé** : tests simulés (`tests/browser-pay-link.test.js`, `tests/stripe-checkout.test.js`). **Non testé** : appel réel Stripe (mode test ou réel), parcours navigateur, lien remis à un client. **Bloqué** : clé Stripe restreinte (geste de Matt, jamais dans le dépôt) et « oui » de Matt par envoi.
 - Variable privée optionnelle `FACTURATIONS_STRIPE_SECRET_KEY` (clé **restreinte** `rk_…`, lecture/écriture des Checkout Sessions uniquement; jamais de nouvelle clé créée par un agent). Exige le secret de webhook; une clé `*_test_` exige `FACTURATIONS_STRIPE_ALLOW_TEST_MODE=1` et est refusée en production.

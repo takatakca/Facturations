@@ -136,7 +136,7 @@ test('runtime role issues a FACTURATIONS invoice end to end (option C)', {
     const row = stored.rows[0];
     assert.equal(row.provider, 'FACTURATIONS');
     assert.equal(row.attempt_provider, 'FACTURATIONS');
-    assert.equal(row.officialInvoiceNumber, 'FAC-1');
+    assert.equal(row.official_invoice_number, 'FAC-1');
     assert.match(row.provider_invoice_id, /^facturations-[a-f0-9-]{36}$/);
     assert.equal(row.attempt_provider_invoice_id, row.provider_invoice_id);
 

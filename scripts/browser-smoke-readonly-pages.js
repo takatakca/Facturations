@@ -57,6 +57,7 @@ function synthetic({ from, to, asOf }) {
 
 async function main() {
   const binary = chromeBinary();
+  require('./browser-smoke-portal-layout').checkPortalLayout(binary);
   const directory = mkdtempSync(join(tmpdir(), 'facturations-readonly-pages-'));
   let server;
   try {

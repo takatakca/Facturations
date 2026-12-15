@@ -57,3 +57,5 @@ jobs:
           -f ops/runtime-db-grants.sql
       - name: Verify least-privilege matrix as runtime role
         run: node scripts/verify-runtime-db-privileges.js
+      - name: Exercise synthetic issuance, replay and PDF retrieval as the runtime role
+        run: node --test tests/runtime-native-issuance.integration.test.js

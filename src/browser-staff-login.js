@@ -131,13 +131,21 @@ function attachBrowserStaffLogin(server, { origin, staffAuthStore, attemptLimit 
     catch { return handler(request, response); }
     const isLogin = url.pathname === '/internal/login';
     const isLogout = url.pathname === '/internal/logout';
-    if (!isLogin && !isLogout) return handler(request, response);
+    const isRoot = request.url === '/' || request.url.startsWith('/?');
+    if (!isRoot && !isLogin && !isLogout) return handler(request, response);
     if ([...url.searchParams.keys()].some(key => key !== 'lang') || url.searchParams.getAll('lang').length > 1) {
       return replyError(response, 422);
     }
     const language = resolveLanguage(url.searchParams.get('lang'), request.headers.cookie, request.headers['accept-language']);
     if (!language) return replyError(response, 422);
-    if (isLogin && request.method === 'GET') return replyHtml(response, 200, language, '', url.searchParams.has('lang'));
+    const read = request.method === 'GET' || request.method === 'HEAD';
+    if (isRoot) {
+      if (!read) return replyError(response, 405);
+      // Keep the normal cookie / Accept-Language negotiation on a bare visit.
+      const suffix = url.searchParams.has('lang') ? '?lang=' + language : '';
+      return reply(response, 302, { Location: '/internal/login' + suffix });
+    }
+    if (isLogin && read) return replyHtml(response, 200, language, '', url.searchParams.has('lang'));
     if (request.method !== 'POST') return replyError(response, 405);
     if (!sameOrigin(request, origin)) return replyError(response, 403);
     if (isLogout) {

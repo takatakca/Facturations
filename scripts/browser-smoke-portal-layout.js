@@ -107,8 +107,16 @@ async function cdpPage(binary, html, label) {
     '--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--disable-extensions',
     '--disable-background-networking','--no-first-run','--no-default-browser-check',
     '--remote-debugging-port=0','--user-data-dir=' + profile,pathToFileURL(path).href,
-  ], { stdio: ['ignore','ignore','ignore'] });
-  const kill = () => { if (!child.killed) child.kill('SIGKILL'); };
+  ], { stdio: ['ignore','ignore','ignore'], detached: process.platform !== 'win32' });
+  const kill = () => {
+    if (!child.pid) return;
+    try {
+      if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL');
+      else child.kill('SIGKILL');
+    } catch (error) {
+      if (error.code !== 'ESRCH') throw error;
+    }
+  };
   try {
     const port = await waitForDevToolsPort(profile);
     let targets = [];
@@ -205,7 +213,7 @@ function checkPortalLayout(binary) {
     if (summary !== 'PASS ' + frames.length) throw new Error(summary || 'Incomplete portal/banking layout test');
     console.log('PASS: ' + frames.length + ' portal/banking layouts with DOM-order focus smoke (FR/EN/ES, 320/375/768/1024px)');
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 

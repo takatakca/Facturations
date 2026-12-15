@@ -41,7 +41,7 @@ function auditReadStore(text) {
     if (!/ISSUED_CONFIRMED/.test(body)) problems.push('query does not require a confirmed issued invoice');
     const inlineTenantCustomer = /\[\s*tenant\s*,\s*session\.customerId/.test(q);
     const valueArrayIsTenantScoped = /\bconst\s+values\s*=\s*cursor\s*\?\s*\[\s*tenant\s*,\s*session\.customerId\s*,\s*cursor\.authorizedAt\s*,\s*cursor\.publicationId\s*\]\s*:\s*\[\s*tenant\s*,\s*session\.customerId\s*\]\s*;/s.test(text);
-    const usesBoundValues = /pool\.query\([\s\S]*,\s*values\s*\)/.test(q) && valueArrayIsTenantScoped;
+    const usesBoundValues = /pool\.query\([\s\S]*,\s*values\s*$/.test(q) && valueArrayIsTenantScoped;
     if (!inlineTenantCustomer && !usesBoundValues) problems.push('parameters do not start with tenant and session.customerId');
   }
   // Identity comes from the authenticated session only.

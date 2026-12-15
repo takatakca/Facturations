@@ -10,6 +10,7 @@ const {
   adminDatabaseUrl,
   captureTableProof,
   captureColumnProof,
+  withReceiptPool,
   captureAccessProof,
   captureDatabaseProof,
   withRestoreDatabase,
@@ -230,4 +231,24 @@ test('restore proof detects policy, RLS and view option drift independently of r
       await client.query('ROLLBACK');
       await client.end();
     }
+  });
+
+test('receipt work can borrow and release a pooled connection twice and closes the pool on failure',
+  { skip: !process.env.FACTURATIONS_TEST_DATABASE_URL }, async () => {
+    const target = validateTestDatabaseUrl(process.env.FACTURATIONS_TEST_DATABASE_URL);
+    let used;
+    await assert.rejects(withReceiptPool(target.raw, async pool => {
+      used = pool;
+      for (let i = 0; i < 2; i++) {
+        const client = await pool.connect();
+        try {
+          assert.equal((await client.query('SELECT 1 AS ok')).rows[0].ok, 1);
+        } finally {
+          client.release();
+        }
+      }
+      throw new Error('synthetic receipt failure');
+    }), /synthetic receipt failure/);
+    assert.equal(used.totalCount, 0);
+    await assert.rejects(used.connect(), /after calling end/);
   });

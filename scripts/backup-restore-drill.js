@@ -9,7 +9,7 @@ const { preflightReceiptEvidence } = require('../src/receipt-evidence-preflight'
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { Client } = require('pg');
+const { Client, Pool } = require('pg');
 const { prepareDedicatedDatabase, CONFIRMATION } = require('../src/dedicated-db-migrator');
 const { psqlEnvironment } = require('./prepare-dedicated-database');
 const { verifyAppliedMigrations } = require('./verify-applied-migrations');
@@ -276,6 +276,18 @@ async function withClient(connectionString, work) {
   }
 }
 
+// The receipt store may borrow and release its own transaction client.
+// Keep migration and catalog reads on their existing dedicated connections.
+async function withReceiptPool(connectionString, work) {
+  const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 5000 });
+  pool.on('error', () => { /* do not disclose driver diagnostics */ });
+  try {
+    return await work(pool);
+  } finally {
+    await pool.end();
+  }
+}
+
 function hashProof(proof) {
   return crypto.createHash('sha256').update(JSON.stringify(proof)).digest('hex');
 }
@@ -311,7 +323,7 @@ async function withPrivateDirectory(work) {
   }
 }
 
-async function saveReceipt(client, original) {
+async function saveReceipt(pool, original) {
   const businessId = 'restore-drill';
   const bytes = Buffer.from('%PDF-1.4\n% synthetic ' + crypto.randomUUID() + '\n%%EOF\n');
   const evidence = preflightReceiptEvidence({ businessId, bytes, filename: 'synthetic.pdf', mimeType: 'application/pdf' });
@@ -324,7 +336,7 @@ async function saveReceipt(client, original) {
     assert.equal(ciphertext.includes(bytes), false);
     return { ...result, ciphertext };
   });
-  const store = createReceiptFileStore({ pool: client, businessId });
+  const store = createReceiptFileStore({ pool, businessId });
   const metadata = {
     fingerprint: scope.fingerprint, mimeType: evidence.mimeType, sizeBytes: bytes.length,
     objectKey, encryptionKeyId: keyId, receivedBy: crypto.randomUUID(),
@@ -334,16 +346,16 @@ async function saveReceipt(client, original) {
   return { scope, bytes, ciphertext, metadata, id: result.receipt.id };
 }
 
-async function verifyReceipt(client, saved, original, active) {
+async function verifyReceipt(pool, saved, original, active) {
   const { scope, bytes, metadata, ciphertext, id } = saved;
-  const store = createReceiptFileStore({ pool: client, businessId: scope.businessId });
+  const store = createReceiptFileStore({ pool, businessId: scope.businessId });
   const row = await store.getReceipt(id);
   assert.equal(row?.fingerprint, scope.fingerprint);
   assert.equal(row.object_key, metadata.objectKey);
   assert.equal(row.encryption_key_id, metadata.encryptionKeyId);
   assert.equal(row.mime_type, metadata.mimeType);
   assert.equal(row.size_bytes, bytes.length);
-  assert.equal(await createReceiptFileStore({ pool: client, businessId: 'other-drill' }).getReceipt(id), null);
+  assert.equal(await createReceiptFileStore({ pool, businessId: 'other-drill' }).getReceipt(id), null);
   await withPrivateDirectory(directory => {
     const vault = createReceiptVault({ directory, keys: { original, active }, activeKeyId: 'active' });
     const target = path.join(directory, row.object_key);
@@ -384,7 +396,7 @@ async function verifyReferenceRestore(target, admin, run) {
       const { before, saved } = await withClient(sourceUrl, async client => {
         await prepareDedicatedDatabase({ client, confirmation: CONFIRMATION });
         await verifyAppliedMigrations(client, sourceName);
-        const saved = await saveReceipt(client, original);
+        const saved = await withReceiptPool(sourceUrl, pool => saveReceipt(pool, original));
         return { before: hashProof(await captureDatabaseProof(client)), saved };
       });
       return withRestoreDatabase(admin, async name => {
@@ -399,7 +411,7 @@ async function verifyReferenceRestore(target, admin, run) {
         const runtimeUrl = new URL(url);
         runtimeUrl.username = role;
         runtimeUrl.password = password;
-        await withClient(runtimeUrl.href, client => verifyReceipt(client, saved, original, active));
+        await withReceiptPool(runtimeUrl.href, pool => verifyReceipt(pool, saved, original, active));
         return ledger;
       });
     });
@@ -446,5 +458,5 @@ if (require.main === module) {
 
 module.exports = {
   SOURCE_DB, RESTORE_DB, validateTestDatabaseUrl, restoredDatabaseUrl, adminDatabaseUrl,
-  captureTableProof, captureColumnProof, captureAccessProof, captureDatabaseProof, withRestoreDatabase, sealDump, openDump, requireGithubActionsContext, runDrill,
+  captureTableProof, captureColumnProof, captureAccessProof, captureDatabaseProof, withReceiptPool, withRestoreDatabase, sealDump, openDump, requireGithubActionsContext, runDrill,
 };

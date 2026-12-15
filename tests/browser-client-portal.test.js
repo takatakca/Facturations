@@ -168,10 +168,13 @@ test('client portal distinguishes invalid magic link from auth-store outage',asy
   const invalid=await redeemWith(new ClientPortalAuthError('INVALID_CLIENT_ACCESS_LINK',401));
   assert.equal(invalid.status,401);
   assert.match(invalid.body.toString(),/invalide, expiré ou déjà utilisé/);
+  assert.doesNotMatch(invalid.body.toString(),/<form\b/);
+  assert.doesNotMatch(invalid.body.toString(),new RegExp(ACCESS_TOKEN));
 
   const unavailable=await redeemWith(new Error('synthetic database outage secret-detail'));
   assert.equal(unavailable.status,503);
-  assert.equal(unavailable.body.toString(),'Portal unavailable');
+  assert.match(unavailable.body.toString(),/Portail temporairement indisponible/);
+  assert.match(unavailable.body.toString(),/role="alert"/);
   assert.equal(unavailable.body.toString().includes('secret-detail'),false);
 });
 
@@ -272,7 +275,7 @@ test('invoice language links reopen only the same authorized invoice, with a loc
   const item = {
     issuedInvoiceId: INVOICE_ID, qualifiedDocumentId: DOCUMENT_ID,
     officialInvoiceNumber: 'FAC-<em>42</em>', totalCents: 12345,
-    payment: { financialState: 'NO_EVIDENCE', proofScope: 'NONE' },
+    payment: { financialState: 'NO_EVIDENCE', proofScope: 'NONE', externallyVerified: false },
   };
   let allowed = true;
   let reads = 0;
@@ -325,5 +328,108 @@ test('invoice language links reopen only the same authorized invoice, with a loc
     assert.equal(reads, 10);
   } finally {
     await new Promise(resolve => server.close(resolve));
+  }
+});
+
+
+test('portal financial states use semantic classes and invoice-specific accessible links',()=>{
+  const {renderList,renderDetail}=require('../src/browser-client-portal');
+  const base={
+    issuedInvoiceId:INVOICE_ID,qualifiedDocumentId:DOCUMENT_ID,
+    officialInvoiceNumber:'FAC-2026-0042',invoiceDate:'2026-12-01',dueDate:'2026-12-31',
+    totalCents:12500,qualifiedDocumentSha256:'a'.repeat(64),
+    payment:{paidCents:0,refundedCents:0,netPaidCents:0,balanceCents:12500,proofScope:'NONE',externallyVerified:false},
+  };
+  const expectations=[
+    ['NO_EVIDENCE','status-neutral'],
+    ['UNPAID','status-warning'],
+    ['PARTIALLY_PAID','status-warning'],
+    ['PAID','status-paid'],
+    ['OVERPAID','status-info'],
+    ['FULLY_REFUNDED','status-neutral'],
+    ['REFUND_EXCEEDS_PAYMENTS','status-danger'],
+  ];
+  for(const [financialState,className] of expectations){
+    const item={...base,payment:{...base.payment,financialState}};
+    const list=renderList([item],'fr');
+    assert.match(list,new RegExp('class="status '+className+'"'));
+    assert.match(list,/<article class="card" aria-labelledby="invoice-/);
+    assert.match(list,/<h3[^>]*class="number">Facture FAC-2026-0042<\/h3>/);
+    assert.match(list,/Voir les détails: Facture FAC-2026-0042/);
+    assert.match(list,/<dl class="grid">/);
+    const detail=renderDetail(item,'en');
+    assert.match(detail,new RegExp('class="status '+className+'"'));
+    assert.match(detail,/<details class="hash">/);
+  }
+});
+
+test('portal storage outages and missing invoices return localized structured errors',async()=>{
+  const authStore={async redeemAccessLink(){assert.fail();},async revokeSession(){return false;}};
+  const readStore={
+    async listInvoices(){throw Object.assign(new Error('synthetic outage secret'),{statusCode:503});},
+    async getInvoice(){throw Object.assign(new Error('missing private invoice'),{statusCode:404});},
+    async getQualifiedPdf(){throw Object.assign(new Error('synthetic outage secret'),{statusCode:503});},
+  };
+  const server=http.createServer((req,res)=>{res.writeHead(404);res.end();});
+  attachBrowserClientPortal(server,{origin:ORIGIN,authStore,readStore});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const port=server.address().port;
+  const cookie='__Host-facturations_client_session='+SESSION_TOKEN;
+  try{
+    const unavailable=await request(port,{path:'/portal?lang=es',headers:{Cookie:cookie}});
+    assert.equal(unavailable.status,503);
+    assert.match(unavailable.body.toString(),/<html lang="es">/);
+    assert.match(unavailable.body.toString(),/Portal temporalmente no disponible/);
+    assert.match(unavailable.body.toString(),/role="alert"/);
+    assert.doesNotMatch(unavailable.body.toString(),/synthetic outage secret/);
+    const missing=await request(port,{path:'/portal/invoices/'+INVOICE_ID+'?lang=fr',headers:{Cookie:cookie}});
+    assert.equal(missing.status,404);
+    assert.match(missing.body.toString(),/Introuvable/);
+    assert.match(missing.body.toString(),/n’est plus publiée/);
+    assert.doesNotMatch(missing.body.toString(),/missing private invoice/);
+  }finally{
+    await new Promise(resolve=>server.close(resolve));
+  }
+});
+
+
+test('client portal browser uses cursor pagination, preserves language context and rejects malformed cursors',async()=>{
+  const cursor='eyJwYWdlIjoyfQ';
+  const next='eyJwYWdlIjozfQ';
+  const seen=[];
+  const invoice={
+    issuedInvoiceId:INVOICE_ID,qualifiedDocumentId:DOCUMENT_ID,
+    officialInvoiceNumber:'FAC-PAGE-1',invoiceDate:'2026-12-01',dueDate:'2026-12-31',
+    currency:'CAD',totalCents:12500,qualifiedDocumentSha256:'a'.repeat(64),
+    publishedAt:'2026-12-14T12:00:00.000Z',
+    payment:{paidCents:0,refundedCents:0,netPaidCents:0,balanceCents:12500,financialState:'NO_EVIDENCE',proofScope:'NONE',externallyVerified:false},
+  };
+  const server=http.createServer((req,res)=>{res.writeHead(404);res.end();});
+  attachBrowserClientPortal(server,{
+    origin:ORIGIN,
+    authStore:{async redeemAccessLink(){assert.fail();},async revokeSession(){return false;}},
+    readStore:{
+      async listInvoicePage(input){seen.push(input);return {invoices:[invoice],nextCursor:next};},
+      async getInvoice(){assert.fail();},
+      async getQualifiedPdf(){assert.fail();},
+    },
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const port=server.address().port;
+  const cookie='__Host-facturations_client_session='+SESSION_TOKEN;
+  try{
+    const page=await request(port,{path:'/portal?lang=en&cursor='+cursor,headers:{Cookie:cookie}});
+    assert.equal(page.status,200);
+    assert.deepEqual(seen,[{sessionToken:SESSION_TOKEN,cursor}]);
+    const html=page.body.toString();
+    assert.match(html,/View more invoices/);
+    assert.match(html,new RegExp('/portal\\?lang=en&amp;cursor='+next));
+    assert.match(html,new RegExp('/portal\\?lang=fr&amp;cursor='+cursor));
+    assert.match(html,new RegExp('/portal\\?lang=es&amp;cursor='+cursor));
+    const malformed=await request(port,{path:'/portal?lang=en&cursor=***',headers:{Cookie:cookie}});
+    assert.equal(malformed.status,422);
+    assert.equal(seen.length,1);
+  }finally{
+    await new Promise(resolve=>server.close(resolve));
   }
 });

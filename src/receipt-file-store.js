@@ -19,7 +19,7 @@ function createReceiptFileStore({pool,businessId}={}){
 
   async function findByFingerprint(value){
     const result=await pool.query(
-      `SELECT id,fingerprint,mime_type,size_bytes,received_at
+      `SELECT id,fingerprint,mime_type,size_bytes,object_key,encryption_key_id,received_at
          FROM facturations_receipt_files WHERE business_id=$1 AND fingerprint=$2`,
       [tenant,fingerprint(value)]);
     return result.rows[0]||null;
@@ -43,7 +43,12 @@ function createReceiptFileStore({pool,businessId}={}){
       [tenant,fp,mimeType,sizeBytes,objectKey,encryptionKeyId,receivedBy.toLowerCase()]);
     if(inserted.rows.length)return Object.freeze({receipt:inserted.rows[0],created:true});
     const existing=await findByFingerprint(fp);
-    if(!existing)throw new ReceiptFileStoreError('RECEIPT_RECORD_UNAVAILABLE',503);
+    // Another writer can win the insert after the initial lookup. Reuse its
+    // record only when it describes the authenticated object we just found.
+    if(!existing||existing.object_key!==objectKey||existing.encryption_key_id!==encryptionKeyId||
+       existing.mime_type!==mimeType||existing.size_bytes!==sizeBytes||existing.fingerprint!==fp){
+      throw new ReceiptFileStoreError('RECEIPT_RECORD_UNAVAILABLE',503);
+    }
     return Object.freeze({receipt:existing,created:false});
   }
 

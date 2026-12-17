@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto=require('node:crypto');
+const {withTenantTransaction}=require('./tenant-transaction');
 const {parseBankCsv}=require('./bank-csv-import');
 const {looksLikeOfx,ofxToCsv}=require('./bank-ofx-import');
 const {suggestBankMatch}=require('./expense-draft');
@@ -14,7 +15,7 @@ class BankImportStoreError extends Error{
 }
 
 function createBankImportStore({pool,businessId}={}){
-  if(!pool||typeof pool.connect!=='function'||typeof pool.query!=='function')throw new TypeError('Dedicated PostgreSQL pool required');
+  if(!pool||typeof pool.connect!=='function')throw new TypeError('Dedicated PostgreSQL pool required');
   if(typeof businessId!=='string'||!businessId.trim()||businessId.trim().length>200)throw new TypeError('Dedicated business ID required');
   const tenant=businessId.trim();
 
@@ -31,12 +32,7 @@ function createBankImportStore({pool,businessId}={}){
       [tenant,a.ownerId,digest]);
     if(r.rows.length!==1)throw new BankImportStoreError('OWNER_AUTH_REQUIRED',403);
   }
-  async function transaction(work){
-    const c=await pool.connect();let begun=false;
-    try{await c.query('BEGIN');begun=true;const v=await work(c);await c.query('COMMIT');return v;}
-    catch(e){if(begun){try{await c.query('ROLLBACK');}catch{}}throw e;}
-    finally{c.release();}
-  }
+  async function transaction(work){return withTenantTransaction(pool,tenant,work);}
 
   async function importCsv({sessionToken,ownerId,csv}={}){
     const access={sessionToken,ownerId};validateAccess(access);
@@ -79,34 +75,37 @@ function createBankImportStore({pool,businessId}={}){
   }
 
   async function listForReconciliation(access){
+    return withTenantTransaction(pool,tenant,async client=>{
     validateAccess(access);
     const digest=crypto.createHash('sha256').update(access.sessionToken,'utf8').digest();
-    const owner=await pool.query(
-      "SELECT 1 FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'",
+    const owner=await client.query(
+      "SELECT 1 FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'",
       [tenant,access.ownerId,digest]);
     if(!owner.rows.length)throw new BankImportStoreError('OWNER_AUTH_REQUIRED',403);
     const [transactions,expenses]=await Promise.all([
-      pool.query(
+      client.query(
         'SELECT t.id,t.transaction_date::text AS date,t.description,t.amount_cents,t.currency,i.imported_at FROM facturations_bank_transactions t JOIN facturations_bank_imports i ON i.business_id=t.business_id AND i.id=t.bank_import_id LEFT JOIN facturations_bank_reconciliations r ON r.business_id=t.business_id AND r.bank_transaction_id=t.id WHERE t.business_id=$1 AND r.id IS NULL ORDER BY t.transaction_date DESC,t.id LIMIT 200',
         [tenant]),
-      pool.query(
+      client.query(
         "SELECT d.id,d.expense_date::text AS date,d.vendor,d.total_cents,d.currency FROM facturations_expense_drafts d JOIN facturations_expense_reviews v ON v.business_id=d.business_id AND v.expense_draft_id=d.id WHERE d.business_id=$1 AND v.decision='APPROVED_FOR_ENTRY_REVIEW' AND NOT EXISTS (SELECT 1 FROM facturations_bank_reconciliations r WHERE r.business_id=d.business_id AND r.expense_draft_id=d.id) ORDER BY d.expense_date DESC,d.id LIMIT 200",
         [tenant]),
     ]);
     return Object.freeze({transactions:transactions.rows,expenses:expenses.rows});
+    });
   }
 
   async function getImportSummary({sessionToken,ownerId,importId}={}){
+    return withTenantTransaction(pool,tenant,async client=>{
     const access={sessionToken,ownerId};validateAccess(access);
     if(typeof importId!=='string'||!UUID.test(importId)){
       throw new BankImportStoreError('INVALID_IMPORT_ID');
     }
     const digest=crypto.createHash('sha256').update(sessionToken,'utf8').digest();
-    const owner=await pool.query(
-      "SELECT 1 FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'",
+    const owner=await client.query(
+      "SELECT 1 FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'",
       [tenant,ownerId,digest]);
     if(!owner.rows.length)throw new BankImportStoreError('OWNER_AUTH_REQUIRED',403);
-    const found=await pool.query(
+    const found=await client.query(
       `SELECT i.id,i.accepted_count,i.rejected_count,
               count(t.id)::int AS persisted_count
          FROM facturations_bank_imports i
@@ -122,19 +121,21 @@ function createBankImportStore({pool,businessId}={}){
       rejected:Number(found.rows[0].rejected_count),
       persisted:Number(found.rows[0].persisted_count),
     });
+    });
   }
 
   async function getReconciliationSummary({sessionToken,ownerId,reconciliationId}={}){
+    return withTenantTransaction(pool,tenant,async client=>{
     const access={sessionToken,ownerId};validateAccess(access);
     if(typeof reconciliationId!=='string'||!UUID.test(reconciliationId)){
       throw new BankImportStoreError('INVALID_RECONCILIATION_ID');
     }
     const digest=crypto.createHash('sha256').update(sessionToken,'utf8').digest();
-    const owner=await pool.query(
-      "SELECT 1 FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'",
+    const owner=await client.query(
+      "SELECT 1 FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'",
       [tenant,ownerId,digest]);
     if(!owner.rows.length)throw new BankImportStoreError('OWNER_AUTH_REQUIRED',403);
-    const found=await pool.query(
+    const found=await client.query(
       'SELECT id,bank_transaction_id,expense_draft_id,matched_amount_cents,reconciled_at FROM facturations_bank_reconciliations WHERE business_id=$1 AND id=$2',
       [tenant,reconciliationId.toLowerCase()]);
     if(!found.rows.length)throw new BankImportStoreError('RECONCILIATION_NOT_FOUND',404);
@@ -152,6 +153,7 @@ function createBankImportStore({pool,businessId}={}){
       expenseDraftId:row.expense_draft_id.toLowerCase(),
       matchedAmountCents:amount,
       reconciledAt,
+    });
     });
   }
 

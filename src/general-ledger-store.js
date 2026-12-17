@@ -18,7 +18,17 @@ function createGeneralLedgerStore({pool,businessId}={}){
  if(typeof businessId!=='string'||!businessId.trim()||businessId.trim().length>200)throw new TypeError('Dedicated business ID required');
  const tenant=businessId.trim();
  function validateAccess(a){if(!a||typeof a.sessionToken!=='string'||!TOKEN.test(a.sessionToken)||typeof a.ownerId!=='string'||!UUID.test(a.ownerId))throw new GeneralLedgerError('OWNER_SESSION_REQUIRED',401);}
- async function assertOwner(client,a){validateAccess(a);const digest=crypto.createHash('sha256').update(a.sessionToken,'utf8').digest();const r=await client.query("SELECT u.id FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER' FOR SHARE OF s,u",[tenant,a.ownerId,digest]);if(r.rows.length!==1)throw new GeneralLedgerError('OWNER_AUTH_REQUIRED',403);}
+ // Writes lock the session and user until commit. A read-only report checks
+ // the same ownership predicates in its repeatable-read snapshot without row locks.
+ async function assertOwner(client,a,{readOnly=false}={}){
+  validateAccess(a);
+  const digest=crypto.createHash('sha256').update(a.sessionToken,'utf8').digest();
+  const sql=readOnly
+   ? `SELECT u.id FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'`
+   : `SELECT u.id FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER' FOR SHARE OF s,u`;
+  const r=await client.query(sql,[tenant,a.ownerId,digest]);
+  if(r.rows.length!==1)throw new GeneralLedgerError('OWNER_AUTH_REQUIRED',403);
+ }
  async function tx(work){return withTenantTransaction(pool,tenant,work);}
  async function createAccount({sessionToken,ownerId,code,name,type}={}){
   const access={sessionToken,ownerId};if(typeof code!=='string'||! /^[A-Za-z0-9._-]{1,32}$/.test(code.trim())||typeof name!=='string'||name.trim().length<1||name.trim().length>120||!TYPES.has(type))throw new GeneralLedgerError('INVALID_LEDGER_ACCOUNT');
@@ -52,7 +62,7 @@ function createGeneralLedgerStore({pool,businessId}={}){
  }
  async function getReport({sessionToken,ownerId,asOf,from,to}={}){
   const access={sessionToken,ownerId};validateAccess(access);const end=validDate(asOf||to);const start=validDate(from||'1900-01-01');if(start>end)throw new GeneralLedgerError('INVALID_REPORT_RANGE');
-  const [accounts,entries,trial,income,balanceIncome]=await withTenantTransaction(pool,tenant,async client=>{await assertOwner(client,access);return Promise.all([
+  const [accounts,entries,trial,income,balanceIncome]=await withTenantTransaction(pool,tenant,async client=>{await assertOwner(client,access,{readOnly:true});return Promise.all([
    client.query('SELECT id,account_code,account_name,account_type,normal_balance FROM facturations_ledger_accounts WHERE business_id=$1 ORDER BY account_code',[tenant]),
    client.query('SELECT e.id,e.entry_number::text,e.entry_date::text,e.description,e.source_type,e.source_id,p.posted_at,COALESCE(sum(l.debit_cents),0)::text AS debit_cents,COALESCE(sum(l.credit_cents),0)::text AS credit_cents FROM facturations_journal_entries e JOIN facturations_journal_postings p ON p.business_id=e.business_id AND p.journal_entry_id=e.id JOIN facturations_journal_lines l ON l.business_id=e.business_id AND l.journal_entry_id=e.id WHERE e.business_id=$1 GROUP BY e.id,p.posted_at ORDER BY e.entry_date DESC,e.entry_number DESC LIMIT 100',[tenant]),
    client.query("SELECT a.id,a.account_code,a.account_name,a.account_type,a.normal_balance,COALESCE(b.debit_cents,0)::text AS debit_cents,COALESCE(b.credit_cents,0)::text AS credit_cents FROM facturations_ledger_accounts a LEFT JOIN (SELECT l.business_id,l.account_id,sum(l.debit_cents) AS debit_cents,sum(l.credit_cents) AS credit_cents FROM facturations_journal_lines l JOIN facturations_journal_entries e ON e.business_id=l.business_id AND e.id=l.journal_entry_id JOIN facturations_journal_postings p ON p.business_id=e.business_id AND p.journal_entry_id=e.id WHERE l.business_id=$1 AND e.entry_date<=$2 GROUP BY l.business_id,l.account_id) b ON b.business_id=a.business_id AND b.account_id=a.id WHERE a.business_id=$1 ORDER BY a.account_code",[tenant,end]),

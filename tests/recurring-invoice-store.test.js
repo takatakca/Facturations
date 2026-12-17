@@ -101,7 +101,22 @@ test('planning carries the exact cursor, caps the run, and rechecks OWNER before
   let pages, sessions, reads, revoke, fail;
   const pool = {
     async connect() {
+      let context;
       return { release() {}, async query(sql, args) {
+        if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+        if (sql.includes("set_config('app.business_id'")) {
+          assert.deepEqual(args, ['biz-a']);
+          context = args[0];
+          return { rows: [{ business_id: context }] };
+        }
+        assert.equal(context, 'biz-a');
+        if (sql.includes('FROM facturations_recurring_draft_jobs j') && sql.includes('JOIN invoice_drafts d')) {
+          reads++;
+          assert.equal(args[0], context);
+          if (fail) throw new Error('simulated database error');
+          return { rows: [{ invoice_draft_id: args[1], customer_id: C, request_hash: snapshot_hash,
+            snapshot: { ...snapshot, persisted: true, status: 'DRAFT' } }] };
+        }
         if (sql.includes('facturations_staff_sessions')) {
           sessions++;
           return { rows: revoke && sessions === 2 ? [] : [{ id: O }] };
@@ -114,12 +129,7 @@ test('planning carries the exact cursor, caps the run, and rechecks OWNER before
         return { rows: templates.slice(offset, offset + args[5]) };
       } };
     },
-    async query(sql, args) {
-      reads++;
-      if (fail) throw new Error('simulated database error');
-      return { rows: [{ invoice_draft_id: args[1], customer_id: C, request_hash: snapshot_hash,
-        snapshot: { ...snapshot, persisted: true, status: 'DRAFT' } }] };
-    },
+    async query() { assert.fail('No reads outside the tenant transaction'); },
   };
   const store = createRecurringInvoiceStore({
     pool, businessId: 'biz-a', draftStore: { createLinkedDraft() { assert.fail('already linked'); } },

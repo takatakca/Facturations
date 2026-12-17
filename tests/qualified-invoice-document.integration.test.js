@@ -241,7 +241,7 @@ test('verified issuer binding produces one immutable qualified PDF with full pro
     // Even a valid provenance chain and the correct content hash are not
     // authorization to write v3 into the v2-only immutable archive.
     await assert.rejects(
-      pool.query(
+      tenantQuery(pool, businessId,
         `INSERT INTO facturations_qualified_invoice_documents
            (business_id,binding_id,issued_invoice_id,source_document_id,
             source_document_sha256,issuer_profile_id,issuer_profile_hash,

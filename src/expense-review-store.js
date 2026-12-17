@@ -55,7 +55,7 @@ function createExpenseReviewStore({pool,businessId}={}){
  async function receiptSummary(access){
   validateAccess(access);
   const digest=crypto.createHash('sha256').update(access.sessionToken,'utf8').digest();
-  const result=await pool.query(
+  const result=await withTenantTransaction(pool,tenant,client=>client.query(
    `WITH owner_session AS (
       SELECT s.business_id FROM facturations_staff_sessions s
       JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id
@@ -87,7 +87,7 @@ function createExpenseReviewStore({pool,businessId}={}){
            (SELECT count(*)::int FROM latest WHERE approvals=0) AS "unreviewedReceipts",
            (SELECT count(*)::int FROM candidates) AS "duplicateGroups",
            (SELECT count(*)::int FROM latest WHERE approvals>1) AS "multipleApprovals"
-    FROM owner_session o`,[tenant,access.ownerId,digest]);
+    FROM owner_session o`,[tenant,access.ownerId,digest]),{readOnlyRepeatableRead:true});
   if(result.rows.length!==1)throw new ExpenseReviewStoreError('OWNER_AUTH_REQUIRED',403);
   return Object.freeze(result.rows[0]);
  }

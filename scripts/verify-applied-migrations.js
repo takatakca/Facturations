@@ -2,7 +2,7 @@
 
 // Operator console only. The application role must NOT be granted ledger access.
 const { Client } = require('pg');
-const { databaseTarget } = require('../src/postgres-runtime-security');
+const { operatorTarget } = require('./operator-database-target');
 const { planPendingMigrations } = require('../src/dedicated-db-migrator');
 const { verifyMigrationIntegrity } = require('./verify-migration-integrity');
 const { EXPECTED_TABLES, EXPECTED_VIEWS, verifySequenceInventory } = require('./verify-runtime-db-privileges');
@@ -15,24 +15,64 @@ const inventory = new Map([
 ]);
 
 function connectionOptions(raw, runtime) {
-  const target = databaseTarget(raw);
-  const url = new URL(raw);
-  const user = decodeURIComponent(url.username);
-  // Do not allow query-string overrides of host, user, database or TLS options.
-  const modes = url.searchParams.getAll('sslmode');
-  if (!url.hostname || [...url.searchParams.keys()].some(key => key !== 'sslmode') ||
-      modes.length > 1 || (modes.length && modes[0] !== 'verify-full' &&
-        !(target.loopback && modes[0] === 'disable')) ||
-      (runtime && decodeURIComponent(new URL(runtime).username) === user)) {
-    throw new Error('UNSAFE_MIGRATION_TARGET');
+  return { ...operatorTarget(raw, runtime), connectionTimeoutMillis: 5000, query_timeout: 15000 };
+}
+
+// Only counters leave the operator console. Treat a wrong type or durability
+// as a mismatch even when the object counts and names agree.
+function inventorySummary(rows) {
+  const found = new Set();
+  let extra = 0;
+  let invalid = 0;
+  for (const { relname, relkind, relpersistence } of rows) {
+    if (!inventory.has(relname) || found.has(relname)) { extra++; continue; }
+    found.add(relname);
+    if (relpersistence !== 'p' || inventory.get(relname) !== relkind) invalid++;
   }
   return {
-    host: url.hostname, port: Number(url.port || 5432), user,
-    password: decodeURIComponent(url.password), database: target.database,
-    ssl: target.loopback && modes[0] !== 'verify-full' ? false : { rejectUnauthorized: true },
-    connectionTimeoutMillis: 5000, query_timeout: 15000,
+    missingTables: EXPECTED_TABLES.filter(name => !found.has(name)).length,
+    missingViews: EXPECTED_VIEWS.filter(name => !found.has(name)).length,
+    missingLedger: !found.has(LEDGER),
+    invalid, extra, truncated: rows.length > inventory.size,
   };
 }
+
+// Describe the bounded, ordered result only. Comparing each row against its
+// own sequence avoids counting every row after a gap as a changed file.
+function ledgerSummary(locked, rows) {
+  const seen = new Set();
+  const summary = {
+    observed: rows.length, capped: rows.length > locked.length,
+    verifiedPrefix: 0, gaps: 0, duplicates: 0, outOfRange: 0,
+    wrongName: 0, wrongHash: 0, notApplied: 0, invalidDate: 0,
+  };
+  let highest = 0;
+  for (const [index, row] of rows.entries()) {
+    const seq = row.sequence;
+    if (row.state !== 'APPLIED') summary.notApplied++;
+    if (row.dated !== true) summary.invalidDate++;
+    if (!Number.isInteger(seq) || seq < 1 || seq > locked.length) {
+      summary.outOfRange++;
+      continue;
+    }
+    if (seen.has(seq)) summary.duplicates++;
+    seen.add(seq);
+    highest = Math.max(highest, seq);
+    const expected = locked[seq - 1];
+    if (row.filename !== expected.file) summary.wrongName++;
+    if (row.git_blob_sha1 !== expected.sha1) summary.wrongHash++;
+    if (summary.verifiedPrefix === index && seq === index + 1 &&
+        row.filename === expected.file && row.git_blob_sha1 === expected.sha1 &&
+        row.state === 'APPLIED' && row.dated === true) {
+      summary.verifiedPrefix++;
+    }
+  }
+  summary.gaps = highest - seen.size;
+  return summary;
+}
+
+// Only errors produced by the in-memory validator may carry CLI counters.
+const ledgerSamples = new WeakMap();
 
 async function verifyAppliedMigrations(client, expectedDatabase) {
   const lock = verifyMigrationIntegrity();
@@ -53,12 +93,19 @@ async function verifyAppliedMigrations(client, expectedDatabase) {
     const objects = await client.query(
       "SELECT c.relname, c.relkind, c.relpersistence FROM pg_catalog.pg_class c " +
       "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace " +
-      "WHERE n.nspname = 'public' AND c.relkind IN ('r','p','f','v','m') LIMIT $1",
-      [inventory.size + 1]
+      "WHERE n.nspname = 'public' AND c.relkind IN ('r','p','f','v','m') " +
+      // Names are unique in a schema. Include every expected name before
+      // sampling extras, even if there are more than 62 public relations.
+      'ORDER BY (c.relname::text COLLATE "C" = ANY($2::text[])) DESC, ' +
+      'c.relname COLLATE "C" LIMIT $1',
+      [inventory.size + 1, [...inventory.keys()]]
     );
-    if (objects.rows.length !== inventory.size || objects.rows.some(row =>
-      row.relpersistence !== 'p' || inventory.get(row.relname) !== row.relkind)) {
-      throw new Error('PUBLIC_INVENTORY_MISMATCH');
+    const summary = inventorySummary(objects.rows);
+    if (summary.missingTables || summary.missingViews || summary.missingLedger ||
+        summary.invalid || summary.extra) {
+      const error = new Error('PUBLIC_INVENTORY_MISMATCH');
+      error.inventory = summary;
+      throw error;
     }
     await verifySequenceInventory(client, 'PUBLIC_INVENTORY_MISMATCH');
     const ledger = await client.query(
@@ -67,9 +114,14 @@ async function verifyAppliedMigrations(client, expectedDatabase) {
       'FROM ONLY public.facturations_schema_migrations ORDER BY sequence LIMIT $1',
       [lock.lockedThrough + 1]
     );
-    const pending = planPendingMigrations(lock.migrations, ledger.rows);
-    if (pending.length) throw new Error('MIGRATIONS_PENDING');
-    if (ledger.rows.some(row => row.dated !== true)) throw new Error('MIGRATION_DATE_MISSING');
+    try {
+      const pending = planPendingMigrations(lock.migrations, ledger.rows);
+      if (pending.length) throw new Error('MIGRATIONS_PENDING');
+      if (ledger.rows.some(row => row.dated !== true)) throw new Error('MIGRATION_DATE_MISSING');
+    } catch (error) {
+      ledgerSamples.set(error, ledgerSummary(lock.migrations, ledger.rows));
+      throw error;
+    }
     return { applied: ledger.rows.length, total: lock.lockedThrough, proofSha256: lock.proofSha256 };
   } finally {
     await client.query('ROLLBACK');
@@ -99,9 +151,15 @@ if (require.main === module) {
       'MIGRATIONS_PENDING', 'MIGRATION_DATE_MISSING', 'INTERRUPTED_MIGRATION', 'MIGRATION_LEDGER_DRIFT',
       'MIGRATION_CONTENT_DRIFT', 'MIGRATION_SET_DRIFT', 'MIGRATION_LOCK_INVALID', 'DATABASE_URL_REQUIRED',
       'DATABASE_URL_INVALID']);
+    if (error.message === 'PUBLIC_INVENTORY_MISMATCH' && error.inventory) {
+      console.error('INVENTORY_SAMPLE=' + JSON.stringify(error.inventory));
+    }
+    if (ledgerSamples.has(error)) {
+      console.error('LEDGER_SAMPLE=' + JSON.stringify(ledgerSamples.get(error)));
+    }
     console.error('FAIL: ' + (safe.has(error.message) ? error.message : 'MIGRATION_CHECK_FAILED'));
     process.exitCode = 1;
   });
 }
 
-module.exports = { verifyAppliedMigrations, connectionOptions };
+module.exports = { verifyAppliedMigrations, connectionOptions, inventorySummary, ledgerSummary };

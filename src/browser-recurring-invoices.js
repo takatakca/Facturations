@@ -8,6 +8,8 @@ const { TextDecoder } = require('node:util');
 const { languageNav } = require('./browser-language');
 const { readStaffSessionCookie } = require('./staff-session-cookie');
 const { escapeHtml } = require('./dashboard-view');
+const { torontoDate } = require('./recurring-scheduler');
+const { occurrenceDate } = require('./recurring-schedule');
 const { RecurringInvoiceError } = require('./recurring-invoice-store');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -19,6 +21,12 @@ const CREATE_FIELDS = Object.freeze(['csrf', 'intent', 'customer', 'frequency', 
   'description', 'quantity', 'price', 'taxable', 'notes']);
 const EVENT_FIELDS = Object.freeze(['csrf', 'intent', 'tid', 'event']);
 const PLAN_FIELDS = Object.freeze(['csrf', 'intent']);
+const MAX_TEMPLATES = 100; // Only the rendered list is capped, not the planning run.
+const PLAN_ERRORS = Object.freeze({
+  RECURRING_CUSTOMER_MISMATCH: 'customer',
+  RECURRING_DRAFT_MISMATCH: 'draft',
+  SNAPSHOT_INTEGRITY: 'integrity',
+});
 const TAXES = Object.freeze([
   Object.freeze({ code: 'TPS', label: 'TPS', rateMilliPercent: 5000 }),
   Object.freeze({ code: 'TVQ', label: 'TVQ', rateMilliPercent: 9975 }),
@@ -37,7 +45,11 @@ const COPY = Object.freeze({
     MONTHLY: 'Mensuelle', QUARTERLY: 'Trimestrielle', ANNUAL: 'Annuelle',
     CREATED: 'En attente d’approbation', APPROVED: 'Approuvé', PAUSED: 'En pause', STOPPED: 'Arrêté',
     APPROVE: 'Approuver', PAUSE: 'Mettre en pause', RESUME: 'Reprendre', STOP: 'Arrêter',
-    done: 'Brouillons créés', doneNone: 'Aucun brouillon dû.',
+    done: 'Échéances traitées', doneNone: 'Aucune échéance à traiter.',
+    err_customer: 'Les renseignements du client du modèle ne concordent pas.',
+    err_draft: 'Le brouillon existant ne correspond pas à l’échéance prévue.',
+    err_integrity: 'La vérification de l’intégrité du modèle a échoué.',
+    partial: 'D’autres modèles ont pu être traités. Vérifiez les brouillons avant de relancer la planification.',
   },
   en: {
     title: 'Recurring invoices', dashboard: 'Dashboard',
@@ -51,7 +63,11 @@ const COPY = Object.freeze({
     MONTHLY: 'Monthly', QUARTERLY: 'Quarterly', ANNUAL: 'Annual',
     CREATED: 'Awaiting approval', APPROVED: 'Approved', PAUSED: 'Paused', STOPPED: 'Stopped',
     APPROVE: 'Approve', PAUSE: 'Pause', RESUME: 'Resume', STOP: 'Stop',
-    done: 'Drafts created', doneNone: 'No draft due.',
+    done: 'Occurrences processed', doneNone: 'No occurrences to process.',
+    err_customer: 'The details for the customer on the template do not match.',
+    err_draft: 'The existing draft does not match the scheduled occurrence.',
+    err_integrity: 'The template integrity check failed.',
+    partial: 'Other templates may have been processed. Review the drafts before running the planner again.',
   },
   es: {
     title: 'Facturas recurrentes', dashboard: 'Panel de control',
@@ -65,7 +81,11 @@ const COPY = Object.freeze({
     MONTHLY: 'Mensual', QUARTERLY: 'Trimestral', ANNUAL: 'Anual',
     CREATED: 'Pendiente de aprobación', APPROVED: 'Aprobada', PAUSED: 'En pausa', STOPPED: 'Detenida',
     APPROVE: 'Aprobar', PAUSE: 'Pausar', RESUME: 'Reanudar', STOP: 'Detener',
-    done: 'Borradores creados', doneNone: 'Ningún borrador pendiente.',
+    done: 'Vencimientos procesados', doneNone: 'No hay vencimientos que procesar.',
+    err_customer: 'Los datos del cliente de la plantilla no coinciden.',
+    err_draft: 'El borrador existente no coincide con el vencimiento previsto.',
+    err_integrity: 'No se pudo verificar la integridad de la plantilla.',
+    partial: 'Es posible que se hayan procesado otras plantillas. Revise los borradores antes de volver a ejecutar la planificación.',
   },
 });
 const HEADERS = Object.freeze({
@@ -104,12 +124,15 @@ function parseCents(value) {
 function addDays(day, days) {
   const d = new Date(`${day}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
+  // Extended ISO years would otherwise be truncated to a malformed date.
+  if (d.getUTCFullYear() > 9999) throw 422;
   return d.toISOString().slice(0, 10);
 }
 
-function renderPage({ templates, customers, lang = 'fr', csrf, notice = null }) {
+function renderPage({ templates, customers, lang = 'fr', csrf, notice = null, error = null }) {
   if (!Object.hasOwn(COPY, lang) || !Array.isArray(templates) || !Array.isArray(customers) ||
-      templates.length > 100 || customers.length > 200 || !CSRF.test(csrf || '')) {
+      (error !== null && !Object.values(PLAN_ERRORS).includes(error)) ||
+      templates.length > MAX_TEMPLATES || customers.length > 200 || !CSRF.test(csrf || '')) {
     throw new TypeError('Private recurring invoices page required');
   }
   const t = COPY[lang];
@@ -138,7 +161,7 @@ function renderPage({ templates, customers, lang = 'fr', csrf, notice = null }) 
 <button type="submit">${t.save}</button></form>`;
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t.title} — GROUPE TAKATAK</title><style>
 :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#192a44;background:#f3f6fa}*{box-sizing:border-box}body{margin:0}main{max-width:1080px;margin:auto;padding:clamp(18px,4vw,50px)}header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px}.brand{font-weight:800;color:#164b9b;letter-spacing:.1em}nav{display:flex;gap:18px}a{color:#164b9b;font-weight:700}h1{font-size:clamp(1.8rem,4vw,2.7rem)}.panel{background:#fff;border:1px solid #dce5ef;border-radius:16px;padding:clamp(18px,3vw,30px);margin:20px 0}.notice{border-left:4px solid #164b9b;background:#eaf1ff;padding:16px;border-radius:8px;line-height:1.5}.ok{border-left-color:#1a7f4b;background:#e8f6ee}.muted{color:#5a6b85}label{font-weight:650;display:block;margin-top:16px}.check{font-weight:500}input:not([type=checkbox]),select,textarea{display:block;width:100%;padding:11px;margin-top:5px;border:1px solid #b3c2d6;border-radius:8px;font:inherit}button{background:#164b9b;color:#fff;border:0;border-radius:9px;padding:12px 18px;margin-top:20px;font:inherit;font-weight:700;cursor:pointer}button.small{padding:7px 10px;margin:2px;font-size:.9rem}form.inline{display:inline}a:focus-visible,input:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #3567b7;outline-offset:3px}table{border-collapse:collapse;width:100%;min-width:700px}th,td{text-align:left;border-bottom:1px solid #e2e9f2;padding:12px;vertical-align:middle}.scroll{overflow-x:auto}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}@media(max-width:650px){.grid{grid-template-columns:1fr}}
-</style></head><body><main><header><div class="brand">GROUPE TAKATAK</div><nav><a href="/internal/dashboard?lang=${lang}">${t.dashboard}</a>${languageNav('/internal/recurring', lang, null)}</nav></header><h1>${t.title}</h1><p class="notice">${t.notice}</p>${notice ? `<p class="notice ok" role="status">${escapeHtml(notice)}</p>` : ''}
+</style></head><body><main><header><div class="brand">GROUPE TAKATAK</div><nav><a href="/internal/dashboard?lang=${lang}">${t.dashboard}</a>${languageNav('/internal/recurring', lang, null)}</nav></header><h1>${t.title}</h1><p class="notice">${t.notice}</p>${error ? `<p class="notice" role="alert">${escapeHtml(t['err_' + error])} ${escapeHtml(t.partial)}</p>` : notice ? `<p class="notice ok" role="status">${escapeHtml(notice)}</p>` : ''}
 <section class="panel"><h2>${t.new}</h2>${form}</section>
 <section class="panel"><h2>${t.list}</h2><div class="scroll"><table><thead><tr><th>${t.customer}</th><th>${t.frequency}</th><th>${t.start}</th><th>${t.total}</th><th>${t.status}</th><th>${t.drafts}</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="7">${t.none}</td></tr>`}</tbody></table></div>
 <form method="post" action="/internal/recurring?lang=${lang}"><input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="intent" value="PLAN"><p class="muted">${t.planHint}</p><button type="submit">${t.plan}</button></form></section></main></body></html>`;
@@ -190,8 +213,16 @@ function buildCreate(params, customers) {
   const quantity = params.get('quantity');
   const cents = parseCents(params.get('price'));
   const taxable = params.get('taxable');
-  if (!customer || !FREQUENCIES.includes(frequency) || !DAY.test(start) || (end !== null && !DAY.test(end)) ||
+  if (!customer || !FREQUENCIES.includes(frequency) || !DAY.test(start) || (end !== null && (!DAY.test(end) || end < start)) ||
       !/^\d{1,2}$/.test(terms) || !/^\d{1,4}$/.test(quantity) || cents === null || ![null, '1'].includes(taxable)) throw 422;
+  // Apply the store's calendar rules before Date can normalize an impossible day.
+  try {
+    occurrenceDate(start, frequency, 0);
+    if (end !== null) occurrenceDate(end, frequency, 0);
+  } catch (error) {
+    if (error instanceof RangeError) throw 422;
+    throw error;
+  }
   return {
     customerId: customer.id, frequency, startDate: start, endDate: end,
     payload: {
@@ -226,10 +257,12 @@ function attachBrowserRecurringInvoices(server, { origin, businessId, encryption
     try { url = new URL(req.url, 'http://localhost'); } catch { return previous(req, res); }
     if (url.pathname !== '/internal/recurring') return previous(req, res);
     if (!['GET', 'POST'].includes(req.method)) return deny(res, 405);
-    if (url.hash || [...url.searchParams.keys()].some(k => !['lang', 'done'].includes(k) || url.searchParams.getAll(k).length !== 1)) return deny(res, 422);
+    if (url.hash || [...url.searchParams.keys()].some(k => !['lang', 'done', 'err'].includes(k) || url.searchParams.getAll(k).length !== 1)) return deny(res, 422);
     const lang = url.searchParams.get('lang') || 'fr';
     const done = url.searchParams.get('done');
-    if (!Object.hasOwn(COPY, lang) || (done !== null && !/^\d{1,3}$/.test(done))) return deny(res, 422);
+    const error = url.searchParams.get('err');
+    if (!Object.hasOwn(COPY, lang) || (error !== null && (!Object.values(PLAN_ERRORS).includes(error) || done !== null)) ||
+        (done !== null && (!/^(?:0|[1-9]\d{0,9})$/.test(done) || Number(done) > 0xffffffff))) return deny(res, 422);
     if (req.headers.authorization !== undefined || req.headers['x-admin-key'] !== undefined) return deny(res, 401);
     const token = readStaffSessionCookie(req.headers.cookie);
     if (!token) return deny(res, 401);
@@ -245,8 +278,8 @@ function attachBrowserRecurringInvoices(server, { origin, businessId, encryption
       const csrf = csrfFor(key, token);
       if (req.method === 'GET') {
         const [templates, customers] = await Promise.all([recurringStore.listTemplates(access), loadCustomers()]);
-        const notice = done === null ? null : (Number(done) > 0 ? `${COPY[lang].done}: ${done}` : COPY[lang].doneNone);
-        return reply(res, 200, 'text/html; charset=utf-8', renderPage({ templates, customers, lang, csrf, notice }));
+        const notice = done === null ? null : (Number(done) > 0 ? `${COPY[lang].done} (${Number(done)})` : COPY[lang].doneNone);
+        return reply(res, 200, 'text/html; charset=utf-8', renderPage({ templates, customers, lang, csrf, notice, error }));
       }
       const params = await readForm(req);
       const supplied = params.get('csrf');
@@ -267,8 +300,14 @@ function attachBrowserRecurringInvoices(server, { origin, businessId, encryption
       }
       if (intent === 'PLAN') {
         strictForm(params, PLAN_FIELDS);
-        const created = await recurringStore.planDueDrafts({ ...access, asOf: now().toISOString().slice(0, 10) });
-        return back(`&done=${Math.min(created.length, 999)}`);
+        try {
+          const processed = await recurringStore.planDueDrafts({ ...access, asOf: torontoDate(now()) });
+          return back(`&done=${processed.length}`);
+        } catch (failure) {
+          if (failure instanceof RecurringInvoiceError && [409, 503].includes(failure.statusCode) &&
+              Object.hasOwn(PLAN_ERRORS, failure.code)) return back(`&err=${PLAN_ERRORS[failure.code]}`);
+          throw failure;
+        }
       }
       return deny(res, 422);
     } catch (error) {

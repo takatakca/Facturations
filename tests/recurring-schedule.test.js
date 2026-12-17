@@ -52,3 +52,16 @@ test('invalid input is rejected',()=>{
   assert.throws(()=>dueOccurrences(tpl({endDate:'2025-01-01'}),'2026-02-01'),RangeError);
   assert.throws(()=>dueOccurrences(null,'2026-02-01'),TypeError);
 });
+
+test('a previously computed occurrence is rechecked against pause and the inclusive end date',()=>{
+  const [first,second]=dueOccurrences(tpl(),'2026-02-28');
+  assert.throws(()=>planScheduledDraft(tpl({paused:true}),first),RangeError);
+  assert.throws(()=>planScheduledDraft(tpl({endDate:'2026-02-27'}),second),RangeError);
+  assert.equal(planScheduledDraft(tpl({endDate:second.date}),second).scheduledFor,second.date);
+});
+
+test('year 10000 is outside the four-digit scheduling window',()=>{
+  const t=tpl({startDate:'9999-12-31'});
+  assert.deepEqual(dueOccurrences(t,'9999-12-31').map(o=>o.date),['9999-12-31']);
+  assert.throws(()=>planScheduledDraft(t,{index:1,date:'10000-01-31'}),RangeError);
+});

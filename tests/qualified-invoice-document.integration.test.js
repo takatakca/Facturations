@@ -26,6 +26,7 @@ const { createClientPortalPublicationStore } = require('../src/client-portal-pub
 const { createClientPortalAuthStore } = require('../src/client-portal-auth-store');
 const { createClientPortalReadStore, ClientPortalReadError } = require('../src/client-portal-read-store');
 const { buildWaveIssuancePreflight } = require('../src/wave-issuance-preflight');
+const { renderIssuedInvoicePdfV3 } = require('../src/official-invoice-pdf-v3');
 
 const DATABASE = process.env.FACTURATIONS_TEST_DATABASE_URL;
 
@@ -200,6 +201,61 @@ test('verified issuer binding produces one immutable qualified PDF with full pro
     const bindingRetry = await bindings.bind(bindingInput);
     assert.equal(bindingRetry.id, binding.id);
 
+    // Keep v3 strictly opt-in until a separately reviewed additive archive
+    // migration and explicit renderer contract exist. Use only the dedicated
+    // synthetic PostgreSQL fixture; no provider, external delivery or prod.
+    let v3Candidate;
+    const isolatedV3Store = createQualifiedInvoiceDocumentStore({
+      pool, businessId,
+      renderer: (invoice, issuerProfile) => {
+        v3Candidate = renderIssuedInvoicePdfV3({ invoice, language: 'fr', issuerProfile });
+        return v3Candidate;
+      },
+    });
+    await assert.rejects(
+      isolatedV3Store.materialize({ bindingId: binding.id }),
+      error => error instanceof QualifiedInvoiceDocumentError &&
+        error.code === 'INVALID_QUALIFIED_PDF_BYTES' && error.statusCode === 500,
+      'legacy qualified store must reject the versioned v3 result object'
+    );
+    assert.equal(v3Candidate.renderVersion, 'invoice-pdf-v3-issuer-winansi');
+    assert.ok(Buffer.isBuffer(v3Candidate.bytes));
+    const v3Hash = crypto.createHash('sha256').update(v3Candidate.bytes).digest('hex');
+
+    // Even a valid provenance chain and the correct content hash are not
+    // authorization to write v3 into the v2-only immutable archive.
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO facturations_qualified_invoice_documents
+           (business_id,binding_id,issued_invoice_id,source_document_id,
+            source_document_sha256,issuer_profile_id,issuer_profile_hash,
+            issuer_profile_version,render_version,content_sha256,byte_length,pdf_bytes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [
+          businessId,
+          binding.id,
+          fixture.issued.id,
+          fixture.baseDocument.id,
+          fixture.baseDocument.contentSha256,
+          profile.id,
+          profile.profileHash,
+          profile.version,
+          v3Candidate.renderVersion,
+          v3Hash,
+          v3Candidate.bytes.length,
+          v3Candidate.bytes,
+        ]
+      ),
+      error => error && error.code === '23514' &&
+        error.constraint === 'facturations_qualified_document_byte_integrity_check',
+      'locked migration 043 must reject an otherwise valid v3 insert'
+    );
+    const absentV3 = await pool.query(
+      'SELECT count(*)::integer AS count FROM facturations_qualified_invoice_documents WHERE business_id=$1 AND issued_invoice_id=$2',
+      [businessId, fixture.issued.id]
+    );
+    assert.equal(absentV3.rows[0].count, 0, 'both v3 refusals must leave no qualified archive');
+
     const forgedQualifiedBytes = Buffer.concat([
       Buffer.from('%PDF-1.4\n', 'ascii'),
       Buffer.alloc(192, 67),
@@ -239,6 +295,8 @@ test('verified issuer binding produces one immutable qualified PDF with full pro
     assert.equal(qualified.issuerProfileHash, profile.profileHash);
     assert.equal(qualified.issuerProfileVersion, profile.version);
     assert.equal(qualified.documentKind, 'QUALIFIED_INVOICE_PDF');
+    assert.equal(qualified.renderVersion, 'invoice-pdf-v2-issuer-winansi');
+    assert.notEqual(qualified.contentSha256, v3Hash);
     assert.equal(qualified.deliveryState, 'NOT_AUTHORIZED');
     assert.equal(qualified.deliveryAuthorized, false);
     assert.equal(qualified.emailed, false);

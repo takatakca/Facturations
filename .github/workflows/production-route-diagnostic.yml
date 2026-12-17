@@ -1,0 +1,53 @@
+name: Public production route diagnosis (read-only)
+
+on:
+  push:
+    branches:
+      - 'ops/probe-failed-route-20261213'
+      - 'ops/facturations-route-timing-20261215'
+    paths:
+      - 'scripts/diagnose-public-production-routes.js'
+      - 'tests/diagnose-public-production-routes.test.js'
+      - '.github/workflows/production-route-diagnostic.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/diagnose-public-production-routes.js'
+      - 'tests/diagnose-public-production-routes.test.js'
+      - '.github/workflows/production-route-diagnostic.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  regression-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # pinned v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Offline route-diagnostic regression tests
+        run: node --test tests/diagnose-public-production-routes.test.js
+
+  public-get-only-diagnostic:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/ops/probe-failed-route-20261213' || github.ref == 'refs/heads/ops/facturations-route-timing-20261215')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # pinned v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Check diagnostic offline before network access
+        run: node --test tests/diagnose-public-production-routes.test.js
+      - name: GET-only diagnosis of /health and /ready (never certifies LIVE)
+        env:
+          FACTURATIONS_EXPECTED_SHA: f5d6f0302686dcbcd67dbb57a150359bf9735703
+        run: node scripts/diagnose-public-production-routes.js

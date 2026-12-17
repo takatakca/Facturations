@@ -30,6 +30,22 @@ const { renderIssuedInvoicePdfV3 } = require('../src/official-invoice-pdf-v3');
 
 const DATABASE = process.env.FACTURATIONS_TEST_DATABASE_URL;
 
+async function tenantQuery(pool, businessId, sql, params) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.business_id',$1,true)", [businessId]);
+    const result = await client.query(sql, params);
+    await client.query('ROLLBACK');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function provisionOwner({ auth, invitations, password }) {
   const owner = await auth.createPendingStaff({
     email: 'qualified-owner-' + crypto.randomUUID() + '@example.test',
@@ -225,7 +241,7 @@ test('verified issuer binding produces one immutable qualified PDF with full pro
     // Even a valid provenance chain and the correct content hash are not
     // authorization to write v3 into the v2-only immutable archive.
     await assert.rejects(
-      pool.query(
+      tenantQuery(pool, businessId,
         `INSERT INTO facturations_qualified_invoice_documents
            (business_id,binding_id,issued_invoice_id,source_document_id,
             source_document_sha256,issuer_profile_id,issuer_profile_hash,
@@ -262,7 +278,7 @@ test('verified issuer binding produces one immutable qualified PDF with full pro
       Buffer.from('\n%%EOF\n', 'ascii'),
     ]);
     await assert.rejects(
-      pool.query(
+      tenantQuery(pool, businessId,
         `INSERT INTO facturations_qualified_invoice_documents
            (business_id,binding_id,issued_invoice_id,source_document_id,
             source_document_sha256,issuer_profile_id,issuer_profile_hash,

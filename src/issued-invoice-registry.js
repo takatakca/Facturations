@@ -1,6 +1,7 @@
 'use strict';
 
 const {verifyPersistedDraftSnapshot}=require('./draft-snapshot-integrity');
+const {withTenantTransaction}=require('./tenant-transaction');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
@@ -44,7 +45,7 @@ function asResult(row) {
 }
 
 function createIssuedInvoiceRegistry({ pool, businessId }) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
@@ -58,11 +59,11 @@ function createIssuedInvoiceRegistry({ pool, businessId }) {
       throw new IssuedInvoiceRegistryError('INVALID_ISSUED_INVOICE_LOOKUP');
     }
     const attemptId = uuid(input.attemptId, 'INVALID_ATTEMPT_ID');
-    const found = await pool.query(
+    const found = await withTenantTransaction(pool, tenant, client => client.query(
       `SELECT * FROM facturations_issued_invoices
         WHERE business_id=$1 AND attempt_id=$2`,
       [tenant, attemptId]
-    );
+    ));
     if (!found.rows.length) {
       throw new IssuedInvoiceRegistryError('ISSUED_INVOICE_NOT_FOUND', 404);
     }
@@ -75,12 +76,7 @@ function createIssuedInvoiceRegistry({ pool, businessId }) {
       throw new IssuedInvoiceRegistryError('INVALID_MATERIALIZATION_REQUEST');
     }
     const attemptId = uuid(input.attemptId, 'INVALID_ATTEMPT_ID');
-    const client = await pool.connect();
-    let transaction = false;
-    try {
-      await client.query('BEGIN');
-      transaction = true;
-
+    return withTenantTransaction(pool, tenant, async client => {
       const attemptResult = await client.query(
         `SELECT id,authorization_id,draft_id,provider,state,provider_invoice_id,
                 provider_invoice_number,finished_at
@@ -188,17 +184,8 @@ function createIssuedInvoiceRegistry({ pool, businessId }) {
         }
       }
 
-      await client.query('COMMIT');
-      transaction = false;
       return asResult(row);
-    } catch (error) {
-      if (transaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   return Object.freeze({ materialize, getByAttempt });

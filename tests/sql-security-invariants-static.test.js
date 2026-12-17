@@ -225,6 +225,11 @@ function isViewInvokerSafeBeforeRls(migrations, viewName) {
 function hasTenantContextGuardBeforeFirstRead(body) {
   const begin = /\bBEGIN\b/i.exec(body);
   const firstRead = /\b(?:SELECT|PERFORM|EXECUTE)\b/i.exec(body);
+  // Migration 061 uses a direct comparison as the first statement. Accept
+  // only this fail-closed form, including its fixed, non-disclosing error.
+  const inlineGuard = /\bBEGIN\s+IF\s+NULLIF\(current_setting\('app\.business_id',\s*true\),\s*''\)\s+IS DISTINCT FROM NEW\.business_id THEN\s+RAISE EXCEPTION 'tenant context required'\s+USING ERRCODE\s*=\s*'42501';\s+END IF;/i.exec(body);
+  if (inlineGuard && begin && firstRead && inlineGuard.index === begin.index &&
+      inlineGuard.index + inlineGuard[0].length <= firstRead.index) return true;
   const declaration = /\btenant_context\s+text\s*;/i.exec(body);
   const assignment = /\btenant_context\s*:=?\s*NULLIF\s*\(\s*current_setting\s*\(\s*'app\.business_id'\s*,\s*true\s*\)\s*,\s*''\s*\)\s*;/i.exec(body);
   const guard = /\bIF\s+tenant_context\s+IS\s+NULL\s+OR\s+NEW\.business_id\s+IS\s+DISTINCT\s+FROM\s+tenant_context\s+THEN\b/i.exec(body);
@@ -418,6 +423,20 @@ test('tenant-context guard parser accepts a fail-closed pre-read check and rejec
     'END;',
   ].join('\n');
 
+  const inline = `BEGIN
+    IF NULLIF(current_setting('app.business_id', true), '') IS DISTINCT FROM NEW.business_id THEN
+      RAISE EXCEPTION 'tenant context required' USING ERRCODE='42501';
+    END IF;
+    SELECT 1;
+  END;`;
+  assert.equal(hasTenantContextGuardBeforeFirstRead(inline), true);
+  for (const invalid of [
+    inline.replace('BEGIN', 'BEGIN PERFORM 1;'),
+    inline.replace('IS DISTINCT FROM', '<>'),
+    inline.replace('42501', '23514'),
+    inline.replace('app.business_id', 'app.other'),
+    inline.replace('tenant context required', 'tenant %'),
+  ]) assert.equal(hasTenantContextGuardBeforeFirstRead(invalid), false);
   assert.equal(hasTenantContextGuardBeforeFirstRead(valid), true);
   assert.equal(hasTenantContextGuardBeforeFirstRead(late), false);
   assert.equal(hasTenantContextGuardBeforeFirstRead(weak), false);

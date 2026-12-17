@@ -1,6 +1,7 @@
 'use strict';
 
 const { createHash } = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const nodemailer = require('nodemailer');
 const { createDeliveryAuthorizationStore } = require('./delivery-authorization-store');
 const { createDeliveryAttemptStore } = require('./delivery-attempt-store');
@@ -51,7 +52,7 @@ function createSmtpDelivery({ pool, businessId, from, transport }) {
   const attempts = createDeliveryAttemptStore(scope);
 
   async function sendDocument(attempt) {
-    const found = await pool.query(
+    const found = await withTenantTransaction(pool, businessId, client => client.query(
       `SELECT q.pdf_bytes,q.content_sha256,a.qualified_document_sha256,a.expected_recipient_email,
               i.official_invoice_number
          FROM facturations_delivery_attempts t
@@ -62,7 +63,7 @@ function createSmtpDelivery({ pool, businessId, from, transport }) {
           AND a.provider='SMTP' AND t.provider='SMTP' AND i.provider='FACTURATIONS'
           AND a.issued_invoice_id=i.id AND t.issued_invoice_id=i.id AND t.qualified_document_id=q.id
           AND a.expected_recipient_email=lower(i.issued_snapshot#>>'{customer,email}')`,
-      [businessId, attempt.attemptId, attempt.operationKey]);
+      [businessId, attempt.attemptId, attempt.operationKey]));
     const row = found.rows[0];
     if (!row || !Buffer.isBuffer(row.pdf_bytes) || row.content_sha256 !== row.qualified_document_sha256 ||
         createHash('sha256').update(row.pdf_bytes).digest('hex') !== row.qualified_document_sha256) {
@@ -95,7 +96,7 @@ function createSmtpDelivery({ pool, businessId, from, transport }) {
   const executor = createDeliveryExecutor({ attemptStore: attempts, adapter: { sendDocument } });
 
   async function review(draftId) {
-    const found = await pool.query(
+    const found = await withTenantTransaction(pool, businessId, client => client.query(
       `SELECT q.id,q.content_sha256,lower(i.issued_snapshot#>>'{customer,email}') AS recipient,
               t.state,t.operation_key,t.provider_message_id
          FROM facturations_issued_invoices i JOIN facturations_qualified_invoice_documents q
@@ -104,7 +105,7 @@ function createSmtpDelivery({ pool, businessId, from, transport }) {
            ON a.business_id=q.business_id AND a.qualified_document_id=q.id AND a.provider='SMTP'
          LEFT JOIN facturations_delivery_attempts t
            ON t.business_id=a.business_id AND t.authorization_id=a.id AND t.provider='SMTP'
-        WHERE i.business_id=$1 AND i.draft_id=$2 AND i.provider='FACTURATIONS'`, [businessId, draftId]);
+        WHERE i.business_id=$1 AND i.draft_id=$2 AND i.provider='FACTURATIONS'`, [businessId, draftId]));
     return found.rows[0] || null;
   }
 

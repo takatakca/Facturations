@@ -2,6 +2,7 @@
 
 // Operator command (server console only):
 //   node scripts/prepare-dedicated-database.js --confirm=APPLY_FACTURATIONS_MIGRATIONS
+// 063 is deferred unless owner separately adds --confirm-rls=ENABLE_FACTURATIONS_TENANT_RLS
 //
 // Environment (never commit these values):
 //   FACTURATIONS_MIGRATION_DATABASE_URL  owner/migrator URL of the DEDICATED database
@@ -16,7 +17,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { Client } = require('pg');
 const { operatorTarget, psqlEnvironment } = require('./operator-database-target');
-const { CONFIRMATION, prepareDedicatedDatabase } = require('../src/dedicated-db-migrator');
+const { CONFIRMATION, RLS_CONFIRMATION, prepareDedicatedDatabase } = require('../src/dedicated-db-migrator');
 
 function argument(name) {
   const prefix = `--${name}=`;
@@ -57,6 +58,7 @@ async function main() {
       confirmation: argument('confirm'),
       runtimeRole,
       runtimePassword: runtimeRole ? runtimePassword : null,
+      rlsConfirmation: argument('confirm-rls'),
       log: line => console.info(line),
     });
   } finally {
@@ -78,7 +80,8 @@ async function main() {
 
   console.info(`PASS: dedicated database ready — migrations ${result.totalApplied}/${result.lockedThrough} applied` +
     ` (${result.applied.length} new); runtime role ${result.runtimeRole}` +
-    (runtimeRole ? '; least-privilege grants applied' : ''));
+    (runtimeRole ? '; least-privilege grants applied' : '') +
+    (result.deferred.length ? '; RLS activation deferred=' + result.deferred.join(',') : ''));
   console.info('Next: start the app with FACTURATIONS_DATABASE_URL set to the RUNTIME role, then run `npm run check:runtime-db`.');
 }
 
@@ -91,7 +94,7 @@ if (require.main === module) {
       'INTERRUPTED_MIGRATION', 'MIGRATION_LEDGER_DRIFT', 'MIGRATION_FAILED', 'MIGRATION_CONTENT_DRIFT',
       'MIGRATION_SET_DRIFT', 'MIGRATION_LOCK_INVALID', 'DATABASE_URL_REQUIRED', 'DATABASE_URL_INVALID']);
     console.error('FAIL: ' + (safe.has(error.message) ? error.message : 'PREPARATION_FAILED'));
-    console.error(`Usage: node scripts/prepare-dedicated-database.js --confirm=${CONFIRMATION}`);
+    console.error(`Usage: node scripts/prepare-dedicated-database.js --confirm=${CONFIRMATION} [--confirm-rls=${RLS_CONFIRMATION}]`);
     process.exitCode = 1;
   });
 }

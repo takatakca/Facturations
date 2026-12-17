@@ -116,8 +116,9 @@ test('qualified PDF creation fails closed when source archive bytes no longer ma
   };
 
   const client={
-    async query(sql){
+    async query(sql,params){
       if(sql==='BEGIN') return {rows:[]};
+      if(sql.includes("set_config('app.business_id'")) return {rows:[{business_id:params[0]}]};
       if(sql==='ROLLBACK'){rolledBack=true;return {rows:[]};}
       if(sql.includes('FROM facturations_invoice_issuer_bindings AS b')){
         return {rows:[row]};
@@ -217,8 +218,9 @@ test('qualified PDF creation fails closed when issuer profile fields no longer m
   };
 
   const client={
-    async query(sql){
+    async query(sql,params){
       if(sql==='BEGIN') return {rows:[]};
+      if(sql.includes("set_config('app.business_id'")) return {rows:[{business_id:params[0]}]};
       if(sql==='ROLLBACK'){rolledBack=true;return {rows:[]};}
       if(sql.includes('FROM facturations_invoice_issuer_bindings AS b')){
         return {rows:[row]};

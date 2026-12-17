@@ -12,6 +12,7 @@
 //   rotated (lost phone during setup) without any other effect.
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const { createStaffAuthStore } = require('./staff-auth-store');
 const { createStaffTotpStore } = require('./staff-totp-store');
 
@@ -52,15 +53,11 @@ function stores({ pool, businessId, encryptionKeyHex, now }) {
   return { totp, auth };
 }
 
-async function withLock(pool, run) {
-  const client = await pool.connect();
-  try {
-    await client.query('SELECT pg_advisory_lock($1)', [ADVISORY_LOCK_KEY]);
-    return await run(client);
-  } finally {
-    await client.query('SELECT pg_advisory_unlock($1)', [ADVISORY_LOCK_KEY]).catch(() => {});
-    client.release();
-  }
+async function withLock(pool, businessId, run) {
+  return withTenantTransaction(pool, businessId, async client => {
+    await client.query('SELECT pg_advisory_xact_lock($1)', [ADVISORY_LOCK_KEY]);
+    return run(client);
+  });
 }
 
 /**
@@ -76,14 +73,14 @@ async function bootstrapFirstOwner({
   const { totp, auth } = stores({ pool, businessId, encryptionKeyHex, now });
   const ownerPassword = password === null ? generatePassword() : password;
 
-  return withLock(pool, async (client) => {
+  return withLock(pool, businessId, async (client) => {
     const existing = await client.query(
       'SELECT count(*)::integer AS count FROM facturations_staff_users WHERE business_id=$1',
       [businessId]
     );
     if (existing.rows[0].count !== 0) throw new FirstOwnerBootstrapError('STAFF_ALREADY_EXISTS');
 
-    const owner = await auth.createPendingStaff({ email, password: ownerPassword, role: 'OWNER' });
+    const owner = await auth.createPendingStaff({ email, password: ownerPassword, role: 'OWNER' }, client);
     const verified = await client.query(
       `UPDATE facturations_staff_users SET email_verified_at=now()
         WHERE business_id=$1 AND id=$2 AND role='OWNER' AND email_verified_at IS NULL
@@ -91,7 +88,7 @@ async function bootstrapFirstOwner({
       [businessId, owner.id]
     );
     if (verified.rows.length !== 1) throw new FirstOwnerBootstrapError('OWNER_VERIFICATION_FAILED');
-    const { secretBase32 } = await totp.provisionTrusted(owner.id);
+    const { secretBase32 } = await totp.provisionTrusted(owner.id, client);
 
     return Object.freeze({
       ownerId: owner.id,
@@ -128,9 +125,9 @@ async function pendingOwner(client, businessId, email) {
 /** Step 2. Activates TOTP with a code from the owner's authenticator app. */
 async function confirmFirstOwnerTotp({ pool, businessId, encryptionKeyHex, email, code, now }) {
   const { totp } = stores({ pool, businessId, encryptionKeyHex, now });
-  return withLock(pool, async (client) => {
+  return withLock(pool, businessId, async (client) => {
     const owner = await pendingOwner(client, businessId, email);
-    if (!(await totp.confirmTrusted(owner.id, String(code || '').trim()))) {
+    if (!(await totp.confirmTrusted(owner.id, String(code || '').trim(), client))) {
       throw new FirstOwnerBootstrapError('TOTP_CODE_INVALID');
     }
     return Object.freeze({ ownerId: owner.id, email: owner.email_normalized, totpActive: true });
@@ -144,7 +141,7 @@ async function confirmFirstOwnerTotp({ pool, businessId, encryptionKeyHex, email
  */
 async function rotatePendingFirstOwnerTotp({ pool, businessId, encryptionKeyHex, email, now }) {
   const { totp } = stores({ pool, businessId, encryptionKeyHex, now });
-  return withLock(pool, async (client) => {
+  return withLock(pool, businessId, async (client) => {
     const owner = await pendingOwner(client, businessId, email);
     const removed = await client.query(
       `DELETE FROM facturations_staff_totp
@@ -154,7 +151,7 @@ async function rotatePendingFirstOwnerTotp({ pool, businessId, encryptionKeyHex,
       [businessId, owner.id]
     );
     if (removed.rows.length > 1) throw new FirstOwnerBootstrapError('TOTP_STATE_INVALID');
-    const { secretBase32 } = await totp.provisionTrusted(owner.id);
+    const { secretBase32 } = await totp.provisionTrusted(owner.id, client);
     return Object.freeze({
       ownerId: owner.id,
       email: owner.email_normalized,

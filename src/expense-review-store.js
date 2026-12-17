@@ -1,5 +1,6 @@
 'use strict';
 const crypto=require('node:crypto');
+const {withTenantTransaction}=require('./tenant-transaction');
 const {lockReceipt}=require('./expense-approval-read');
 const {buildExpenseDraft,approveExpenseDraft}=require('./expense-draft');
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -7,7 +8,7 @@ const TOKEN=/^[A-Za-z0-9_-]{43}$/;
 const CONFIRMED=['date','vendor','subtotalCents','taxes','totalCents'];
 class ExpenseReviewStoreError extends Error{constructor(code,statusCode=422){super(code);this.name='ExpenseReviewStoreError';this.code=code;this.statusCode=statusCode;}}
 function createExpenseReviewStore({pool,businessId}={}){
- if(!pool||typeof pool.connect!=='function'||typeof pool.query!=='function')throw new TypeError('Dedicated PostgreSQL pool required');
+ if(!pool||typeof pool.connect!=='function')throw new TypeError('Dedicated PostgreSQL pool required');
  if(typeof businessId!=='string'||!businessId.trim()||businessId.trim().length>200)throw new TypeError('Dedicated business ID required');
  const tenant=businessId.trim();
  function validateAccess(a){if(!a||typeof a.sessionToken!=='string'||!TOKEN.test(a.sessionToken)||typeof a.ownerId!=='string'||!UUID.test(a.ownerId))throw new ExpenseReviewStoreError('OWNER_SESSION_REQUIRED',401);}
@@ -33,15 +34,10 @@ function createExpenseReviewStore({pool,businessId}={}){
      ORDER BY x.revision DESC LIMIT 1`,[tenant,receiptId]);
   return result.rows[0];
  }
- async function transaction(work){
-  const c=await pool.connect();let begun=false;
-  try{await c.query('BEGIN ISOLATION LEVEL READ COMMITTED');begun=true;const v=await work(c);await c.query('COMMIT');return v;}
-  catch(e){if(begun){try{await c.query('ROLLBACK');}catch{}}throw e;}
-  finally{c.release();}
- }
+ async function transaction(work){return withTenantTransaction(pool,tenant,work);}
  async function listReceipts(a){
   validateAccess(a);const digest=crypto.createHash('sha256').update(a.sessionToken,'utf8').digest();
-  const r=await pool.query(
+  const r=await withTenantTransaction(pool,tenant,client=>client.query(
    'SELECT r.id,r.mime_type,r.size_bytes,r.received_at,d.id AS draft_id,d.revision,d.source,d.vendor,d.expense_date::text AS expense_date,d.subtotal_cents,d.tps_cents,d.tvq_cents,d.total_cents,d.warnings,v.decision AS review_decision,v.reviewed_at, '+
    `EXISTS (SELECT 1 FROM facturations_expense_drafts prior
        JOIN facturations_expense_reviews approved
@@ -51,7 +47,7 @@ function createExpenseReviewStore({pool,businessId}={}){
    'FROM facturations_receipt_files r LEFT JOIN LATERAL (SELECT x.* FROM facturations_expense_drafts x WHERE x.business_id=r.business_id AND x.receipt_file_id=r.id ORDER BY x.revision DESC LIMIT 1) d ON true '+
    'LEFT JOIN facturations_expense_reviews v ON v.business_id=d.business_id AND v.expense_draft_id=d.id '+
    'WHERE r.business_id=$1 AND EXISTS (SELECT 1 FROM facturations_staff_sessions s JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id WHERE s.business_id=$1 AND s.user_id=$2 AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role=\'OWNER\') ORDER BY r.received_at DESC,r.id LIMIT 100',
-   [tenant,a.ownerId,digest]);
+   [tenant,a.ownerId,digest]));
   return r.rows;
  }
  // One read-only snapshot across the tenant, independent of either screen's pagination.
@@ -59,7 +55,7 @@ function createExpenseReviewStore({pool,businessId}={}){
  async function receiptSummary(access){
   validateAccess(access);
   const digest=crypto.createHash('sha256').update(access.sessionToken,'utf8').digest();
-  const result=await pool.query(
+  const result=await withTenantTransaction(pool,tenant,client=>client.query(
    `WITH owner_session AS (
       SELECT s.business_id FROM facturations_staff_sessions s
       JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id
@@ -91,7 +87,7 @@ function createExpenseReviewStore({pool,businessId}={}){
            (SELECT count(*)::int FROM latest WHERE approvals=0) AS "unreviewedReceipts",
            (SELECT count(*)::int FROM candidates) AS "duplicateGroups",
            (SELECT count(*)::int FROM latest WHERE approvals>1) AS "multipleApprovals"
-    FROM owner_session o`,[tenant,access.ownerId,digest]);
+    FROM owner_session o`,[tenant,access.ownerId,digest]),{readOnlyRepeatableRead:true});
   if(result.rows.length!==1)throw new ExpenseReviewStoreError('OWNER_AUTH_REQUIRED',403);
   return Object.freeze(result.rows[0]);
  }

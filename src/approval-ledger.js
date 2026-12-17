@@ -2,6 +2,7 @@
 
 // Internal approval is NOT issuance, a payment, revenue, or a Wave operation.
 const { pageOptions } = require('./dashboard-store');
+const { withTenantTransaction } = require('./tenant-transaction');
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
 class ApprovalLedgerError extends Error {
@@ -23,7 +24,7 @@ function approvalPageOptions(params) {
 }
 
 function createApprovalLedger({ pool, businessId }) {
-  if (!pool || typeof pool.query !== 'function') throw new Error('Dedicated PostgreSQL pool required');
+  if (!pool || typeof pool.connect !== 'function') throw new Error('Dedicated PostgreSQL pool required');
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
     throw new Error('Dedicated business ID required');
   }
@@ -35,7 +36,7 @@ function createApprovalLedger({ pool, businessId }) {
     }
     let rows;
     try {
-      rows = await pool.query(
+      rows = await withTenantTransaction(pool, tenant, client => client.query(
         `SELECT a.id, a.draft_id, a.approved_at,
                 d.snapshot->>'totalCents' AS total_cents
            FROM facturations_draft_approvals AS a
@@ -44,7 +45,7 @@ function createApprovalLedger({ pool, businessId }) {
           WHERE a.business_id=$1 AND a.draft_id=$2
           LIMIT 1`,
         [tenant, draftId]
-      );
+      ));
     } catch {
       throw new ApprovalLedgerError('STORAGE_UNAVAILABLE', 503);
     }
@@ -65,7 +66,7 @@ function createApprovalLedger({ pool, businessId }) {
 
   async function listApprovals(options = pageOptions()) {
     const { page, pageSize, offset } = options;
-    const rows = await pool.query(
+    const rows = await withTenantTransaction(pool, tenant, client => client.query(
       `SELECT a.id, a.draft_id, a.approved_by, a.approved_at,
               d.snapshot->>'totalCents' AS total_cents
          FROM facturations_draft_approvals AS a
@@ -75,7 +76,7 @@ function createApprovalLedger({ pool, businessId }) {
         ORDER BY a.approved_at DESC, a.id DESC
         LIMIT $2 OFFSET $3`,
       [tenant, pageSize + 1, offset]
-    );
+    ));
     return {
       status: 'INTERNAL_APPROVALS_ONLY', currency: 'CAD', page, pageSize,
       hasMore: rows.rows.length > pageSize,

@@ -9,6 +9,7 @@ const TENANT = 'synthetic-interac-tenant';
 const OWNER = '11111111-1111-4111-8111-111111111111';
 const IMPORT = '22222222-2222-4222-8222-222222222222';
 const BANK = '33333333-3333-4333-8333-333333333333';
+const RECEIPT = '55555555-5555-4555-8555-555555555555';
 const EXPENSE = '44444444-4444-4444-8444-444444444444';
 const ACCESS = { sessionToken: 'A'.repeat(43), ownerId: OWNER };
 const DESCRIPTION = 'INTERAC SYNTHETIC';
@@ -22,6 +23,11 @@ function fixture(mode) {
     async query(sql, values = []) {
       calls.push({ sql, values });
       if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [] };
+      if (mode === 'reconcile' && sql === 'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))') {
+        assert.deepEqual(values, ['expense-review:' + TENANT + ':' + RECEIPT]);
+        assert.ok(calls.some(c => c.sql.startsWith('SELECT d.receipt_file_id')));
+        return { rows: [] };
+      }
       assert.equal(values[0], TENANT, 'every business query is tenant-scoped');
       if (sql === "SELECT set_config('app.business_id', $1, true) AS business_id") {
         assert.deepEqual(values, [TENANT]);
@@ -53,10 +59,15 @@ function fixture(mode) {
           assert.equal(values[1], BANK);
           return { rows: [{ id: BANK, date: DATE, description: DESCRIPTION, amount_cents: String(AMOUNT) }] };
         }
+        if (sql.startsWith('SELECT d.receipt_file_id FROM facturations_expense_drafts d')) {
+          assert.deepEqual(values, [TENANT, EXPENSE]);
+          return { rows: [{ receipt_file_id: RECEIPT }] };
+        }
         if (sql.includes('FROM facturations_expense_drafts d')) {
+          assert.ok(calls.some(c => c.sql === 'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))'));
           assert.equal(values[1], EXPENSE);
           return { rows: [{ id: EXPENSE, date: DATE, vendor: DESCRIPTION, total_cents: String(AMOUNT),
-            currency: 'CAD', decision: 'APPROVED_FOR_ENTRY_REVIEW' }] };
+            currency: 'CAD', decision: 'APPROVED_FOR_ENTRY_REVIEW', multiple_approvals: false }] };
         }
       }
       assert.fail('Unexpected database query in isolated credit regression: ' + sql);

@@ -119,7 +119,14 @@ test('route: a store refusal becomes a readable 422/503, never a stack trace', a
 test('store: runs inside a READ ONLY transaction and never writes', async () => {
   const sqls = [];
   const client = {
-    async query(sql) { sqls.push(sql); if (sql.includes('facturations_staff_sessions')) return { rows: [{ id: OWNER }] }; return { rows: [] }; },
+    async query(sql, values = []) {
+      sqls.push(sql);
+      if (sql.startsWith("SELECT set_config('app.business_id'")) {
+        return { rows: [{ business_id: values[0] }] };
+      }
+      if (sql.includes('facturations_staff_sessions')) return { rows: [{ id: OWNER }] };
+      return { rows: [] };
+    },
     release() {},
   };
   const store = createReportsStore({ pool: { connect: async () => client }, businessId: BUSINESS });

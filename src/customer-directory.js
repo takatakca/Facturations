@@ -1,6 +1,7 @@
 'use strict';
 
 const { pageOptions } = require('./dashboard-store');
+const { withTenantTransaction } = require('./tenant-transaction');
 
 class CustomerDirectoryError extends Error {
   constructor(code, statusCode = 422) {
@@ -32,7 +33,7 @@ function customerListOptions(searchParams) {
 }
 
 function createCustomerDirectory({ pool, businessId }) {
-  if (!pool || typeof pool.query !== 'function') throw new Error('Dedicated PostgreSQL pool required');
+  if (!pool || typeof pool.connect !== 'function') throw new Error('Dedicated PostgreSQL pool required');
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
     throw new Error('Dedicated business ID required');
   }
@@ -40,7 +41,7 @@ function createCustomerDirectory({ pool, businessId }) {
 
   async function listCustomers(options) {
     const { page, pageSize, offset, search } = options;
-    const result = await pool.query(
+    const result = await withTenantTransaction(pool, tenant, client => client.query(
       `SELECT c.id,c.name,c.email,c.address,c.created_at
          FROM invoice_customers AS c
         WHERE c.business_id=$1
@@ -48,7 +49,7 @@ function createCustomerDirectory({ pool, businessId }) {
         ORDER BY c.name ASC,c.id ASC
         LIMIT $2 OFFSET $3`,
       [tenant, pageSize + 1, offset, search]
-    );
+    ));
     return {
       status: 'CUSTOMERS_ONLY', page, pageSize, hasMore: result.rows.length > pageSize,
       customers: result.rows.slice(0, pageSize).map(row => ({

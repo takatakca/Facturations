@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto=require('node:crypto');
+const {withTenantTransaction}=require('./tenant-transaction');
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const PROVIDER=/^[A-Z][A-Z0-9_]{1,63}$/;
@@ -117,7 +118,7 @@ function resultOf(row){
 }
 
 function createPaymentEvidenceStore({pool,businessId,providerKey:configuredProviderKey}={}){
-  if(!pool || typeof pool.connect!=='function' || typeof pool.query!=='function'){
+  if(!pool || typeof pool.connect!=='function'){
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if(typeof businessId!=='string' || !businessId.trim() || businessId.trim().length>200){
@@ -132,12 +133,12 @@ function createPaymentEvidenceStore({pool,businessId,providerKey:configuredProvi
       throw new PaymentEvidenceError('INVALID_PAYMENT_EVIDENCE_LOOKUP');
     }
     const issuedInvoiceId=uuid(input.issuedInvoiceId,'INVALID_ISSUED_INVOICE_ID');
-    const found=await pool.query(
+    const found=await withTenantTransaction(pool,tenant,client=>client.query(
       `SELECT * FROM facturations_payment_evidence
         WHERE business_id=$1 AND issued_invoice_id=$2
         ORDER BY occurred_at,id`,
       [tenant,issuedInvoiceId]
-    );
+    ));
     return Object.freeze(found.rows.map(resultOf));
   }
 
@@ -179,13 +180,13 @@ function createPaymentEvidenceStore({pool,businessId,providerKey:configuredProvi
   /** Issued invoice of a recorded PAYMENT_RECEIVED for this provider transaction, or null. */
   async function findIssuedInvoiceByPaymentTransaction(transactionId){
     const id=boundedText(transactionId,'INVALID_PAYMENT_TRANSACTION_ID');
-    const result=await pool.query(
+    const result=await withTenantTransaction(pool,tenant,client=>client.query(
       `SELECT issued_invoice_id
          FROM facturations_payment_evidence
         WHERE business_id=$1 AND provider_key=$2
           AND provider_transaction_id=$3 AND event_type='PAYMENT_RECEIVED'`,
       [tenant,provider,id]
-    );
+    ));
     return result.rows.length===1 ? result.rows[0].issued_invoice_id : null;
   }
 
@@ -193,37 +194,37 @@ function createPaymentEvidenceStore({pool,businessId,providerKey:configuredProvi
   async function hasEvidenceForTransaction(transactionId,eventType){
     const id=boundedText(transactionId,'INVALID_PAYMENT_TRANSACTION_ID');
     if(!EVENT_TYPES.has(eventType)) throw new PaymentEvidenceError('INVALID_PAYMENT_EVENT_TYPE');
-    const result=await pool.query(
+    const result=await withTenantTransaction(pool,tenant,client=>client.query(
       `SELECT 1 FROM facturations_payment_evidence
         WHERE business_id=$1 AND provider_key=$2 AND provider_transaction_id=$3 AND event_type=$4`,
       [tenant,provider,id,eventType]
-    );
+    ));
     return result.rows.length>0;
   }
 
   /** Keeps a verified Stripe reversal whose payment is not recorded yet. Idempotent. */
   async function recordPendingStripeReversal({kind,eventId,paymentIntent,amountCents,occurredAt:at,rawBodySha256}){
     if(provider!=='STRIPE') throw new PaymentEvidenceError('PAYMENT_PROVIDER_KEY_MISMATCH',409);
-    await pool.query(
+    await withTenantTransaction(pool,tenant,client=>client.query(
       `INSERT INTO facturations_stripe_pending_reversals
          (business_id,reversal_kind,provider_event_id,payment_intent_id,amount_cents,currency,
           occurred_at,webhook_body_sha256,verification_scheme)
        VALUES ($1,$2,$3,$4,$5,'CAD',$6,$7,'STRIPE_SIGNATURE_V1')
        ON CONFLICT (business_id,provider_event_id) DO NOTHING`,
       [tenant,kind,eventId,paymentIntent,amount(amountCents),occurredAt(at),rawBodySha256]
-    );
+    ));
   }
 
   /** Pending reversals for one PaymentIntent, oldest first. */
   async function listPendingStripeReversals(paymentIntent){
     const id=boundedText(paymentIntent,'INVALID_PAYMENT_TRANSACTION_ID');
-    const result=await pool.query(
+    const result=await withTenantTransaction(pool,tenant,client=>client.query(
       `SELECT reversal_kind,provider_event_id,payment_intent_id,amount_cents,occurred_at,webhook_body_sha256
          FROM facturations_stripe_pending_reversals
         WHERE business_id=$1 AND payment_intent_id=$2
         ORDER BY occurred_at, recorded_at`,
       [tenant,id]
-    );
+    ));
     return result.rows;
   }
 
@@ -234,11 +235,7 @@ function createPaymentEvidenceStore({pool,businessId,providerKey:configuredProvi
       throw new PaymentEvidenceError('PAYMENT_PROVIDER_KEY_MISMATCH',409);
     }
 
-    const client=await pool.connect();
-    let transaction=false;
-    try{
-      await client.query('BEGIN');
-      transaction=true;
+    return withTenantTransaction(pool,tenant,async client=>{
       const invoice=await client.query(
         `SELECT id,status,provider,issued_snapshot
            FROM facturations_issued_invoices
@@ -317,17 +314,8 @@ function createPaymentEvidenceStore({pool,businessId,providerKey:configuredProvi
         }
       }
 
-      await client.query('COMMIT');
-      transaction=false;
       return resultOf(saved);
-    }catch(error){
-      if(transaction){
-        try{await client.query('ROLLBACK');}catch{}
-      }
-      throw error;
-    }finally{
-      client.release();
-    }
+    });
   }
 
   return Object.freeze({

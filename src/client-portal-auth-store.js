@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto=require('node:crypto');
+const {withTenantTransaction}=require('./tenant-transaction');
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
@@ -32,7 +33,7 @@ function normalizeEmail(value){
 }
 
 function createClientPortalAuthStore({pool,businessId}={}){
-  if(!pool || typeof pool.connect!=='function' || typeof pool.query!=='function'){
+  if(!pool || typeof pool.connect!=='function'){
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if(typeof businessId!=='string' || !businessId.trim() || businessId.trim().length>200){
@@ -51,12 +52,7 @@ function createClientPortalAuthStore({pool,businessId}={}){
       throw new ClientPortalAuthError('INVALID_OWNER_SESSION',401);
     }
     const sessionHash=digest(input.sessionToken);
-    const client=await pool.connect();
-    let transaction=false;
-    try{
-      await client.query('BEGIN');
-      transaction=true;
-
+    return withTenantTransaction(pool,tenant,async client=>{
       const owner=await client.query(
         `SELECT u.id
            FROM facturations_staff_sessions s
@@ -125,8 +121,6 @@ function createClientPortalAuthStore({pool,businessId}={}){
          RETURNING expires_at`,
         [tenant,customerId,ownerId,digest(token),email]
       );
-      await client.query('COMMIT');
-      transaction=false;
       return Object.freeze({
         token,
         customerId,
@@ -134,14 +128,7 @@ function createClientPortalAuthStore({pool,businessId}={}){
         purpose:'SIGN_IN_OR_RECOVERY',
         expiresAt:inserted.rows[0].expires_at.toISOString(),
       });
-    }catch(error){
-      if(transaction){
-        try{await client.query('ROLLBACK');}catch{}
-      }
-      throw error;
-    }finally{
-      client.release();
-    }
+    });
   }
 
   async function redeemAccessLink(input){
@@ -151,21 +138,16 @@ function createClientPortalAuthStore({pool,businessId}={}){
       throw new ClientPortalAuthError('INVALID_CLIENT_ACCESS_LINK',401);
     }
     const tokenHash=digest(input.token);
-    const lookup=await pool.query(
-      `SELECT customer_id
-         FROM facturations_client_access_links
-        WHERE business_id=$1 AND token_hash=$2`,
-      [tenant,tokenHash]
-    );
-    if(!lookup.rows.length) throw new ClientPortalAuthError('INVALID_CLIENT_ACCESS_LINK',401);
+    return withTenantTransaction(pool,tenant,async client=>{
+      const lookup=await client.query(
+        `SELECT customer_id
+           FROM facturations_client_access_links
+          WHERE business_id=$1 AND token_hash=$2`,
+        [tenant,tokenHash]
+      );
+      if(!lookup.rows.length) throw new ClientPortalAuthError('INVALID_CLIENT_ACCESS_LINK',401);
 
-    const customerId=lookup.rows[0].customer_id;
-    const client=await pool.connect();
-    let transaction=false;
-    try{
-      await client.query('BEGIN');
-      transaction=true;
-
+      const customerId=lookup.rows[0].customer_id;
       const customer=await client.query(
         `SELECT id,email_normalized
            FROM invoice_customers
@@ -223,8 +205,6 @@ function createClientPortalAuthStore({pool,businessId}={}){
          RETURNING expires_at`,
         [tenant,customerId,digest(sessionToken)]
       );
-      await client.query('COMMIT');
-      transaction=false;
       return Object.freeze({
         token:sessionToken,
         expiresAt:inserted.rows[0].expires_at.toISOString(),
@@ -234,19 +214,12 @@ function createClientPortalAuthStore({pool,businessId}={}){
           businessId:tenant,
         }),
       });
-    }catch(error){
-      if(transaction){
-        try{await client.query('ROLLBACK');}catch{}
-      }
-      throw error;
-    }finally{
-      client.release();
-    }
+    });
   }
 
   async function getSession(token){
     if(typeof token!=='string' || !TOKEN.test(token)) return null;
-    const found=await pool.query(
+    const found=await withTenantTransaction(pool,tenant,client=>client.query(
       `SELECT s.customer_id,c.email_normalized
          FROM facturations_client_sessions s
          JOIN facturations_client_portal_users u
@@ -258,7 +231,7 @@ function createClientPortalAuthStore({pool,businessId}={}){
           AND u.enabled AND u.email_verified_at IS NOT NULL
           AND u.email_normalized=c.email_normalized`,
       [tenant,digest(token)]
-    );
+    ));
     if(!found.rows.length) return null;
     return Object.freeze({
       customerId:found.rows[0].customer_id,
@@ -269,23 +242,23 @@ function createClientPortalAuthStore({pool,businessId}={}){
 
   async function revokeSession(token){
     if(typeof token!=='string' || !TOKEN.test(token)) return false;
-    const updated=await pool.query(
+    const updated=await withTenantTransaction(pool,tenant,client=>client.query(
       `UPDATE facturations_client_sessions SET revoked_at=now()
         WHERE business_id=$1 AND token_hash=$2 AND revoked_at IS NULL
         RETURNING id`,
       [tenant,digest(token)]
-    );
+    ));
     return updated.rows.length===1;
   }
 
   async function revokeAllSessionsForCustomer(customerIdInput){
     const customerId=uuid(customerIdInput,'INVALID_CUSTOMER_ID');
-    const updated=await pool.query(
+    const updated=await withTenantTransaction(pool,tenant,client=>client.query(
       `UPDATE facturations_client_sessions SET revoked_at=now()
         WHERE business_id=$1 AND customer_id=$2 AND revoked_at IS NULL
         RETURNING id`,
       [tenant,customerId]
-    );
+    ));
     return updated.rows.length;
   }
 

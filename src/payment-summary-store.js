@@ -1,5 +1,7 @@
 'use strict';
 
+const { withTenantTransaction } = require('./tenant-transaction');
+
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const STATES=new Set([
   'NO_EVIDENCE','UNPAID','PARTIALLY_PAID','PAID','OVERPAID',
@@ -50,7 +52,7 @@ function resultOf(row){
 }
 
 function createPaymentSummaryStore({pool,businessId}={}){
-  if(!pool || typeof pool.query!=='function') throw new TypeError('Dedicated PostgreSQL pool required');
+  if(!pool || typeof pool.connect!=='function' || typeof pool.query!=='function') throw new TypeError('Dedicated PostgreSQL pool required');
   if(typeof businessId!=='string' || !businessId.trim() || businessId.trim().length>200){
     throw new TypeError('Dedicated business ID required');
   }
@@ -62,11 +64,11 @@ function createPaymentSummaryStore({pool,businessId}={}){
       throw new PaymentSummaryError('INVALID_PAYMENT_SUMMARY_LOOKUP');
     }
     const issuedInvoiceId=uuid(input.issuedInvoiceId,'INVALID_ISSUED_INVOICE_ID');
-    const found=await pool.query(
+    const found=await withTenantTransaction(pool,tenant,client=>client.query(
       `SELECT * FROM facturations_payment_evidence_summary
         WHERE business_id=$1 AND issued_invoice_id=$2`,
       [tenant,issuedInvoiceId]
-    );
+    ));
     if(!found.rows.length) throw new PaymentSummaryError('PAYMENT_SUMMARY_NOT_FOUND',404);
     return resultOf(found.rows[0]);
   }

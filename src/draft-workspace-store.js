@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const { hasUnpairedSurrogate } = require('./unicode-validation');
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -78,7 +79,7 @@ function toWorkspace(row) {
 // bearer token, verified AND row-locked in the same transaction as any write.
 // Do not expose these methods directly as HTTP routes or bypass CSRF/origin checks.
 function createDraftWorkspaceStore({ pool, businessId }) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
@@ -89,13 +90,9 @@ function createDraftWorkspaceStore({ pool, businessId }) {
   async function run(token, operation) {
     if (typeof token !== 'string' || !TOKEN.test(token)) throw new WorkspaceError('UNAUTHORIZED', 401);
     const digest = crypto.createHash('sha256').update(token).digest();
-    let client;
-    let inTransaction = false;
     try {
-      client = await pool.connect();
-      await client.query('BEGIN');
-      inTransaction = true;
-      const active = await client.query(
+      return await withTenantTransaction(pool, tenant, async client => {
+        const active = await client.query(
         `SELECT u.id FROM facturations_staff_sessions s
            JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id
           WHERE s.business_id=$1 AND s.token_hash=$2 AND s.revoked_at IS NULL
@@ -104,14 +101,10 @@ function createDraftWorkspaceStore({ pool, businessId }) {
         [tenant, digest]
       );
       if (active.rows.length !== 1) throw new WorkspaceError('UNAUTHORIZED', 401);
-      const value = await operation(client, active.rows[0].id);
-      await client.query('COMMIT');
-      inTransaction = false;
-      return value;
+        const value = await operation(client, active.rows[0].id);
+        return value;
+      });
     } catch (error) {
-      if (client && inTransaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Keep original error internal. */ }
-      }
       if (error instanceof WorkspaceError) throw error;
       // This exact error is raised only by the dedicated submission-freeze trigger.
       // A stale browser tab must see a conflict, not retry silently as if storage failed.
@@ -119,8 +112,6 @@ function createDraftWorkspaceStore({ pool, businessId }) {
         throw new WorkspaceError('WORKSPACE_SUBMITTED', 409);
       }
       throw new WorkspaceError('STORAGE_UNAVAILABLE', 503);
-    } finally {
-      if (client) client.release();
     }
   }
 

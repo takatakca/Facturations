@@ -8,7 +8,7 @@ function fakePool({pending=false}={}){
  const calls=[];
  const client={
   async query(sql,values=[]){
-   calls.push({sql,values});
+   calls.push({sql,values});if(sql.includes("set_config('app.business_id'"))return {rows:[{business_id:values[0]}]};
    if(sql.includes('FROM facturations_staff_sessions'))return {rows:[{id:OWNER}]};
    if(sql.includes('FROM facturations_receipt_files'))return {rows:[{fingerprint:FP}]};
    if(sql.includes('FROM facturations_expense_drafts x'))return {rows:pending?[{id:DRAFT,revision:1,decision:null}]:[]};

@@ -108,10 +108,9 @@ test('search route validates same-origin form, bounds body, denies credentials a
 
 test('malformed search and token are rejected before database access, with no SQL error disclosure', async () => {
   let reads = 0;
-  const store = createRecentWorkspaceStore({ businessId: 'fictional', pool: { async query() {
-    reads++;
-    throw Error('private synthetic SQL diagnostic');
-  } } });
+  const store = createRecentWorkspaceStore({ businessId: 'fictional', pool: { async connect() { return {
+    async query() { reads++; throw Error('private synthetic SQL diagnostic'); }, release() {},
+  }; } } });
   await assert.rejects(store.list({ token: 'invalid', query: 'abc' }), error =>
     error instanceof WorkspaceError && error.code === 'UNAUTHORIZED');
   for (const query of [10, 'x'.repeat(81), 'line\nbreak']) {

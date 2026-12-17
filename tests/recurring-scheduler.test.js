@@ -59,8 +59,9 @@ test('automatic planning runs without a session, skips non-approved templates an
   const drafts = [];
   const pool = {
     async connect() {
-      return { async query(sql) {
+      return { async query(sql, v = []) {
         queries.push(sql);
+        if (sql.startsWith("SELECT set_config('app.business_id'")) return { rows: [{ business_id: v[0] }] };
         return { rows: sql.includes('AS budget') ? [{ cutoff: '2026-12-10 00:00:00+00', budget: 0 }] : [] };
       }, release() {} };
     },

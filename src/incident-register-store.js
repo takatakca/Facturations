@@ -5,6 +5,7 @@
 // append-only. It records NO personal information about affected people and
 // sends nothing: no notice to the authority, no message to anyone.
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -101,19 +102,11 @@ function createIncidentStore({ pool, businessId }) {
     if (!result.rows.length) throw new IncidentError('OWNER_REQUIRED', 403);
   }
 
-  async function withOwner({ sessionToken, ownerId }, run, { write = false } = {}) {
-    const client = await pool.connect();
-    let transaction = false;
-    try {
-      if (write) { await client.query('BEGIN'); transaction = true; }
+  async function withOwner({ sessionToken, ownerId }, run) {
+    return withTenantTransaction(pool, tenant, async client => {
       await verifyOwner(client, sessionToken, ownerId);
-      const value = await run(client);
-      if (transaction) { await client.query('COMMIT'); transaction = false; }
-      return value;
-    } catch (error) {
-      if (transaction) { try { await client.query('ROLLBACK'); } catch { /* Preserve the first error. */ } }
-      throw error;
-    } finally { client.release(); }
+      return run(client);
+    });
   }
 
   const day = value => (value instanceof Date ? value.toISOString().slice(0, 10) : value);

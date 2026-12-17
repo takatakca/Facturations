@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const { renderIssuedInvoicePdf } = require('./official-invoice-pdf');
 const { computeIssuerProfileHash } = require('./issuer-profile-store');
 const {verifyPersistedDraftSnapshot}=require('./draft-snapshot-integrity');
@@ -102,7 +103,7 @@ function createQualifiedInvoiceDocumentStore({
   businessId,
   renderer = renderIssuedInvoicePdf,
 } = {}) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
@@ -117,11 +118,11 @@ function createQualifiedInvoiceDocumentStore({
       throw new QualifiedInvoiceDocumentError('INVALID_QUALIFIED_DOCUMENT_LOOKUP');
     }
     const issuedInvoiceId = uuid(input.issuedInvoiceId, 'INVALID_ISSUED_INVOICE_ID');
-    const found = await pool.query(
+    const found = await withTenantTransaction(pool, tenant, client => client.query(
       `SELECT * FROM facturations_qualified_invoice_documents
         WHERE business_id=$1 AND issued_invoice_id=$2`,
       [tenant, issuedInvoiceId]
-    );
+    ));
     if (!found.rows.length) {
       throw new QualifiedInvoiceDocumentError('QUALIFIED_DOCUMENT_NOT_FOUND', 404);
     }
@@ -134,12 +135,7 @@ function createQualifiedInvoiceDocumentStore({
       throw new QualifiedInvoiceDocumentError('INVALID_QUALIFIED_DOCUMENT_REQUEST');
     }
     const bindingId = uuid(input.bindingId, 'INVALID_BINDING_ID');
-    const client = await pool.connect();
-    let transaction = false;
-    try {
-      await client.query('BEGIN');
-      transaction = true;
-
+    return withTenantTransaction(pool, tenant, async client => {
       const chain = await client.query(
         `SELECT
             b.id AS binding_id,b.issued_invoice_id,b.issuer_profile_id,
@@ -262,17 +258,8 @@ function createQualifiedInvoiceDocumentStore({
         }
       }
 
-      await client.query('COMMIT');
-      transaction = false;
       return resultOf(saved);
-    } catch (error) {
-      if (transaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   return Object.freeze({ materialize, getByIssuedInvoice });

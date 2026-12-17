@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const { renderIssuedInvoicePdf } = require('./official-invoice-pdf');
 const {verifyPersistedDraftSnapshot}=require('./draft-snapshot-integrity');
 
@@ -74,7 +75,7 @@ function createIssuedInvoiceDocumentStore({
   businessId,
   renderer = renderIssuedInvoicePdf,
 } = {}) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
@@ -89,11 +90,11 @@ function createIssuedInvoiceDocumentStore({
       throw new IssuedInvoiceDocumentError('INVALID_DOCUMENT_LOOKUP');
     }
     const issuedInvoiceId = uuid(input.issuedInvoiceId, 'INVALID_ISSUED_INVOICE_ID');
-    const found = await pool.query(
+    const found = await withTenantTransaction(pool, tenant, client => client.query(
       `SELECT * FROM facturations_issued_invoice_documents
         WHERE business_id=$1 AND issued_invoice_id=$2`,
       [tenant, issuedInvoiceId]
-    );
+    ));
     if (!found.rows.length) {
       throw new IssuedInvoiceDocumentError('DOCUMENT_NOT_FOUND', 404);
     }
@@ -106,12 +107,7 @@ function createIssuedInvoiceDocumentStore({
       throw new IssuedInvoiceDocumentError('INVALID_DOCUMENT_REQUEST');
     }
     const issuedInvoiceId = uuid(input.issuedInvoiceId, 'INVALID_ISSUED_INVOICE_ID');
-    const client = await pool.connect();
-    let transaction = false;
-    try {
-      await client.query('BEGIN');
-      transaction = true;
-
+    return withTenantTransaction(pool, tenant, async client => {
       const found = await client.query(
         `SELECT id,authorization_id,draft_id,attempt_id,provider,provider_invoice_id,
                 official_invoice_number,request_hash,issued_snapshot,status,delivery_state,
@@ -172,17 +168,8 @@ function createIssuedInvoiceDocumentStore({
         }
       }
 
-      await client.query('COMMIT');
-      transaction = false;
       return resultOf(row);
-    } catch (error) {
-      if (transaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   return Object.freeze({ materialize, getByIssuedInvoice });

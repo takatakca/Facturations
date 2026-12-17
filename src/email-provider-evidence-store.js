@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto=require('node:crypto');
+const {withTenantTransaction}=require('./tenant-transaction');
 const {
   normalizeEmailProviderEvidenceEvent,
   EmailProviderContractError,
@@ -109,7 +110,7 @@ function resultOf(row){
 }
 
 function createEmailProviderEvidenceStore({pool,businessId,providerKey:configuredProviderKey}={}){
-  if(!pool || typeof pool.connect!=='function' || typeof pool.query!=='function'){
+  if(!pool || typeof pool.connect!=='function'){
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if(typeof businessId!=='string' || !businessId.trim() || businessId.trim().length>200){
@@ -124,12 +125,12 @@ function createEmailProviderEvidenceStore({pool,businessId,providerKey:configure
       throw new EmailProviderEvidenceError('INVALID_EVIDENCE_LOOKUP');
     }
     const qualifiedDocumentId=uuid(input.qualifiedDocumentId,'INVALID_QUALIFIED_DOCUMENT_ID');
-    const found=await pool.query(
+    const found=await withTenantTransaction(pool,tenant,client=>client.query(
       `SELECT * FROM facturations_email_provider_evidence
         WHERE business_id=$1 AND qualified_document_id=$2
         ORDER BY occurred_at,id`,
       [tenant,qualifiedDocumentId]
-    );
+    ));
     return Object.freeze(found.rows.map(resultOf));
   }
 
@@ -145,11 +146,7 @@ function createEmailProviderEvidenceStore({pool,businessId,providerKey:configure
       throw new EmailProviderEvidenceError('PROVIDER_KEY_MISMATCH',409);
     }
 
-    const client=await pool.connect();
-    let transaction=false;
-    try{
-      await client.query('BEGIN');
-      transaction=true;
+    return withTenantTransaction(pool,tenant,async client=>{
       const chain=await client.query(
         `SELECT q.id,q.content_sha256,q.delivery_state,
                 i.status AS invoice_status,i.issued_snapshot
@@ -250,17 +247,8 @@ function createEmailProviderEvidenceStore({pool,businessId,providerKey:configure
         }
       }
 
-      await client.query('COMMIT');
-      transaction=false;
       return resultOf(saved);
-    }catch(error){
-      if(transaction){
-        try{await client.query('ROLLBACK');}catch{}
-      }
-      throw error;
-    }finally{
-      client.release();
-    }
+    });
   }
 
   async function ingestSynthetic(input){

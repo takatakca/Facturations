@@ -458,8 +458,18 @@ test('live Checkout query fails closed on incomplete Stripe provenance without c
   const issuedInvoiceId = crypto.randomUUID();
   const businessId = 'stripe-provenance-' + crypto.randomUUID();
   const calls = [];
-  const pool = {
+  const transactions = [];
+  const client = {
     async query(sql, params) {
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
+        transactions.push(sql);
+        return { rows: [] };
+      }
+      if (sql.includes("set_config('app.business_id'")) {
+        assert.deepEqual(params, [businessId]);
+        transactions.push('tenant');
+        return { rows: [{ business_id: businessId }] };
+      }
       calls.push({ sql, params });
       // A matching incomplete-provenance row is excluded by the live-only
       // NOT EXISTS guard. Ordinary reporting keeps its unfiltered projection.
@@ -482,6 +492,11 @@ test('live Checkout query fails closed on incomplete Stripe provenance without c
         }],
       };
     },
+    release() { transactions.push('release'); },
+  };
+  const pool = {
+    async connect() { return client; },
+    async query() { assert.fail('tenant lookup must not query the pool directly'); },
   };
   const summaries = createPaymentSummaryStore({ pool, businessId });
   const lookup = { issuedInvoiceId };
@@ -499,6 +514,7 @@ test('live Checkout query fails closed on incomplete Stripe provenance without c
   assert.equal(report.proofScope, 'VERIFIED_PROVIDER_PRESENT');
   assert.doesNotMatch(calls[1].sql, /NOT EXISTS/,
     'ordinary reporting does not inherit the Checkout-only exclusion');
+  assert.deepEqual(transactions, ['BEGIN', 'tenant', 'COMMIT', 'release', 'BEGIN', 'tenant', 'COMMIT', 'release']);
 });
 
 test('Stripe test-mode override accepts only explicit false livemode', () => {

@@ -57,7 +57,7 @@ test('page escapes data, is trilingual and states that nothing is sent to the cu
   assert.throws(() => renderPage({ quotes: [], customers: [], lang: 'de', csrf }), TypeError);
 });
 
-async function withServer({ role = 'OWNER', calls = [] } = {}, run) {
+async function withServer({ role = 'OWNER', calls = [], conversionError } = {}, run) {
   const server = http.createServer((req, res) => { res.writeHead(404); res.end('previous'); });
   attachBrowserQuotes(server, {
     origin: ORIGIN, businessId: BUSINESS, encryptionKeyHex: KEY_HEX, now: () => new Date('2027-02-01T12:00:00Z'),
@@ -67,7 +67,7 @@ async function withServer({ role = 'OWNER', calls = [] } = {}, run) {
       async listQuotes() { calls.push('list'); return []; },
       async createQuote(v) { calls.push(['create', v]); return { id: QUOTE }; },
       async approveInternally(v) { calls.push(['approve', v]); return { id: QUOTE }; },
-      async convertToDraft(v) { calls.push(['convert', v]); return { draftId: 'd' }; },
+      async convertToDraft(v) { calls.push(['convert', v]); if (conversionError) throw conversionError; return { draftId: 'd' }; },
       async prepareDelivery(v) { calls.push(['prepare', v]); return { prepared: true, sent: false }; },
     },
   });
@@ -79,15 +79,17 @@ function request(base, path, { method = 'GET', headers = {}, body } = {}) {
   const url = new URL(base + path);
   return new Promise((resolve, reject) => {
     const req = http.request({ hostname: url.hostname, port: url.port, path: url.pathname + url.search, method, headers }, (res) => {
-      res.resume();
-      res.on('end', () => resolve({ status: res.statusCode, headers: { get: n => res.headers[n.toLowerCase()] ?? null } }));
+      let html = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { html += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, html, headers: { get: n => res.headers[n.toLowerCase()] ?? null } }));
     });
     req.on('error', reject);
     req.end(body);
   });
 }
 const cookie = { Cookie: `__Host-facturations-session=${TOKEN}` };
-const post = (base, body, headers = {}) => request(base, '/internal/quotes?lang=en', {
+const post = (base, body, headers = {}, lang = 'en') => request(base, '/internal/quotes?lang=' + lang, {
   method: 'POST',
   headers: { ...cookie, Origin: ORIGIN, Host: new URL(ORIGIN).host, 'Content-Type': 'application/x-www-form-urlencoded', ...headers },
   body: body.toString(),
@@ -129,6 +131,30 @@ test('POST needs same origin and CSRF; create and approve are strict', async () 
       assert.equal((await post(base, new URLSearchParams({ csrf, intent, qid: QUOTE }))).status, 422);
     }
   });
+});
+
+test('a draft mismatch has a separate translated alert and never approves or prepares delivery', async () => {
+  const conversionError = new QuoteError('QUOTE_DRAFT_MISMATCH', 409);
+  conversionError.message = 'private-detail';
+  await withServer({ conversionError }, async (base, calls) => {
+    for (const [lang, reason] of [['fr', 'Le brouillon de facture ne correspond pas au devis.'],
+      ['en', 'The invoice draft does not match the quote.'], ['es', 'El borrador de factura no coincide con el presupuesto.']]) {
+      const response = await post(base, new URLSearchParams({ csrf, intent: 'CONVERT', qid: QUOTE }), {}, lang);
+      assert.equal(response.status, 303);
+      assert.equal(response.headers.get('location'), '/internal/quotes?lang=' + lang + '&err=draft');
+      const page = await request(base, response.headers.get('location'), { headers: cookie });
+      assert.equal(page.status, 200);
+      assert.ok(page.html.includes('role="alert">' + reason));
+      assert.doesNotMatch(page.html, /QUOTE_DRAFT_MISMATCH|private-detail/);
+    }
+    assert.deepEqual(calls.map(call => typeof call === 'string' ? call : call[0]), ['convert', 'list', 'convert', 'list', 'convert', 'list']);
+  });
+  for (const [error, key] of [[new QuoteError('SNAPSHOT_INTEGRITY', 503), 'integrity'], [null, null]]) {
+    await withServer({ conversionError: error }, async base => {
+      const response = await post(base, new URLSearchParams({ csrf, intent: 'CONVERT', qid: QUOTE }));
+      assert.equal(response.headers.get('location'), '/internal/quotes?lang=en' + (key ? '&err=' + key : ''));
+    });
+  }
 });
 
 const databaseUrl = process.env.FACTURATIONS_TEST_DATABASE_URL;

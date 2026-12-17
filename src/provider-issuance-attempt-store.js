@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
@@ -70,7 +71,7 @@ function asResult(row) {
 }
 
 function createProviderIssuanceAttemptStore({ pool, businessId }) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
@@ -87,11 +88,7 @@ function createProviderIssuanceAttemptStore({ pool, businessId }) {
     if (typeof input.providerPlanHash !== 'string' || !HASH.test(input.providerPlanHash)) {
       throw new ProviderIssuanceAttemptError('INVALID_PROVIDER_PLAN_HASH');
     }
-    const client = await pool.connect();
-    let transaction = false;
-    try {
-      await client.query('BEGIN');
-      transaction = true;
+    return withTenantTransaction(pool, tenant, async client => {
       const authorized = await client.query(
         `SELECT a.id,a.draft_id,a.request_hash,a.expected_total_cents,
                 a.expected_customer_email,a.provider,a.state,d.request_hash AS draft_request_hash,d.snapshot
@@ -144,17 +141,8 @@ function createProviderIssuanceAttemptStore({ pool, businessId }) {
           throw new ProviderIssuanceAttemptError('PREPARE_CONFLICT', 409);
         }
       }
-      await client.query('COMMIT');
-      transaction = false;
       return asResult(row);
-    } catch (error) {
-      if (transaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   async function get(input) {
@@ -163,21 +151,17 @@ function createProviderIssuanceAttemptStore({ pool, businessId }) {
       throw new ProviderIssuanceAttemptError('INVALID_ATTEMPT_LOOKUP');
     }
     const attemptId = uuid(input.attemptId, 'INVALID_ATTEMPT_ID');
-    const result = await pool.query(
+    const result = await withTenantTransaction(pool, tenant, client => client.query(
       'SELECT * FROM facturations_provider_issuance_attempts WHERE business_id=$1 AND id=$2',
       [tenant, attemptId]
-    );
+    ));
     if (!result.rows.length) throw new ProviderIssuanceAttemptError('ATTEMPT_NOT_FOUND', 404);
     return asResult(result.rows[0]);
   }
 
   async function transition(attemptId, allowedStates, nextState, updateSql, params, eventCode, expectedRequestHash = null, expectedProviderPlanHash = null) {
     const id = uuid(attemptId, 'INVALID_ATTEMPT_ID');
-    const client = await pool.connect();
-    let transaction = false;
-    try {
-      await client.query('BEGIN');
-      transaction = true;
+    return withTenantTransaction(pool, tenant, async client => {
       const found = await client.query(
         'SELECT * FROM facturations_provider_issuance_attempts WHERE business_id=$1 AND id=$2 FOR UPDATE',
         [tenant, id]
@@ -212,17 +196,8 @@ function createProviderIssuanceAttemptStore({ pool, businessId }) {
          VALUES ($1,$2,$3,$4,$5)`,
         [tenant, id, row.state, nextState, eventCode]
       );
-      await client.query('COMMIT');
-      transaction = false;
       return asResult(updated.rows[0]);
-    } catch (error) {
-      if (transaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   function start(input) {

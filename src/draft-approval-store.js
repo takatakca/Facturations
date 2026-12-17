@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -60,7 +61,7 @@ function asResult(row) {
 }
 
 function createDraftApprovalStore({ pool, businessId }) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new Error('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
@@ -75,7 +76,7 @@ function createDraftApprovalStore({ pool, businessId }) {
     const digest = crypto.createHash('sha256').update(fields.sessionToken, 'utf8').digest();
     let result;
     try {
-      result = await pool.query(
+      result = await withTenantTransaction(pool, tenant, client => client.query(
         `SELECT a.id AS approval_id FROM facturations_staff_sessions s
            JOIN facturations_staff_users u
              ON u.business_id=s.business_id AND u.id=s.user_id
@@ -87,7 +88,7 @@ function createDraftApprovalStore({ pool, businessId }) {
             AND s.revoked_at IS NULL AND s.expires_at > now()
             AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'`,
         [tenant, fields.ownerId, digest, fields.draftId]
-      );
+      ));
     } catch {
       throw new DraftApprovalError('STORAGE_UNAVAILABLE', 503);
     }
@@ -101,11 +102,7 @@ function createDraftApprovalStore({ pool, businessId }) {
   async function approveDraft(input) {
     const fields = validateApproval(input);
     const digest = crypto.createHash('sha256').update(fields.sessionToken, 'utf8').digest();
-    const client = await pool.connect();
-    let inTransaction = false;
-    try {
-      await client.query('BEGIN');
-      inTransaction = true;
+    return withTenantTransaction(pool, tenant, async client => {
       // Lock the owner and session so revocation cannot race this decision.
       const owner = await client.query(
         `SELECT u.id FROM facturations_staff_sessions AS s
@@ -148,17 +145,8 @@ function createDraftApprovalStore({ pool, businessId }) {
           throw new DraftApprovalError('ALREADY_APPROVED', 409);
         }
       }
-      await client.query('COMMIT');
-      inTransaction = false;
       return asResult(record);
-    } catch (error) {
-      if (inTransaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   return Object.freeze({ approveDraft, isApproved });

@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const { WorkspaceError } = require('./draft-workspace-store');
+const { withTenantTransaction } = require('./tenant-transaction');
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const LIMIT = 20;
@@ -10,7 +11,7 @@ const MAX_SEARCH_LENGTH = 80;
 // Read-only, bounded listing. Authorization and owner/tenant filtering happen in
 // the SAME SQL statement, so an invalid session cannot enumerate any records.
 function createRecentWorkspaceStore({ pool, businessId }) {
-  if (!pool || typeof pool.query !== 'function' || typeof businessId !== 'string' ||
+  if (!pool || typeof pool.connect !== 'function' || typeof businessId !== 'string' ||
       !businessId.trim() || businessId.trim().length > 200) {
     throw new TypeError('Dedicated PostgreSQL pool and business ID required');
   }
@@ -31,7 +32,7 @@ function createRecentWorkspaceStore({ pool, businessId }) {
     const digest = crypto.createHash('sha256').update(token).digest();
     let result;
     try {
-      result = await pool.query(
+      result = await withTenantTransaction(pool, tenant, client => client.query(
         `WITH active_staff AS MATERIALIZED (
            SELECT u.id
              FROM facturations_staff_sessions s
@@ -56,7 +57,7 @@ function createRecentWorkspaceStore({ pool, businessId }) {
            ) w ON TRUE
           ORDER BY w.updated_at DESC NULLS LAST,w.id DESC NULLS LAST`,
         [tenant, digest, search]
-      );
+      ));
     } catch {
       throw new WorkspaceError('STORAGE_UNAVAILABLE', 503);
     }

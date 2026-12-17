@@ -19,6 +19,22 @@ const { buildWaveIssuancePreflight } = require('../src/wave-issuance-preflight')
 
 const DATABASE = process.env.FACTURATIONS_TEST_DATABASE_URL;
 
+async function tenantQuery(pool, businessId, sql, params) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.business_id',$1,true)", [businessId]);
+    const result = await client.query(sql, params);
+    await client.query('ROLLBACK');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function provisionOwner({ auth, invitations, password }) {
   const owner = await auth.createPendingStaff({
     email: 'owner-' + crypto.randomUUID() + '@example.test',
@@ -186,7 +202,7 @@ test('local issued registry materializes only confirmed provider results and rem
 
     async function insertDirectIssued(overrides = {}) {
       const row = { ...provenance, ...overrides };
-      return pool.query(
+      return tenantQuery(pool, businessId,
         `INSERT INTO facturations_issued_invoices
            (business_id,authorization_id,draft_id,attempt_id,provider,
             provider_invoice_id,official_invoice_number,request_hash,

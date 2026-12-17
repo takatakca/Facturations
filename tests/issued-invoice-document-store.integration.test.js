@@ -20,6 +20,22 @@ const { buildWaveIssuancePreflight } = require('../src/wave-issuance-preflight')
 
 const DATABASE = process.env.FACTURATIONS_TEST_DATABASE_URL;
 
+async function tenantQuery(pool, businessId, sql, params) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.business_id',$1,true)", [businessId]);
+    const result = await client.query(sql, params);
+    await client.query('ROLLBACK');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function ownerFixture({ auth, invitations, password }) {
   const owner = await auth.createPendingStaff({
     email: 'owner-' + crypto.randomUUID() + '@example.test',
@@ -137,7 +153,7 @@ test('issued invoice PDF is stored immutably, hashed and never authorizes delive
       const renderVersion = overrides.renderVersion || 'invoice-pdf-v1-winansi';
       const createdAt = Object.prototype.hasOwnProperty.call(overrides, 'createdAt')
         ? overrides.createdAt : null;
-      return pool.query(
+      return tenantQuery(pool, businessId,
         `INSERT INTO facturations_issued_invoice_documents
            (business_id,issued_invoice_id,render_version,content_sha256,
             byte_length,pdf_bytes,created_at)

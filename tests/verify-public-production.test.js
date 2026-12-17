@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const {
-  checkedResult, probeEndpoint, run, ProductionProbeError,
+  checkedResult, probeEndpoint, run, ProductionProbeError, formatProbeFailure,
 } = require('../scripts/verify-public-production');
 
 const NOW = Date.parse('2026-12-05T00:00:00Z');
@@ -180,4 +180,63 @@ test('both successful endpoints must identify the same full release during a rol
   assert.equal(same.releaseShaVerified, true);
   assert.equal(same.servedBuild, sha);
   assert.deepEqual(same.evidence.map(item => item.build), [sha, sha]);
+});
+
+test('503 diagnostics identify the failing endpoint without a success proof or extra request', async () => {
+  const sha = 'a'.repeat(40);
+  for (const path of ['/health', '/ready']) {
+    const calls = [], logs = [];
+    await assert.rejects(run({ expectedSha: sha, check: async current => {
+      calls.push(current);
+      if (current === path) throw new ProductionProbeError('HTTP_503');
+      return { build: sha };
+    }, log: line => logs.push(line) }), error => {
+      assert.equal(error.code, 'HTTP_503');
+      assert.equal(error.path, path);
+      assert.deepEqual(formatProbeFailure(error), [
+        'PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=HTTP_503',
+        'PUBLIC_PRODUCTION_HTTPS_PROOF_FAILED_PATH=' + path,
+      ]);
+      return true;
+    });
+    assert.deepEqual(calls, path === '/health' ? ['/health'] : ['/health', '/ready']);
+    assert.deepEqual(logs, []);
+  }
+});
+
+test('TLS and release SHA failures keep their codes and identify only the failing check', async () => {
+  const sha = 'a'.repeat(40);
+  for (const path of ['/health', '/ready']) {
+    const calls = [];
+    await assert.rejects(run({ expectedSha: sha, check: async current => {
+      calls.push(current);
+      if (current === path) throw new ProductionProbeError('TLS_UNTRUSTED');
+      return { build: sha };
+    }, log: () => assert.fail('must not log success') }),
+    error => error.code === 'TLS_UNTRUSTED' && error.path === path);
+    assert.deepEqual(calls, path === '/health' ? ['/health'] : ['/health', '/ready']);
+    await assert.rejects(run({ expectedSha: sha, check: async current => ({
+      build: current === path ? 'b'.repeat(40) : sha,
+    }), log: () => assert.fail('must not log success') }),
+    error => error.code === 'RELEASE_SHA_MISMATCH' && error.path === path);
+  }
+});
+
+test('failure diagnostics never log raw errors or paths outside the public allowlist', async () => {
+  const sha = 'a'.repeat(40);
+  const unsafe = new ProductionProbeError('private\nINJECTED=1', '/private?token=hidden');
+  assert.deepEqual(formatProbeFailure(unsafe), ['PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=PROBE_FAILED']);
+  assert.deepEqual(formatProbeFailure(new Error('private message')), ['PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=PROBE_FAILED']);
+  await assert.rejects(run({ expectedSha: sha, check: async () => { throw unsafe; },
+    log: () => assert.fail('must not log success') }), error => {
+    assert.deepEqual(formatProbeFailure(error), [
+      'PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=PROBE_FAILED',
+      'PUBLIC_PRODUCTION_HTTPS_PROOF_FAILED_PATH=/health',
+    ]);
+    return true;
+  });
+  await assert.rejects(run({ expectedSha: 'bad', check: () => assert.fail('no network') }), error => {
+    assert.deepEqual(formatProbeFailure(error), ['PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=EXPECTED_SHA_INVALID']);
+    return true;
+  });
 });

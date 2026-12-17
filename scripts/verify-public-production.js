@@ -12,10 +12,11 @@ const MAX_BODY = 8192;
 const TIMEOUT_MS = 8000;
 
 class ProductionProbeError extends Error {
-  constructor(code) {
+  constructor(code, path) {
     super(code);
     this.code = code;
     this.name = 'ProductionProbeError';
+    if (PATHS.includes(path)) this.path = path;
   }
 }
 
@@ -129,6 +130,26 @@ function workflowOrLocalSha(env) {
   return expected;
 }
 
+// Preserve the existing failure marker and report only an allowlisted path.
+// Never emit raw exceptions, response bodies, headers or configured values.
+function safeFailureCode(error) {
+  return error instanceof ProductionProbeError && typeof error.code === 'string' &&
+    /^[A-Z0-9_]{2,50}$/.test(error.code) ? error.code : 'PROBE_FAILED';
+}
+
+function formatProbeFailure(error) {
+  const lines = ['PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=' + safeFailureCode(error)];
+  if (error instanceof ProductionProbeError && PATHS.includes(error.path)) {
+    lines.push('PUBLIC_PRODUCTION_HTTPS_PROOF_FAILED_PATH=' + error.path);
+  }
+  return lines;
+}
+
+async function checkAt(path, check) {
+  try { return await check(path); }
+  catch (error) { throw new ProductionProbeError(safeFailureCode(error), path); }
+}
+
 async function run(options = {}) {
   const { check = probeEndpoint, log = console.log } = options;
   const expectedSha = Object.hasOwn(options, 'expectedSha')
@@ -138,16 +159,16 @@ async function run(options = {}) {
   }
   const checkedAt = new Date().toISOString();
   // Deliberately sequential: /ready is meaningful only after /health.
-  const health = await check('/health');
+  const health = await checkAt('/health', check);
   if (expectedSha !== undefined && !shaMatches(health.build, expectedSha)) {
-    throw new ProductionProbeError('RELEASE_SHA_MISMATCH');
+    throw new ProductionProbeError('RELEASE_SHA_MISMATCH', '/health');
   }
-  const ready = await check('/ready');
+  const ready = await checkAt('/ready', check);
   // During a rollout these requests can reach different containers.
   const servedBuild = health.build === ready.build ? health.build : 'unknown';
   const releaseShaVerified = shaMatches(servedBuild, expectedSha);
   if (expectedSha !== undefined && !releaseShaVerified) {
-    throw new ProductionProbeError('RELEASE_SHA_MISMATCH');
+    throw new ProductionProbeError('RELEASE_SHA_MISMATCH', '/ready');
   }
   const proof = Object.freeze({
     checkedAt,
@@ -164,10 +185,9 @@ async function run(options = {}) {
 
 if (require.main === module) {
   run().catch(error => {
-    const code = error instanceof ProductionProbeError ? error.code : 'PROBE_FAILED';
-    console.error('PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=' + code);
+    for (const line of formatProbeFailure(error)) console.error(line);
     process.exitCode = 1;
   });
 }
 
-module.exports = { ORIGIN, SERVICE, ProductionProbeError, checkedResult, probeEndpoint, run, shaMatches };
+module.exports = { ORIGIN, SERVICE, ProductionProbeError, checkedResult, probeEndpoint, run, shaMatches, formatProbeFailure };

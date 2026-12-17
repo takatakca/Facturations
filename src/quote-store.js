@@ -6,6 +6,7 @@
 // and never takes a payment. Only DRAFT and INTERNALLY_APPROVED are reachable here:
 // customer delivery/acceptance need features that do not exist yet (only a never-sent delivery DRAFT is recorded).
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const { previewDraft } = require('./draft-preview');
 const { computeDraftPreviewHash, verifyPersistedDraftSnapshot } = require('./draft-snapshot-integrity');
 const { assertTransition } = require('./quote-lifecycle');
@@ -37,18 +38,7 @@ function createQuoteStore({ pool, businessId, draftStore = null, now = () => new
   const tenant = businessId.trim();
 
   async function tx(fn) {
-    const client = await pool.connect();
-    let begun = false;
-    try {
-      await client.query('BEGIN');
-      begun = true;
-      const value = await fn(client);
-      await client.query('COMMIT');
-      return value;
-    } catch (error) {
-      if (begun) { try { await client.query('ROLLBACK'); } catch { /* keep original error */ } }
-      throw error;
-    } finally { client.release(); }
+    return withTenantTransaction(pool, tenant, fn);
   }
 
   async function requireOwner(client, access) {

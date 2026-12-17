@@ -28,12 +28,13 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
 4. **Contrôler le registre sans modifier la base.** Identifier la base dédiée et la révision de référence dans Coolify. Sur une console privée de cette même version, définir `FACTURATIONS_MIGRATION_DATABASE_URL` pour le seul processus de contrôle (compte opérateur distinct du rôle applicatif, avec lecture du registre). Sur une connexion distante, le contrôle impose TLS avec vérification du certificat. Le seul paramètre d’URL admis est `sslmode=verify-full`, avec `disable` également accepté en boucle locale. Ne jamais donner au rôle applicatif accès au registre.
 5. Pour préparer **uniquement la base Facturations**, donner au processus opérateur `FACTURATIONS_MIGRATION_DATABASE_URL` (compte migrateur distinct), `FACTURATIONS_RUNTIME_DB_ROLE`, `FACTURATIONS_RUNTIME_DB_PASSWORD`. Sauvegarde et contrôle du nom de base avant tout changement.
    Pour `npm run check:runtime-db` (précontrôle privé en lecture seule sur la base Facturations dédiée), l'opérateur utilise `FACTURATIONS_DATABASE_URL` avec **l'identité du rôle runtime** (jamais celle du migrateur); les secrets restent privés et le précontrôle ne les affiche pas. **Ne pas confondre** avec `FACTURATIONS_RUNTIME_DATABASE_URL`, qui sert uniquement au script isolé `node scripts/verify-runtime-db-privileges.js` : ce dernier exige `127.0.0.1` ou `localhost` et la base jetable `facturations_test`, et refuse toute cible de production.
+   - Variables **CI/test uniquement**, à ne jamais utiliser comme autorisation de rollout production : `FACTURATIONS_TEST_ENABLE_RLS` et `FACTURATIONS_TEST_RUNTIME_ROLE` sont réservées à `scripts/setup-test-db.js` sur la base jetable locale `facturations_test`; elles ne remplacent ni l'autorisation opérateur de 063 ni le rôle runtime production.
 6. Commandes opérateur, uniquement dans la ressource dédiée, après contrôle de l'accès et autorisation :
    ```bash
    npm run check:migrations
    npm run ops:verify-migrations
    ```
-   La première commande vérifie les fichiers locaux. La seconde ouvre une transaction en lecture seule, vérifie les tables et vues publiques attendues, puis compare chaque entrée du registre au fichier verrouillé (ordre, nom, empreinte, état APPLIED et date renseignée). Elle termine par ROLLBACK. Conserver uniquement le total, l’empreinte du verrou, la date et le SHA de la révision contrôlée. Le succès attendu est **60/60**. Cette preuve porte sur le registre et l’inventaire. Vérifier séparément l’identité de la ressource, les droits, les sauvegardes et le comportement applicatif.
+   La première commande vérifie les fichiers locaux. La seconde ouvre une transaction en lecture seule, vérifie les tables et vues publiques attendues, puis compare chaque entrée du registre au fichier verrouillé (ordre, nom, empreinte, état APPLIED et date renseignée). Elle termine par ROLLBACK. Conserver uniquement le total, l’empreinte du verrou, la date et le SHA de la révision contrôlée. Le verrou local couvre **63/63** fichiers. Avant l’autorisation séparée de 063, 061/062 peuvent être appliquées avec RLS encore OFF et 063 reste pending; après autorisation explicite de 063, la vérification complète peut atteindre **63/63**. Cette preuve porte sur le registre et l’inventaire. Vérifier séparément l’identité de la ressource, les droits, les sauvegardes et le comportement applicatif.
 7. Si le registre est complet, passer directement au contrôle du rôle applicatif. En cas d’écart, inspecter en privé la cible et la cause. Ne jamais lancer une migration automatiquement en réponse à un échec du contrôle. Une base neuve ou incomplète requiert une intervention distincte et autorisée, après sauvegarde chiffrée et essai de restauration. Ne jamais réécrire les migrations verrouillées ni supprimer un marqueur STARTED sans réconciliation.
    - Pour la préparation autorisée uniquement, utiliser le compte migrateur dédié et les variables privées `FACTURATIONS_RUNTIME_DB_ROLE` et `FACTURATIONS_RUNTIME_DB_PASSWORD`. Exécuter `npm run ops:prepare-db -- --confirm=APPLY_FACTURATIONS_MIGRATIONS`, puis répéter `npm run ops:verify-migrations`.
    - Retirer les identifiants opérateur de la session. Exécuter `npm run check:runtime-db` avec le compte applicatif dans `FACTURATIONS_DATABASE_URL`. Le contrôle vérifie aussi les droits effectifs par colonne, dont les trois mises à jour autorisées sur la table TOTP.
@@ -47,13 +48,33 @@ Source de vérité : [PR #178 fusionnée](https://github.com/takatakca/Facturati
 10. Stripe **live seulement si réellement configuré et autorisé** : attacher le webhook signé au même compte marchand avec son `FACTURATIONS_STRIPE_WEBHOOK_SECRET` réel; laisser `FACTURATIONS_STRIPE_ALLOW_TEST_MODE` absent. Le code existant valide des **preuves de paiement**, mais ne permet pas à lui seul de lancer un Checkout ni de facturer. Ne pas afficher de faux paiement ou de reçu.
 11. Ne déclarer les fonctions « clients, factures, produits, taxes, paiements » finalisées qu'après leur propre test fonctionnel réel et les vérifications d'identité, taxe, données, conformité et rapprochement, et non en se fondant sur `/ready` uniquement.
 
+## Contrôle de la cible opérateur avant toute écriture
+
+La vérification en lecture seule et la préparation utilisent le même contrôle de cible. Si les deux URL sont fournies, les noms de base, hôtes et ports doivent correspondre et les comptes doivent être distincts. Un éventuel rôle à provisionner doit correspondre au compte applicatif. En présence d’un pooler ou d’un alias qui diffère, faire valider la topologie par l’opérateur avant de poursuivre. Ne jamais masquer un écart en retirant une variable.
+
+Pour une base distante, employer un nom d’hôte couvert par le certificat et `sslmode=verify-full`. Le seul paramètre accepté dans l’URL opérateur est `sslmode`. Monter le certificat CA approuvé en lecture seule dans la console privée. Définir `NODE_EXTRA_CA_CERTS` pour Node dès son lancement et `PGSSLROOTCERT` pour psql avec les chemins des certificats de confiance. Ne pas mettre ces chemins, les URL, les mots de passe ou les clés dans les notes. Seule une connexion locale de test peut désactiver TLS. Le contrôle opérateur ne modifie pas la configuration TLS du serveur applicatif.
+
+1. Confirmer en privé la cible dédiée et les copies chiffrées restaurables. Exécuter `npm run ops:verify-migrations` en lecture seule. Un refus `UNSAFE_MIGRATION_TARGET` précède toute connexion.
+2. En cas de `PUBLIC_INVENTORY_MISMATCH`, consulter `INVENTORY_SAMPLE` si présent. Le contrôle retient d’abord les 61 noms attendus (58 tables, 2 vues et le registre), puis des objets supplémentaires jusqu’à la limite de 62. Il compte séparément les noms absents et les objets présents de type ou de persistance incorrects. Si `truncated` vaut vrai, `extra` est un minimum. Confirmer le total en privé. Un écart parmi les 10 séquences peut entraîner le même refus sans compteurs. Dans les deux cas, aucune entrée du registre n’est lue.
+3. Pour une préparation distinctement autorisée avec attribution de droits, psql vérifie sa propre connexion avant la première écriture. Si `PSQL_TARGET_UNVERIFIED` apparaît, vérifier le binaire, la confiance CA et la cible. Une fois les changements terminés, vérifier de nouveau le registre et lancer `npm run check:runtime-db` avec le rôle applicatif. Ne publier que des codes fixes, des totaux et la révision.
+
+### Interpréter un refus du registre
+
+Après validation de la cible, des relations et des séquences, un refus de validation des entrées produit `LEDGER_SAMPLE` avec le code d’erreur habituel. La commande reste en lecture seule et échoue. Elle n’affiche aucun nom de fichier ni aucune empreinte d’entrée.
+
+- `observed` compte les entrées examinées. Si `capped` vaut vrai, la limite de lecture est atteinte (61 pour le verrou actuel de 60) et les compteurs peuvent être partiels.
+- `verifiedPrefix` mesure la suite initiale 001 à N dont l’ordre, le nom, l’empreinte, l’état APPLIED et la date finie sont conformes. `gaps` compte les numéros absents avant le dernier numéro reconnu. Une fin de registre manquante ne crée pas de trou intérieur.
+- `duplicates` et `outOfRange` comptent les doublons de numéros reconnus et les numéros étrangers au verrou. `wrongName` et `wrongHash` comparent chaque numéro reconnu à sa propre entrée. `notApplied` et `invalidDate` concernent toutes les lignes observées. Les écarts peuvent se cumuler sur une ligne.
+
+Par exemple, `MIGRATIONS_PENDING` avec 59 lignes observées, un préfixe vérifié de 58 et une date invalide impose aussi une vérification de la ligne 059. Ne pas déduire de ces compteurs une migration à rejouer. Préserver le registre et les fichiers verrouillés, dont 047, jusqu’à réconciliation.
+
 ## Preuves à relever, dans l'ordre (rien de ceci n'est encore prouvé au 7 décembre)
 
 | # | Étape | Preuve attendue | Statut au 2026-12-07 |
 |---|---|---|---|
 | 1 | Révision déployée | l'image Coolify porte le SHA de `main` voulu (≥ 9e63d5a), relevé dans l'interface Coolify ; `/health` n'expose pas le SHA, donc `releaseShaVerified` reste `false` | non relevé |
-| 2 | `check:migrations` | « verified 001-060 » | vérifié en CI seulement |
-| 3 | `ops:prepare-db` | 60/60 appliquées sur la base dédiée, nom de base contrôlé avant | non fait |
+| 2 | `check:migrations` | « verified 001-063 » | vérifié en CI seulement |
+| 3 | `ops:prepare-db` | 061/062 appliquées avec RLS OFF et 063 pending par défaut; 63/63 uniquement après autorisation séparée de 063 | non fait |
 | 4 | `check:runtime-db` | matrice de privilèges du rôle runtime conforme | non fait |
 | 5 | `ops:verify-production` / workflow `production-readonly-proof` | `/health` et `/ready` 200, TLS de confiance | **200 / 200 observés** (runs 47718444415 et 47720071826), SHA non prouvé |
 | 6 | `ops:bootstrap-owner` + login OWNER FR/EN avec MFA | session valide, refus inter-locataires | non fait |
@@ -67,7 +88,7 @@ Ne déclarer « LIVE » qu'après les lignes 1 à 7 prouvées ; la ligne 5 seule
 - **GitHub** : #178, #181, #183 et #186 fusionnées; `main` `6c60095a493a0ae5ef7bd2cf5cc7a625a84ce148`; CI de ce commit 5/5 réussie.
 - **Coolify** : aucun accès opérateur connecté dans la session GPT-6; environnement, variables, migrations et statut du conteneur **non lus et non modifiés**.
 - **HTTPS externe** : ni certificat public valide ni réponses applicatives 200 confirmés pendant cette session; la résolution DNS depuis l'environnement d'exécution a échoué. Le contrôleur ajouté doit fournir un résultat indépendant depuis GitHub Actions.
-- **Base dédiée** : ledger réel et nombre de migrations appliquées **inconnus**; 60/60 n'est pas démontré.
+- **Base dédiée** : ledger réel et nombre de migrations appliquées **inconnus**; le ledger 001–063 réel n'est pas démontré.
 - **Stripe Checkout LIVE, émission native et SMTP métier** : non homologués; aucun paiement, aucune facture ni aucun courriel réel envoyé. PR #186 ne fournit qu'un précontrôle local des justificatifs.
 
 Cette procédure n'active ni émission, ni livraison, ni paiement, ni migration par un simple `git push`. Les interventions réelles doivent utiliser le compte d'hébergement et la base exclusivement dédiés à Facturations.
@@ -75,7 +96,7 @@ Cette procédure n'active ni émission, ni livraison, ni paiement, ni migration 
 
 ## Reprise de preuve — 8 décembre 2026, 03:35 EST
 
-Dernier workflow public planifié trouvé : run 47966537385, lancé 2026-12-08T01:55:02Z sur le commit source fe6233cf699c7291c5d990bc274a8851d7a4f540. Le log de `public-https-and-readiness` confirme 2026-12-08T01:55:16Z : certificat TLS autorisé (expiration 2027-03-06T20:06:13Z), `/health` HTTP 200, `/ready` HTTP 200. La preuve indique `releaseShaVerified:false`. Elle est antérieure à la reprise 03:35 EST et ne démontre pas le SHA servi, le ledger 60/60, les privilèges runtime, le backup/restore réel, OWNER/MFA ou SMTP.
+Dernier workflow public planifié trouvé : run 47966537385, lancé 2026-12-08T01:55:02Z sur le commit source fe6233cf699c7291c5d990bc274a8851d7a4f540. Le log de `public-https-and-readiness` confirme 2026-12-08T01:55:16Z : certificat TLS autorisé (expiration 2027-03-06T20:06:13Z), `/health` HTTP 200, `/ready` HTTP 200. La preuve indique `releaseShaVerified:false`. Elle est antérieure à la reprise 03:35 EST et ne démontre pas le SHA servi, le ledger 001–063, les privilèges runtime, le backup/restore réel, OWNER/MFA ou SMTP.
 
 À 03:35 EST, l'Opera Browser Connector répond `Browser not connected`; les ouvertures externes actuelles de /health et /ready sont inaccessibles depuis l'environnement courant. Coolify, volume, clés et base dédiée ne sont pas accessibles. Statut : preuve HTTP/TLS historique seulement, aucun GO LIVE.
 
@@ -111,7 +132,7 @@ Réserve : le workflow planifié fournit déjà `FACTURATIONS_PROBE_SHA`, mais s
 
 La première tentative `HTTP_502` et le succès du rerun sont conservés; le succès ponctuel ne prouve pas la stabilité 24/7. La lecture du domaine depuis le bac à sable reste bloquée par DNS (`ENOTFOUND`). Aucun accès à l'interface Coolify, aux conteneurs, aux logs de déploiement ou au compte opérateur n'est disponible ici : image/révision Coolify non relevées.
 
-Les éléments suivants demeurent non prouvés sur l'infrastructure réelle : migrations PostgreSQL 001–060, droits runtime, backup chiffré/restauration, bootstrap OWNER/MFA, E2E métier et validation fiscale/légale. Aucun changement de production, aucune migration, aucun paiement, aucune émission ni aucun envoi n'a été exécuté.
+Les éléments suivants demeurent non prouvés sur l'infrastructure réelle : migrations PostgreSQL 001–063, droits runtime, backup chiffré/restauration, bootstrap OWNER/MFA, E2E métier et validation fiscale/légale. Aucun changement de production, aucune migration, aucun paiement, aucune émission ni aucun envoi n'a été exécuté.
 
 
 ## Revalidation publique — 11 décembre 2026, 11 h 51 HNE

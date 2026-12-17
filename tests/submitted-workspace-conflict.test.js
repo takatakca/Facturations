@@ -9,8 +9,11 @@ const ID = '22222222-2222-4222-8222-222222222222';
 const CONTENT = { currency: 'CAD', customer: { name: 'Fictional only' }, lines: [], taxes: [] };
 function poolFor(sqlError) {
   const calls = [];
-  const client = { async query(sql) {
+  const client = { async query(sql, values = []) {
     calls.push(sql);
+    if (sql.startsWith("SELECT set_config('app.business_id'")) {
+      return { rows: [{ business_id: values[0] }] };
+    }
     if (sql.includes('SELECT u.id FROM facturations_staff_sessions')) {
       return { rows: [{ id: '11111111-1111-4111-8111-111111111111' }] };
     }

@@ -5,6 +5,7 @@
 // change, issue, send or charge anything. Tenant-scoped on every query; fails closed (no
 // silent truncation) when a tenant has more rows than a report can safely load.
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const { taxReport, receivablesAging, cashFlow, salesByClient, salesByProduct, revenueEntryProposals, customerStatements, ReportError, dayNumber } = require('./sales-reports');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -25,12 +26,11 @@ function createReportsStore({ pool, businessId } = {}) {
   async function getReports({ sessionToken, ownerId, from, to, asOf } = {}) {
     if (!TOKEN.test(sessionToken || '') || !UUID.test(ownerId || '')) throw new ReportsStoreError('OWNER_SESSION_REQUIRED', 401);
     try { dayNumber(from, 'INVALID_PERIOD'); dayNumber(to, 'INVALID_PERIOD'); dayNumber(asOf, 'INVALID_AS_OF'); } catch (e) { throw new ReportsStoreError(e.code || 'INVALID_PERIOD'); }
-    const client = await pool.connect();
-    let begun = false;
-    try {
-      await client.query('BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ');
-      begun = true;
-      const hash = crypto.createHash('sha256').update(sessionToken).digest();
+    const { inv, evi, exp, bank } = await withTenantTransaction(
+      pool,
+      tenant,
+      async client => {
+        const hash = crypto.createHash('sha256').update(sessionToken).digest();
       const auth = await client.query(
         `SELECT u.id FROM facturations_staff_sessions s
            JOIN facturations_staff_users u ON u.business_id=s.business_id AND u.id=s.user_id
@@ -59,9 +59,15 @@ function createReportsStore({ pool, businessId } = {}) {
         `SELECT transaction_date::text AS day,amount_cents::text AS amount
            FROM facturations_bank_transactions WHERE business_id=$1 AND transaction_date BETWEEN $2 AND $3
           ORDER BY transaction_date,id LIMIT ${LIMIT + 1}`, [tenant, from, to])).rows;
-      if (inv.length > LIMIT || evi.length > LIMIT * 4 || exp.length > LIMIT || bank.length > LIMIT) throw new ReportsStoreError('REPORT_TOO_LARGE', 503);
+        if (inv.length > LIMIT || evi.length > LIMIT * 4 || exp.length > LIMIT || bank.length > LIMIT) {
+          throw new ReportsStoreError('REPORT_TOO_LARGE', 503);
+        }
+        return { inv, evi, exp, bank };
+      },
+      { readOnlyRepeatableRead: true }
+    );
 
-      const invoices = inv.map((r) => {
+    const invoices = inv.map((r) => {
         const s = r.issued_snapshot || {};
         return {
           id: r.id, customerId: r.customer_id ?? null, number: r.official_invoice_number, customerName: String(s.customer?.name ?? ''),
@@ -72,10 +78,8 @@ function createReportsStore({ pool, businessId } = {}) {
       const evidence = evi.map((r) => ({ invoiceId: r.issued_invoice_id, type: r.event_type, amountCents: num(r.amount_cents, 'INVALID_EVIDENCE'), date: r.day, verified: r.source_mode === 'VERIFIED_PROVIDER_WEBHOOK' }));
       const expenses = exp.map((r) => ({ date: r.day, subtotalCents: num(r.subtotal, 'INVALID_EXPENSE'), tpsCents: num(r.tps, 'INVALID_EXPENSE'), tvqCents: num(r.tvq, 'INVALID_EXPENSE') }));
       const bankTransactions = bank.map((r) => ({ date: r.day, amountCents: num(r.amount, 'INVALID_BANK_TRANSACTION') }));
-      await client.query('COMMIT');
-      begun = false;
-      try {
-        return Object.freeze({
+    try {
+      return Object.freeze({
           tax: taxReport({ invoices, expenses, from, to }),
           receivables: receivablesAging({ invoices, evidence, asOf }),
           cashFlow: cashFlow({ evidence, bankTransactions, from, to }),
@@ -85,14 +89,12 @@ function createReportsStore({ pool, businessId } = {}) {
           revenueProposals: revenueEntryProposals({ invoices, from, to }),
           readOnly: true,
         });
-      } catch (error) {
-        if (error instanceof ReportError) throw new ReportsStoreError(error.code, error.code === 'AMOUNT_OVERFLOW' ? 503 : 422);
-        throw error;
-      }
     } catch (error) {
-      if (begun) { try { await client.query('ROLLBACK'); } catch { /* keep original error */ } }
+      if (error instanceof ReportError) {
+        throw new ReportsStoreError(error.code, error.code === 'AMOUNT_OVERFLOW' ? 503 : 422);
+      }
       throw error;
-    } finally { client.release(); }
+    }
   }
   return Object.freeze({ getReports });
 }

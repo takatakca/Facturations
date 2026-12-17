@@ -25,6 +25,7 @@ const COPY = Object.freeze({
     price: 'Prix unitaire ($ CAD)', taxable: 'Appliquer TPS 5 % et TVQ 9,975 %', notes: 'Notes (facultatif)', save: 'Enregistrer le devis (brouillon)',
     list: 'Devis enregistrés', none: 'Aucun devis.', total: 'Total', status: 'État', approve: 'Approuver en interne', convert: 'Créer un brouillon de facture', converted: 'Brouillon créé', prepare: 'Préparer la livraison (brouillon, rien n’est envoyé)', prepared: 'Livraison préparée — non envoyée', noCustomer: 'Aucun client : créez-en un dans le répertoire clients.',
     oneLine: 'Une seule ligne par devis dans cette version.',
+    err_draft: 'Le brouillon de facture ne correspond pas au devis. La conversion est bloquée. Demandez à l’administrateur de vérifier le lien entre les deux documents.',
     err_expired: 'Ce devis est expiré : aucun brouillon n’a été créé.', err_state: 'Action refusée : l’état du devis ne le permet pas (approbation interne requise, ou déjà traité).', err_integrity: 'Refusé : le contenu enregistré de ce devis ne correspond plus à son empreinte. Aucun brouillon créé; avertir l’administrateur.', err_invalid: 'Devis invalide : vérifiez les champs (dates, montants, client).',
     DRAFT: 'Brouillon', INTERNALLY_APPROVED: 'Approuvé en interne', ISSUED_AS_QUOTE: 'Envoyé', ACCEPTED: 'Accepté', REFUSED: 'Refusé', EXPIRED: 'Expiré', CONVERTED: 'Converti',
   },
@@ -35,6 +36,7 @@ const COPY = Object.freeze({
     price: 'Unit price (CAD $)', taxable: 'Apply GST 5% and QST 9.975%', notes: 'Notes (optional)', save: 'Save quote (draft)',
     list: 'Saved quotes', none: 'No quote.', total: 'Total', status: 'Status', approve: 'Approve internally', convert: 'Create an invoice draft', converted: 'Draft created', prepare: 'Prepare delivery (draft, nothing is sent)', prepared: 'Delivery prepared — not sent', noCustomer: 'No customer: create one in the customer directory.',
     oneLine: 'One line per quote in this version.',
+    err_draft: 'The invoice draft does not match the quote. Conversion is blocked. Ask the administrator to check the link between the two documents.',
     err_expired: 'This quote has expired: no draft was created.', err_state: 'Action refused: the quote state does not allow it (internal approval required, or already handled).', err_integrity: 'Refused: this quote’s stored content no longer matches its fingerprint. No draft created; notify the administrator.', err_invalid: 'Invalid quote: check the fields (dates, amounts, customer).',
     DRAFT: 'Draft', INTERNALLY_APPROVED: 'Internally approved', ISSUED_AS_QUOTE: 'Sent', ACCEPTED: 'Accepted', REFUSED: 'Refused', EXPIRED: 'Expired', CONVERTED: 'Converted',
   },
@@ -45,6 +47,7 @@ const COPY = Object.freeze({
     price: 'Precio unitario ($ CAD)', taxable: 'Aplicar TPS 5 % y TVQ 9,975 %', notes: 'Notas (opcional)', save: 'Guardar presupuesto (borrador)',
     list: 'Presupuestos guardados', none: 'Ningún presupuesto.', total: 'Total', status: 'Estado', approve: 'Aprobar internamente', convert: 'Crear un borrador de factura', converted: 'Borrador creado', prepare: 'Preparar el envío (borrador, no se envía nada)', prepared: 'Envío preparado — no enviado', noCustomer: 'Sin clientes: cree uno en el directorio de clientes.',
     oneLine: 'Una sola línea por presupuesto en esta versión.',
+    err_draft: 'El borrador de factura no coincide con el presupuesto. La conversión está bloqueada. Pida al administrador que revise el vínculo entre los dos documentos.',
     err_expired: 'Este presupuesto venció: no se creó ningún borrador.', err_state: 'Acción rechazada: el estado del presupuesto no lo permite (requiere aprobación interna, o ya procesado).', err_integrity: 'Rechazado: el contenido guardado de este presupuesto ya no coincide con su huella. No se creó ningún borrador; avise al administrador.', err_invalid: 'Presupuesto no válido: revise los campos (fechas, importes, cliente).',
     DRAFT: 'Borrador', INTERNALLY_APPROVED: 'Aprobado internamente', ISSUED_AS_QUOTE: 'Enviado', ACCEPTED: 'Aceptado', REFUSED: 'Rechazado', EXPIRED: 'Vencido', CONVERTED: 'Convertido',
   },
@@ -58,8 +61,8 @@ function reply(res, status, type, body, extra = {}) {
 const deny = (res, status) => reply(res, status, 'text/plain; charset=utf-8', 'Quotes unavailable');
 const csrfFor = (key, token) => crypto.createHmac('sha256', key).update('facturations-quotes-v1:').update(token).digest('base64url');
 
-const ERRORS = Object.freeze({ QUOTE_EXPIRED: 'expired', QUOTE_NOT_APPROVED: 'state', INVALID_TRANSITION: 'state', SNAPSHOT_INTEGRITY: 'integrity' });
-const ERROR_KEYS = Object.freeze(['expired', 'state', 'integrity', 'invalid']);
+const ERRORS = Object.freeze({ QUOTE_EXPIRED: 'expired', QUOTE_NOT_APPROVED: 'state', INVALID_TRANSITION: 'state', SNAPSHOT_INTEGRITY: 'integrity', QUOTE_DRAFT_MISMATCH: 'draft' });
+const ERROR_KEYS = Object.freeze([...Object.values(ERRORS), 'invalid']);
 
 function renderPage({ quotes, customers, lang = 'fr', csrf, error = null }) {
   if (!Object.hasOwn(COPY, lang) || (error !== null && !ERROR_KEYS.includes(error)) || !Array.isArray(quotes) || !Array.isArray(customers) ||

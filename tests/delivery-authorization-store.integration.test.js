@@ -40,6 +40,22 @@ const { buildWaveIssuancePreflight } = require('../src/wave-issuance-preflight')
 
 const DATABASE = process.env.FACTURATIONS_TEST_DATABASE_URL;
 
+async function tenantQuery(pool, businessId, sql, params) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.business_id',$1,true)", [businessId]);
+    const result = await client.query(sql, params);
+    await client.query('ROLLBACK');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 test('delivery authorization binds OWNER consent to exact qualified PDF and exact recipient', {
   skip: !DATABASE,
 }, async () => {
@@ -404,7 +420,7 @@ test('delivery authorization binds OWNER consent to exact qualified PDF and exac
       .digest('hex');
 
     await assert.rejects(
-      pool.query(
+      tenantQuery(pool, businessId,
         `INSERT INTO facturations_qualified_invoice_documents
            (business_id,binding_id,issued_invoice_id,source_document_id,
             source_document_sha256,issuer_profile_id,issuer_profile_hash,
@@ -860,6 +876,18 @@ test('delivery authorization binds OWNER consent to exact qualified PDF and exac
       error => error instanceof DeliveryReceiptError &&
         error.code === 'DELIVERY_RECEIPT_NOT_FOUND' &&
         error.statusCode === 404
+    );
+    const ownEvidenceSummary=await evidenceSummary.getByQualifiedDocument({
+      qualifiedDocumentId:qualified.id,
+    });
+    assert.ok(ownEvidenceSummary.length>0);
+    const foreignEvidenceSummary=createEmailEvidenceSummaryStore({
+      pool,businessId:otherBusinessId,
+    });
+    assert.deepEqual(
+      await foreignEvidenceSummary.getByQualifiedDocument({qualifiedDocumentId:qualified.id}),
+      [],
+      'a foreign tenant cannot read another tenant email-summary view rows'
     );
 
     await assert.rejects(

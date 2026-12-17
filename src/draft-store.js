@@ -1,6 +1,7 @@
 'use strict';
 
 const { previewDraft } = require('./draft-preview');
+const { withTenantTransaction } = require('./tenant-transaction');
 const { computeDraftPreviewHash, verifyPersistedDraftSnapshot } = require('./draft-snapshot-integrity');
 
 class StoreError extends Error {
@@ -13,7 +14,7 @@ class StoreError extends Error {
 }
 
 function createDraftStore({ pool, businessId }) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new Error('PostgreSQL pool is required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.length > 200) {
@@ -43,11 +44,7 @@ function createDraftStore({ pool, businessId }) {
     }
     const preview = previewDraft(payload); // Recalculate server-side; never trust submitted totals.
     const hash = computeDraftPreviewHash(preview);
-    const client = await pool.connect();
-    let inTransaction = false;
-    try {
-      await client.query('BEGIN');
-      inTransaction = true;
+    return withTenantTransaction(pool, tenant, async client => {
       const existing = await client.query(
         'SELECT id, request_hash, snapshot, created_at FROM invoice_drafts WHERE business_id=$1 AND idempotency_key=$2',
         [tenant, idempotencyKey]
@@ -55,8 +52,6 @@ function createDraftStore({ pool, businessId }) {
       if (existing.rows.length) {
         if (existing.rows[0].request_hash !== hash) throw new StoreError('IDEMPOTENCY_CONFLICT', 409);
         if (link) await link(client, existing.rows[0]);
-        await client.query('COMMIT');
-        inTransaction = false;
         return toResult(existing.rows[0]);
       }
       const normalizedEmail = preview.customer.email.toLowerCase();
@@ -91,27 +86,18 @@ function createDraftStore({ pool, businessId }) {
         if (row.request_hash !== hash) throw new StoreError('IDEMPOTENCY_CONFLICT', 409);
       }
       if (link) await link(client, row);
-      await client.query('COMMIT');
-      inTransaction = false;
       return toResult(row);
-    } catch (error) {
-      if (inTransaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Never mask the original failure. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   async function getDraft(id) {
     if (typeof id !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id)) {
       throw new StoreError('INVALID_DRAFT_ID', 422);
     }
-    const result = await pool.query(
+    const result = await withTenantTransaction(pool, tenant, client => client.query(
       'SELECT id, snapshot, created_at FROM invoice_drafts WHERE business_id=$1 AND id=$2',
       [tenant, id]
-    );
+    ));
     if (!result.rows.length) throw new StoreError('DRAFT_NOT_FOUND', 404);
     return toResult(result.rows[0]);
   }

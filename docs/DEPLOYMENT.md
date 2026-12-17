@@ -1,6 +1,16 @@
+## SNAPSHOT PUBLIC ACTUEL — 14 décembre 2026, 14:45 HNE (angle disponibilité)
+
+Dernier contrôle HTTPS externe GET-only : run `49207464800`, job `151962312247`, horodaté `2026-12-14T19:45:50.880Z`. `/health` et `/ready` répondent HTTP 200/`ok:true`; TLS approuvé (certificat jusqu’au `2027-03-06T20:06:13Z)); les deux renvoient le SHA `f5d6f0302686dcbcd67dbb57a150359bf9735703` attendu sur `main`, `releaseShaVerified=true`. Ceci prouve la disponibilité au moment de la mesure seulement.
+
+**P0 #184 reste OPEN.** Des sondes antérieures du 14 décembre ont constaté `ECONNREFUSED` et `HTTP_503`/placeholder hébergement; un succès ponctuel plus récent n’établit pas une stabilité continue. Statut : **NON FINALISÉ / NON CERTIFIÉ EN CONTINU**. Coolify/Traefik et PostgreSQL dédiée restent à examiner par l’opérateur en lecture seule; ne pas redémarrer/redéployer, changer DNS/fallback ou exécuter de migration à l’aveugle. Les CI main vertes ne valent pas déploiement ni validation des parcours OWNER/MFA/facturation.
+
+Rapport complet et cycles de preuve : [PRODUCTION_AVAILABILITY_AUDIT_2026-12-14.md](PRODUCTION_AVAILABILITY_AUDIT_2026-12-14.md). Aucune écriture production ni action financière/courriel dans cette relève.
+
+---
+
 # Facturations — Déploiement vérifiable, sans production implicite
 
-## État actuel réconcilié au 2026-12-05
+## ARCHIVE — état réconcilié au 2026-12-05 (historique)
 
 [#178 fusionnée](https://github.com/takatakca/Facturations/pull/178) (`main` `608b9c0ddf8ae48405c7021601d0555aed6bc077`) supprime l'exigence `WAVE_BUSINESS_ID` pour le démarrage. Utiliser `FACTURATIONS_BUSINESS_ID` avec la base PostgreSQL **dédiée**. Les instructions d'octobre et du 2 décembre qui réclament encore Wave sont **historiques**, et ne prouvent pas l'état présent du serveur. Ne pas réactiver Wave.
 

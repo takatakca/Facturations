@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const CODE = /^[A-Za-z0-9._-]{1,64}$/;
@@ -40,7 +41,7 @@ function validateCatalogProduct(input) {
 }
 
 function createCatalogStore({ pool, businessId }) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function' ||
+  if (!pool || typeof pool.connect !== 'function' ||
       typeof businessId !== 'string' || !businessId.trim() ||
       businessId.trim().length > 200) throw new TypeError('Dedicated catalog pool and business required');
   const tenant = businessId.trim();
@@ -79,8 +80,7 @@ function createCatalogStore({ pool, businessId }) {
   }
 
   async function listProducts({ sessionToken, ownerId }) {
-    const client = await pool.connect();
-    try {
+    return withTenantTransaction(pool, tenant, async client => {
       await verifyOwner(client, sessionToken, ownerId);
       const result = await client.query(
         `SELECT id,name,sku,unit_price_cents,tax_codes,active,revision,currency
@@ -88,13 +88,12 @@ function createCatalogStore({ pool, businessId }) {
           ORDER BY name ASC,id ASC LIMIT 100`, [tenant]
       );
       return Object.freeze(result.rows.map(rowProduct));
-    } finally { client.release(); }
+    });
   }
 
   async function getProduct({ sessionToken, ownerId, id }) {
     if (!UUID.test(id || '')) throw new CatalogError('INVALID_ID');
-    const client = await pool.connect();
-    try {
+    return withTenantTransaction(pool, tenant, async client => {
       await verifyOwner(client, sessionToken, ownerId);
       const found = await client.query(
         `SELECT id,name,sku,unit_price_cents,tax_codes,active,revision,currency
@@ -102,7 +101,7 @@ function createCatalogStore({ pool, businessId }) {
       );
       if (!found.rows.length) throw new CatalogError('NOT_FOUND', 404);
       return rowProduct(found.rows[0]);
-    } finally { client.release(); }
+    });
   }
 
   async function saveProduct({ sessionToken, ownerId, id = null, expectedRevision = null, input }) {
@@ -110,12 +109,9 @@ function createCatalogStore({ pool, businessId }) {
         expectedRevision < 1 || expectedRevision >= 2147483647)) throw new CatalogError('INVALID_REVISION');
     if (id === null && expectedRevision !== null) throw new CatalogError('INVALID_REVISION');
     const product = validateCatalogProduct(input);
-    const client = await pool.connect();
-    let transaction = false;
     try {
-      await client.query('BEGIN');
-      transaction = true;
-      await verifyOwner(client, sessionToken, ownerId);
+      return await withTenantTransaction(pool, tenant, async client => {
+        await verifyOwner(client, sessionToken, ownerId);
       let result;
       if (id === null) {
         result = await client.query(
@@ -150,14 +146,12 @@ function createCatalogStore({ pool, businessId }) {
           VALUES ($1,$2,$3,$4,$5)`,
         [tenant,row.id,ownerId,id === null ? 'CREATED' : 'UPDATED',row.revision]
       );
-      await client.query('COMMIT');
-      transaction = false;
-      return Object.freeze({ id: row.id, revision: row.revision });
+        return Object.freeze({ id: row.id, revision: row.revision });
+      });
     } catch (error) {
-      if (transaction) { try { await client.query('ROLLBACK'); } catch { /* Preserve error. */ } }
       if (error?.code === '23505') throw new CatalogError('SKU_ALREADY_EXISTS',409);
       throw error;
-    } finally { client.release(); }
+    }
   }
 
   return Object.freeze({ listProducts,getProduct,saveProduct });

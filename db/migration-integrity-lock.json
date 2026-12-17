@@ -1,7 +1,7 @@
 {
   "version": 1,
   "algorithm": "git-blob-sha1",
-  "lockedThrough": 60,
+  "lockedThrough": 63,
   "migrations": [
     {
       "file": "001_draft_storage.sql",
@@ -302,6 +302,21 @@
       "file": "060_quote_delivery_drafts.sql",
       "gitBlobSha1": "c32766172fddb52f3b9b95501aed4cb163f8b56f",
       "bytes": 1241
+    },
+    {
+      "file": "061_rls_prerequisites.sql",
+      "gitBlobSha1": "b6aedcaa1c6ef59baecd952ee4ba1fdae6d68a36",
+      "bytes": 9758
+    },
+    {
+      "file": "062_tenant_rls_policies.sql",
+      "gitBlobSha1": "80361278d022d1dd972c44c5daca2f4a2facfbfe",
+      "bytes": 14700
+    },
+    {
+      "file": "063_enable_tenant_rls.sql",
+      "gitBlobSha1": "0c87769855018ed48dee70b5ae414d9746f01b27",
+      "bytes": 14466
     }
   ]
 }

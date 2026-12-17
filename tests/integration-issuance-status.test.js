@@ -131,11 +131,11 @@ test('integration issuance status: OWNER-only, read-only, bounded, fail-closed',
 
 test('issuance read store validates input before touching storage', async () => {
   const store = createIntegrationIssuanceReadStore({
-    pool: { async query() { throw new Error('must not query'); } }, businessId: BUSINESS,
+    pool: { async connect() { throw new Error('must not query'); } }, businessId: BUSINESS,
   });
   await assert.rejects(store.getIssuanceByDraftId('not-a-uuid'), error => error.code === 'INVALID_DRAFT_ID');
   assert.throws(() => createIntegrationIssuanceReadStore({ pool: {}, businessId: BUSINESS }), TypeError);
-  assert.throws(() => createIntegrationIssuanceReadStore({ pool: { query() {} }, businessId: '' }), TypeError);
+  assert.throws(() => createIntegrationIssuanceReadStore({ pool: { connect() {} }, businessId: '' }), TypeError);
 });
 
 async function createIssuedInvoice({pool,businessId}){

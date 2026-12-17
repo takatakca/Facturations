@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const {
   encodePdfWinAnsi,
   OfficialInvoicePdfError,
@@ -190,7 +191,7 @@ function resultOf(row) {
 }
 
 function createIssuerProfileStore({ pool, businessId }) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
@@ -199,12 +200,12 @@ function createIssuerProfileStore({ pool, businessId }) {
   const tenant = businessId.trim();
 
   async function getLatest() {
-    const found = await pool.query(
+    const found = await withTenantTransaction(pool, tenant, client => client.query(
       `SELECT * FROM facturations_issuer_profiles
         WHERE business_id=$1 AND state='VERIFIED'
         ORDER BY profile_version DESC LIMIT 1`,
       [tenant]
-    );
+    ));
     if (!found.rows.length) throw new IssuerProfileError('ISSUER_PROFILE_NOT_FOUND', 404);
     return resultOf(found.rows[0]);
   }
@@ -215,10 +216,10 @@ function createIssuerProfileStore({ pool, businessId }) {
         typeof input.profileId !== 'string' || !UUID.test(input.profileId)) {
       throw new IssuerProfileError('INVALID_PROFILE_LOOKUP');
     }
-    const found = await pool.query(
+    const found = await withTenantTransaction(pool, tenant, client => client.query(
       'SELECT * FROM facturations_issuer_profiles WHERE business_id=$1 AND id=$2',
       [tenant, input.profileId.toLowerCase()]
-    );
+    ));
     if (!found.rows.length) throw new IssuerProfileError('ISSUER_PROFILE_NOT_FOUND', 404);
     return resultOf(found.rows[0]);
   }
@@ -227,11 +228,7 @@ function createIssuerProfileStore({ pool, businessId }) {
     const fields = normalizeInput(input);
     const digest = crypto.createHash('sha256').update(fields.sessionToken, 'utf8').digest();
     const hash = profileHash(fields);
-    const client = await pool.connect();
-    let transaction = false;
-    try {
-      await client.query('BEGIN');
-      transaction = true;
+    return withTenantTransaction(pool, tenant, async client => {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [tenant]);
 
       const owner = await client.query(
@@ -258,8 +255,6 @@ function createIssuerProfileStore({ pool, businessId }) {
             row.verification_reference !== fields.verificationReference) {
           throw new IssuerProfileError('PROFILE_ALREADY_VERIFIED_DIFFERENT_EVIDENCE', 409);
         }
-        await client.query('COMMIT');
-        transaction = false;
         return resultOf(row);
       }
 
@@ -285,17 +280,8 @@ function createIssuerProfileStore({ pool, businessId }) {
         ]
       );
 
-      await client.query('COMMIT');
-      transaction = false;
       return resultOf(inserted.rows[0]);
-    } catch (error) {
-      if (transaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   return Object.freeze({ createVerified, getLatest, getById });

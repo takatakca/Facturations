@@ -1,421 +1,217 @@
-## MISE À JOUR — 10 décembre 2026, après PR #235–#238 (main b916b80)
+## REVALIDATION LIVE — 14 décembre 2026, 17:51:44Z (contrôle public) / 19:29Z (relecture GitHub)
 
-- Fonctions OWNER ajoutées et fusionnées, **brouillons/usage interne seulement** : `/internal/recurring` (modèles récurrents, migration 057), `/internal/quotes` (devis, migration 058; conversion d'un devis approuvé en brouillon de facture, migration 059; livraison au client PRÉPARÉE en brouillon, jamais envoyée, migration 060), `/internal/incidents` (registre Loi 25, 052). Aucune ne livre, n'émet, n'envoie ni ne facture.
-- 11 décembre : rapports OWNER **en lecture seule** `/internal/reports` (TPS/TVQ, comptes à recevoir/vieillissement, flux de trésorerie, ventes par client), sans migration ni droit nouveau (requêtes vérifiées sous le rôle runtime); indicatifs, preuves de test exclues, aucune validation fiscale. Voir `docs/AUDIT_PARITE_WAVE_2026-12-10.md`.
-- 12 décembre : `/internal/reports` ajoute les ventes par produit/service et des propositions d'écritures de revenus (aperçu équilibré, jamais comptabilisé, aucune écriture au grand livre, aucune migration).
-- Verrou des migrations : **060** (001–060). Aucune de ces migrations n'est appliquée en production : `ops:prepare-db` (60/60) reste une action opérateur sur la base dédiée.
-- Preuve navigateur locale du parcours devis (`scripts/browser-smoke-quotes.js`, Chromium via Playwright, PostgreSQL jetable, données synthétiques) : création, approbation interne, conversion en brouillon, refus si expiré, refus si le contenu enregistré est altéré, requête scriptée bloquée par la CSP. Ce n'est pas une preuve de production ni de CI (Playwright n'est pas une dépendance du dépôt; le script est lancé à la main).
-- Textes de rappel FR/EN/ES : proposés dans `docs/RAPPELS_TEXTES_POUR_VALIDATION_2026-12-10.md`, non branchés. Rappels de paiement NON construits : décisions de Matt requises (facture jamais payée = `NO_EVIDENCE`, langue du client, validation des textes).
-- Toujours NO-GO production : Coolify, SHA servi, base dédiée 60/60, OWNER/MFA réel, sauvegarde/restauration réelle, clé du coffre, SMTP, Loi 25 et validation fiscale.
+**NON FINALISÉ / NOT FULLY LIVE-CERTIFIED.** `main` est protégée et inchangée à `f5d6f0302686dcbcd67dbb57a150359bf9735703`. Le contrôle HTTP public le plus récent est maintenant positif, mais la certification de production globale reste bloquée par les preuves opérateur/DB et les parcours OWNER.
 
-## MISE À JOUR — 9 décembre 2026, après fusion PR #229
+### Preuve publique et historique HTTP 503
 
-- Main au merge : `963b8946165e0e5921bc20332bc18cdf7360e7c5`. PR #229 fusionnée. HEAD corrigé `f3f302f371bda5f0d7eeb25e2a527a7b1775f75a` a passé les cinq checks obligatoires du ruleset avec l'application GitHub Actions 15368 : test (20), test (22), runtime-db-privileges, chrome-mfa-postgres, chromium-smoke. Les cinq checks post-merge sur le SHA main `963b894` sont aussi SUCCESS.
-- Cause CI corrigée : les quatre tables du grand livre de migration 056 n'étaient pas dans les matrices de `ops/runtime-db-grants.sql`. Ajout de SELECT et INSERT sur `facturations_ledger_accounts`, `facturations_journal_entries`, `facturations_journal_lines`, `facturations_journal_postings`; aucun UPDATE/DELETE accordé. Vérificateur runtime passe.
-- Migrations 052 registre d'incidents, 053 reçus/dépenses, 054 import bancaire, 055 garde du rapprochement, 056 grand livre sont présentes dans main, dans cet ordre. Ne pas renuméroter ni modifier les migrations verrouillées.
-- Import CSV persistant tenant-scoped, SHA-256/idempotence, CAD cents; rapprochement OWNER seulement sur dépense approuvée, montant exact et contrôle date/fournisseur; grand livre partie double append-only, validation DB de l'équilibre et de l'approbation OWNER, rapports. Le rapprochement ne poste pas le ledger automatiquement.
-- Récurrence et règles de devis ont une base métier déjà fusionnée, mais stockage/exécution end-to-end et certification LIVE restent à établir. Stripe Checkout autonome NON IMPLÉMENTÉ : le dépôt reçoit des preuves webhook signées de sessions Checkout, mais ne crée pas de session (aucun `checkout.sessions.create`).
-- Production toujours NO-GO : accès Coolify manquant; volume et clé du coffre non vérifiés; base dédiée et migrations 001–056 appliquées non prouvées; backup/restore réel absent; OWNER/MFA réel absent; SMTP Gmail 587 non configuré/testé; SHA servi et parcours LIVE non certifiés. Pas de déploiement, émission de facture, paiement, remboursement ou envoi client.
-- L'API GitHub branch-protection directe a répondu 403 Resource not accessible by integration. Le ruleset public `Protect main — Facturations` a été lu et confirmait les cinq contexts requis et integration_id 15368. Aucun contournement du ruleset.
-- Reprise détaillée Google Drive : https://docs.google.com/document/d/1J3gGIY6zmBNOOWcil76-ceNxqP1c4Hlkfl8WD3MyC0Q
-- Concurrent : FreshBooks Canada, analyse existante conservée. Les capacités récemment ajoutées couvrent import bancaire, rapprochement et grand livre, mais ne prouvent pas parité complète (Checkout, OCR certifié, antivirus, récurrence persistée, devis, projets/temps, rapports complets et automatisations restant à homologuer).
+- Run planifié [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), job [151878926882](https://github.com/takatakca/Facturations/actions/runs/49207464800/job/151878926882), GET-only, terminé SUCCESS. Journal exact : `checkedAt=2026-12-14T17:51:44.384Z`; `/health` et `/ready` : HTTP 200, `ok=true`, TLS trusted, certificat valide jusqu'au `2027-03-06T20:06:13Z`; les deux rapportent le SHA complet `f5d6f0302686dcbcd67dbb57a150359bf9735703`; `releaseShaVerified=true`, `live=true`.
+- L'incident est réel et conservé : [49290516354 / 151656446079](https://github.com/takatakca/Facturations/actions/runs/49290516354/job/151656446079) avait observé à `12:53:31.317Z` HTTP 503 HTML `HOSTING_SITE_NOT_AVAILABLE` sur les deux routes, TLS valide, sans identité applicative ni SHA. Le job main [151666055456](https://github.com/takatakca/Facturations/actions/runs/49207464800/job/151666055456) avait aussi échoué `PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=HTTP_503` à 13:19Z. Le rerun planifié à 17:51Z est postérieur et positif. La cause du 503 transitoire n'est pas attribuée; aucune conclusion sur conteneur arrêté n'est permise.
+- Les GET directs lancés dans l'environnement de cette session n'ont pas abouti : résolution DNS locale temporairement indisponible et lecteur Web inaccessible pour cet hôte. La preuve positive est celle du runner GitHub distant; elle n'est pas présentée comme une seconde requête indépendante de cet environnement.
 
-## ÉTAT DE REPRISE — 8 décembre 2026, 03:19 EST (source GitHub + Drive relue)
+### GitHub et CI au SHA exact
 
-### Références GitHub corroborées
-- `main` : `c80cf7b2d9925c61ad47b89ff8c72379811e1749`, inchangé.
-- PR #229 : ouverte, non fusionnée, HEAD `f4938f2cb371e8aa597314e150c31be69b515232`, base main c80cf7b2. CI exacte sur ce SHA : 4/4 SUCCESS (Wave Node20/22, Chromium editor, Chromium MFA/PostgreSQL, runtime DB least privilege). 481 tests, 0 échec; backup/restore CI synthétique 45 tables/815 lignes. Pas une preuve de backup production.
-- PR #227 : ouverte, non fusionnée, HEAD `1b071a1aebbc48bde6e7d3b80d1f63eb1ee3792a`, base main c80cf7b2. CI exacte : 4/4 SUCCESS. Le changement reste un parseur CSV pur, sans route ni persistance bancaire.
-- PR #221 : fermée, `merged_at=null`; PR #222 : fermée, `merged_at=null`; PR #228 : fermée, `merged_at=null`. Toutes corroborées sans fusion.
-- PR #200 : fermée et fusionnée le 7 décembre 2026; son vrai HEAD était `5f04da25746a6654f3eb35d42ea33aa84169a2f0`, dont les 4 workflows PR sont SUCCESS. Le commit `0275d82ae02ee5039516616494550ea778717c8c` est un commit distinct, non le HEAD de #200 : son endpoint check-runs retourne 10 contrôles terminés (6 success, 4 failure), et non 11 success/neutre. Ne pas associer les résultats 0275 à la PR #200.
-- Liste des PR ouvertes du dépôt au relevé : #227 et #229 uniquement.
+- Dépôt public, branche par défaut `main`, branch protection active, SHA `f5d6f0302686dcbcd67dbb57a150359bf9735703`; arbre Git : 542 entrées.
+- Checks push les plus récents du commit exact `f5d6f030...` : `test (20)` + `test (22)` SUCCESS (run 49366429753); Chromium editor SUCCESS (49366429172); MFA/PostgreSQL isolé SUCCESS (49366429349); runtime DB least privilege SUCCESS (49366429444).
+- Ruleset actif [24082056](https://github.com/takatakca/Facturations/rules/24082056) exige PR, résolution des conversations et cinq status checks, interdit suppression/force-push et n'a aucun bypass. Constat de gouvernance à trancher : `required_approving_review_count=0`; il n'exige pas actuellement une approbation indépendante positive.
+- PR #316 documentation, OPEN/DRAFT, HEAD `51148e9520cb031741248cbd39e2269417f168cb`: 4/4 PR + 4/4 push SUCCESS. PR #318 RLS preparation, OPEN/DRAFT, HEAD `482399481e204dd3cf07bad2ac0ddac37df9c59d`: 4/4 + 4/4 SUCCESS. PR #314 route diagnostic, OPEN/DRAFT, HEAD `c2ffa719ba15796b3f3b3f7953babab8ad736fd4`: 6/6 PR + 4/4 push SUCCESS. PR #315 calculation tests, HEAD `30c0636624b2a662d352d6bf4514830271b1bc1a`: 4/4 + 4/4 SUCCESS. PR #317 bank credit isolation tests, HEAD `0ab8820eb3b97274ad3bc91cc0d703df6a13581a`: 4/4 + 4/4 SUCCESS. Ces statuts CI ne remplacent pas les preuves de production; aucun de ces PR n'est fusionné dans cette opération.
+- Le lock Git `db/migration-integrity-lock.json` est au blob `45f2a3af7ec23d60c8333079c9ec6b1b180cb15a`, `lockedThrough=60` avec 60 entrées. Il prouve le contenu du dépôt, pas le ledger réel de la base dédiée.
 
-### Portée actuelle de PR #229
-- Routes OWNER-only GET/POST `/internal/receipts` et téléchargement `/internal/receipts/:id/content`; session DB + tenant, CSRF HMAC, same-origin HTTPS, PDF/JPEG/PNG, 15 Mio, validation signature/MIME/extension, anti-doublon tenant, chiffrement AES-256-GCM, métadonnées migration 053.
-- Configuration fail-closed : quatre variables requises ensemble : DIRECTORY, KEYS_JSON, ACTIVE_KEY_ID et PERSISTENCE_ACK=1. Le code ne prouve pas la persistance physique du répertoire.
-- Réponses `REVIEW_REQUIRED`, `accountingPosted:false`, `customerMessageSent:false`, `paymentTriggered:false`. Pas d'OCR automatique, dépense créée, écriture comptable ou communication client.
-- Correction documentaire de cohérence faite dans ce commit : .env.example et docs/receipt-intake.md disaient « trois variables » tout en listant quatre; texte corrigé à « quatre ».
+### Blocages encore actifs — P0 conservé
 
-### Concurrent direct — FreshBooks Canada
-- La page officielle Canada montre Lite, Plus, Premium et Select. Au relevé, promotions visibles : Lite 1 CAD/mois (prix barré 26), Plus 8,40 (prix barré 42), Premium 14,40 (prix barré 72), Select sur devis; promotions variables, ne pas les présenter comme prix pérennes.
-- Plus ajoute notamment propositions/retainers, capture automatique des données de reçus, rapports comptables, double entrée et rapprochement; Premium ajoute capture multi-lignes de factures et rentabilité projet; les capacités dépendent du plan. FreshBooks inclut également import bancaire automatisé, paiements en ligne, factures récurrentes, rappels et suivi du temps.
-- Facturations différencie par l'intégration TAKATAK, l'isolation par entreprise et la maîtrise des flux de validation; il ne faut pas revendiquer la parité fonctionnelle. Restent : UI/revue des reçus, OCR certifié sur hébergement, dépense persistée + approbation, antivirus, rétention et journal d'accès, import bancaire connecté, rapprochement, grand livre/double entrée, Checkout autonome, factures récurrentes persistées, propositions, projets/temps et rapports complets.
-- Sources officielles consultées le 8 décembre : https://www.freshbooks.com/en-ca/pricing ; https://www.freshbooks.com/en-ca/ ; https://support.freshbooks.com/hc/en-us/articles/115011801007-How-do-I-get-started-in-FreshBooks ; https://www.freshbooks.com/en-ca/double-entry-accounting . Détail comparatif dans COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md.
+- [Issue #184](https://github.com/takatakca/Facturations/issues/184) reste OPEN/P0. Coolify et PostgreSQL dédiés ne sont pas accessibles dans cette session. Manquent : identité de la ressource/image/digest/SHA et config proxy observés par opérateur; ledger réellement appliqué 001–060; matrice du rôle runtime sur la base réelle; sauvegarde chiffrée et restauration isolée; OWNER réel + MFA; parcours E2E contrôlé; émission native/PDF homologués.
+- [Issue #182](https://github.com/takatakca/Facturations/issues/182) reste OPEN/P0 pour réconciliation Drive/Git/migrations; aucune migration 061 ni activation RLS. [Issue #187](https://github.com/takatakca/Facturations/issues/187) reste OPEN/P1 pour la parité reçus/dépenses.
+- PR #318 reste une préparation RLS : 58 relations tenant dans l'inventaire statique, 11/37 stores et cinq chemins hors stores couverts au dernier état de PR; 26 stores et autres voies à inventorier/adapter; deux vues sans `security_invoker=true`; pas de preuve RLS en production.
+- Documentation `main` stale : README affirme encore 001–045 et DEPLOYMENT garde 0/46 / ancienne hypothèse causale 503. Ne pas les utiliser comme source de statut courant.
+- Google Drive : `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`. Notes Drive non lues/non synchronisées; aucune mise à jour Drive n'est revendiquée.
+- Audit statique repéré : gardes de CSP, headers, auth et accessibilité existent dans le dépôt; elles ne constituent pas audit WCAG complet, scan runtime, pentest, Lighthouse/performance ou preuve de staging. Aucun inventaire robots/sitemap n'a été trouvé dans l'arbre 542 entrées vérifié; SEO technique complet reste non certifié.
 
-### Blocages réservés au propriétaire — ne pas contourner
-1. Reconnecter Opera et autoriser explicitement « Allow AI connection » dans le Browser Connector.
-2. Accéder à la ressource Coolify Facturations dédiée et vérifier le montage du volume persistant (pas la couche conteneur ni /tmp), ses permissions et sa sauvegarde.
-3. Fournir/configurer en privé la clé du coffre et les quatre paramètres; aucune clé ni secret dans GitHub/Drive.
-4. Vérifier sur la base PostgreSQL Facturations dédiée le ledger réel 53/53, puis `npm run check:runtime-db` avec le rôle runtime. Le lock Git 001–053 ne prouve pas l'application en base.
-5. Réaliser une sauvegarde chiffrée réelle et démontrer une restauration réelle avant toute migration ou activation.
-6. Initialiser et tester le vrai OWNER avec MFA sur l'environnement dédié.
-7. Configurer le SMTP privé Gmail `smtp.gmail.com:587` STARTTLS. Le secret/app password n'est pas présent. Tout test de livraison nécessite une destination de test contrôlée et l'autorisation distincte de Matt; aucun envoi client sans son oui par item.
-8. Relever le SHA réellement servi par Coolify, puis certifier HTTPS/TLS, HTTP 200 `/health` et `/ready`, et les parcours LIVE.
+### Décision Matt / opérateur — prochaine étape
 
-### Règles de cette reprise
-- Aucun merge de #227/#229 sans Matt; aucun déploiement ni migration; aucun paiement, remboursement, facture client ou courriel externe.
-- Courriel « TERMINÉ — Facturations » non envoyé : les gates LIVE et des fonctions produit restent ouverts.
-- Les notes GitHub et Google Drive sont synchronisées; toute CI après ce commit documentaire doit être revalidée sur le HEAD exact.
+1. Désigner/autoriser l'opérateur à fournir les éléments **READ-ONLY et expurgés** de la ressource Coolify Facturations : domaine/Host/SNI, Maintenance Mode/fallback, image/digest/SHA, état/healthcheck, port 3000/proxy et logs expurgés; ne pas redémarrer/redéployer sur le seul incident 503.
+2. Pour la base Facturations dédiée seulement, fournir lecture du ledger 001–060, version PostgreSQL, rôles/grants runtime, vues et preuve de sauvegarde chiffrée + restauration isolée. Ne lancer aucune migration ou commande d'écriture.
+3. Décider si la règle main doit exiger au moins une approbation indépendante (le ruleset actuel en exige zéro); aucune modification n'est faite sans décision.
 
----
+**Aucune** écriture de production, migration, secret/PII, changement Coolify/DNS, merge, déploiement, redémarrage, facture réelle, paiement, remboursement, commande, achat, courriel ou brouillon de courriel n'a été exécuté.
 
-## REPRISE — SMTP et CI, 8 décembre 2026
+# Facturations
 
-- CI 4/4 réussie sur le HEAD précédent `ffa3f8fd1152fdbc17182b624e8b09317631fced` : Wave Node20/22, Chromium editor, Chromium MFA/PostgreSQL, runtime DB least privilege.
-- Réconciliation documentaire du choix propriétaire G2 : Gmail `smtp.gmail.com:587` avec STARTTLS (`secure:false`, `requireTLS:true`); port 465 = TLS implicite. `.env.example`, runbook de mise en service et recette SMTP alignés. Aucun secret d'application ni test d'envoi réel effectué.
-- Le port et le protocole sont codés/testés; le secret Gmail, la configuration privée Coolify et la preuve de livraison réelle restent absents. Aucun envoi externe sans autorisation explicite par item.
-- Le commit de documentation suivant relance la CI; vérifier son HEAD exact avant toute certification.
-- LIVE bloqué : Opera Browser Connector non connecté, Coolify inaccessible, /health et /ready non accessibles depuis cette session; base dédiée, 53/53, runtime grants, backup/restore production, OWNER/MFA, SHA servi non vérifiés.
+## REVALIDATION LIVE — 14 décembre 2026, diagnostic hôte actualisé
 
-## REPRISE — 8 décembre 2026, 02:48 EST (résultat CI)
+**NOT FINALIZED / NOT LIVE-CERTIFIED — NO-GO.** `main` protégé et inchangé : `f5d6f0302686dcbcd67dbb57a150359bf9735703`. Le dépôt verrouille 60 migrations (001–060); le ledger réel de production reste inconnu.
 
-- PR #229 HEAD `d3c37eb9ad53796b6395af09fdbae96ed1b32a7f` : **4/4 workflows GitHub Actions réussis** : Wave connector/draft tests, Chromium editor smoke, Chromium MFA/PostgreSQL, runtime DB least privilege. Node 20 et Node 22 ont passé `npm run check`, contrôle docs, `npm test` (481 tests, 0 échec) et backup/restore PostgreSQL synthétique (45 tables / 815 lignes). La preuve synthétique ne vaut pas preuve production.
-- README corrigé pour les quatre variables du coffre, dont `FACTURATIONS_RECEIPT_VAULT_PERSISTENCE_ACK=1`.
-- Mise à jour du Worklog et du présent statut seulement dans le commit suivant; elle relancera la CI. Aucun changement applicatif supplémentaire.
-- LIVE toujours bloqué : Opera Browser Connector non connecté; Coolify inaccessible; /health et /ready non accessibles depuis cette session. Aucune DB dédiée ni secrets disponibles. Ledger 53/53, `check:runtime-db`, backup/restore réel, OWNER/MFA, SMTP réel et SHA servi non vérifiés.
-- SMTP décidé par Matt : Gmail `smtp.gmail.com:587` STARTTLS, Resend annulé. Aucun app password configuré ici; pas d'envoi sans autorisation spécifique.
-- Aucun merge, déploiement, migration, facture, paiement, remboursement ou email client. Courriel `TERMINÉ — Facturations` retenu tant que les gates LIVE et fonctions produit restantes ne sont pas terminées.
+- **Nouvelle preuve publique** : run [49290516354](https://github.com/takatakca/Facturations/actions/runs/49290516354), job [151656446079](https://github.com/takatakca/Facturations/actions/runs/49290516354/job/151656446079), `2026-12-14T12:53:31.317Z`, SHA main attendu `f5d6f0302686dcbcd67dbb57a150359bf9735703`. `/health` ET `/ready` renvoient HTTP 503 avec TLS autorisé et certificat valide jusqu'au `2027-03-06T20:06:13Z`; les deux réponses sont HTML `HOSTING_SITE_NOT_AVAILABLE`, sans identifiant Facturations ni build SHA.
+- **Diagnostic** : la page placeholder sur `/health` signifie que les requêtes ne touchent pas le handler applicatif (qui retourne 200 JSON s'il est atteint). Ce n'est donc pas seulement un échec PostgreSQL `/ready`. La piste P0 est le routage/ressource d'hébergement ou l'absence d'un conteneur sain/déployé. Le Docker healthcheck vérifie localement `/ready`, avec `Host` dérivé de `FACTURATIONS_PUBLIC_ORIGIN` et `X-Forwarded-Proto: https`; il exige 200 + JSON positif. Le garde applicatif refuserait Host/XFP incorrects par HTTP 421 JSON, alors que la mesure publique reçoit un 503 HTML avant le handler. Un défaut `/ready` dû à DB/schema/grant/config peut rendre le conteneur unhealthy et provoquer le placeholder; mapping domaine, état/image, port et proxy restent aussi possibles. Coolify/logs non accessibles pour les départager.
+- **PR #314** : OPEN/DRAFT, branche `ops/probe-failed-route-20261213`. HEAD code diagnostic `a9bf548368d3d88f0580f38eae9edd614ae1af11` : 6/6 workflows PR + 5/5 push SUCCESS, dont le GET-only public diagnostic (run 49290516354). Le HEAD suivant `c2ffa719ba15796b3f3b3f7953babab8ad736fd4` ne modifie que WORKLOG; ses 4 push workflows sont encore QUEUED et les runs PR exact-head ne sont pas encore retournés.
+- **Accès** : aucun accès Coolify, console PostgreSQL ou contexte Browser d'origine. Google Drive `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`; aucune modification Drive revendiquée.
+- **Action restante** : opérateur, inspection READ-ONLY de l'app Facturations : Host/SNI/mapping de domaine, image/digest/SHA, dernier déploiement, état du conteneur et healthcheck, port 3000/réseau proxy, logs expurgés. Si unhealthy, contrôler ensuite TLS `verify-full`, DB dédiée, registre 001–060 et grants du rôle runtime. Ne pas redémarrer/redéployer ni migrer à l'aveugle.
+- **Toujours non certifié** : SHA réellement servi, DB dédiée et ledger appliqué 001–060, privilèges réels, backup chiffré/restauration réelle, OWNER/MFA, parcours E2E, intégration Stripe/Interac et validations fiscales/Loi 25. Aucun déploiement, restart, migration, écriture SQL, transaction, émission, remboursement, achat ou email.
 
-## REPRISE — 8 décembre 2026, 02:48 EST
+## Nuance Coolify — lecture de la preuve HTTP 503
 
-- Référence propriétaire confirmée : main `c80cf7b2d9925c61ad47b89ff8c72379811e1749`; PR #227 `1b071a1a` ouverte/non fusionnée, CI 4/4; PR #228 fermée sans fusion; PR #229 ouverte/non fusionnée.
-- PR #229 code HEAD `a0b35fba71ab4314a3527acb280d7f998a93e591` : CI 4/4 réussie. Workflow Wave tests Node 20/22, Chromium editor, Chromium MFA/PostgreSQL et runtime DB least privilege tous réussis. Les 481 tests Node ont zéro échec; backup/restore PostgreSQL CI synthétique a restauré 45 tables / 815 lignes. Cette preuve CI n'est pas une sauvegarde production.
-- Correctif documentaire README : la configuration du coffre exige quatre variables, dont `FACTURATIONS_RECEIPT_VAULT_PERSISTENCE_ACK=1`. Commit `968889935711d2125f161cb0deedc68ac4ec46fc`; CI du HEAD doc-only en cours.
-- LIVE : Opera Browser Connector renvoie `Browser not connected`; Coolify inaccessible. Les URL publiques `/health` et `/ready` n'ont pas pu être ouvertes depuis cet environnement. Aucun accès à la DB dédiée, aucun secret, aucun SHA servi, aucune migration ou sauvegarde/restauration Coolify n'est disponible dans cette session.
-- `db/migration-integrity-lock.json` confirme 001–053 dans Git uniquement. Ledger réel 53/53 et `npm run check:runtime-db` doivent être exécutés sur la base dédiée par l'opérateur autorisé. Aucun `ops:prepare-db` exécuté ici.
-- SMTP : décision propriétaire existante Gmail `smtp.gmail.com:587` STARTTLS, Resend annulé. Aucun app password privé configuré/vérifié, aucun test de livraison réel. Pas d'envoi externe sans approbation distincte.
-- Pas de fusion de #227/#229, pas de déploiement, aucune facture, aucun paiement/remboursement, aucun email client. Courriel `TERMINÉ — Facturations` retenu car non fini.
+La page `HOSTING_SITE_NOT_AVAILABLE` confirme un 503 de la couche hosting/proxy, mais ne prouve pas que le conteneur est arrêté. La documentation Coolify précise que Maintenance Mode peut servir 503 alors que l'application tourne et qu'une page fallback personnalisée peut aussi répondre 503. Si Traefik est utilisé, aucun backend sain peut aussi expliquer le 503 et les conteneurs unhealthy sont retirés du routage.
 
+Collecte opérateur READ-ONLY dans l'ordre : Maintenance Mode, fallback proxy, domaine Host/SNI et ressource, déploiement/image/SHA, conteneur/healthcheck, port 3000/réseau et logs. Le healthcheck Facturations appelle `/ready` en loopback; s'il échoue, vérifier la readiness PostgreSQL dédiée, les migrations réelles et les grants runtime. Aucun redémarrage, changement fallback, désactivation maintenance ou migration à l'aveugle.
 
-
-## ÉTAT FACTUEL VÉRIFIÉ — 8 décembre 2026, après PR #226
-
-- Main actuel : `c80cf7b2d9925c61ad47b89ff8c72379811e1749`, commit signé et fusion de PR #226. CI main 4/4 réussie sur ce SHA : Chromium editor 48003413224, runtime DB least privilege 48003413252, Wave connector/draft tests 48003413195, MFA/PostgreSQL 48003413277. Une nouvelle série main 48007872667/48007872673/48007872749/48007872757 a aussi été relevée 4/4 réussie.
-- PR #223 (frais de retard), #224 (coffre AES-256-GCM + OCR local + préparation reçus), #225 (registre incidents Loi 25 migration 052) et #226 (reçus/dépenses migration 053) sont fusionnées. Le lock `db/migration-integrity-lock.json` impose 001–053; 53 fichiers SQL consécutifs présents. CI confirme l'intégrité du lock, mais **ne prouve pas** l'application sur la base Coolify.
-- Frais de retard : module pur fusionné, taux légal de base 5 % et taux convenu écrit plafonné selon la limite codée; aucune route ni exécution de frais. L'avis juridique final et les conditions contractuelles doivent être validés avant toute utilisation client.
-- Reçus/dépenses : `db/053_receipts_expenses.sql` et droits runtime SELECT+INSERT existent. `src/receipt-vault.js` chiffre AES-256-GCM sur système de fichiers local; `src/receipt-ocr.js` propose une extraction locale (Tesseract/PDF text) et ne comptabilise jamais. `src/expense-draft.js` reste pur. **Aucun endpoint HTTP privé d'upload/téléchargement, aucune intégration route/store avec la session OWNER, aucun volume durable de production, aucune clé de coffre configurée ni preuve de restauration d'objet** n'ont été trouvés. Ne pas activer la réception de justificatifs.
-- Import CSV : les trois défauts de #220 ont été reportés; PR #227 corrige les guillemets mal formés et les en-têtes dupliqués/vides. HEAD `1b071a1aebbc48bde6e7d3b80d1f63eb1ee3792a`, base main c80cf7b2; CI 4/4 réussie : run tests Node20/22 48007911688, MFA/PostgreSQL 48007911712, Chromium 48007911757, runtime DB least privilege 48007911832. Parser toujours pur, non câblé à un import ou à une route. Aucune fusion.
-- PR #222 précédente (head fcc9a943) est obsolète : son workflow tests Node 20/22 échoue à `npm test`; #227 reprend la correction depuis le main actuel et est verte. PR #221 documentation est basée sur l'ancien SHA 7644ccc et est obsolète. Aucune de ces PR n'est fusionnée.
-- Concurrent FreshBooks Canada : revue actualisée dans le document lié. Prix catalogue réguliers vérifiés sur page officielle : Lite 26 CAD/mois, Plus 42, Premium 72, Select sur devis; promotions temporaires à séparer des prix catalogue. Plus comprend propositions, reçus, rapports comptables, import bancaire, double entrée et rapprochement; Premium ajoute capture de reçus de factures multi-lignes et rentabilité projet. Sources officielles : https://www.freshbooks.com/en-ca/pricing et https://www.freshbooks.com/2026-faq-price-change.
-- **LIVE non certifié** : aucun accès Coolify; Opera Browser Connector précédemment non connecté. Variables privées, `FACTURATIONS_BUSINESS_ID`, PostgreSQL dédié, sauvegarde/restore, `ops:prepare-db` 53/53, `check:runtime-db`, OWNER/MFA, SMTP réel et SHA servi non vérifiés. La dernière preuve publique historique ne prouvait pas le SHA release. Aucun déploiement, aucune migration de production, aucune facture émise, aucun email client, paiement ou remboursement.
-- Courriel « TERMINÉ — Facturations » non envoyé : projet incomplet. Règle propriétaire inchangée : aucun achat, paiement, émission, envoi ou relance sans accord explicite par item; aucune fusion sans décision Matt.
-
-# Facturations — État vérifié du projet
-
-## ACTUALISATION — 8 décembre 2026, incrément #229
-
-- Main reste c80cf7b2d9925c61ad47b89ff8c72379811e1749; PR #223–#226 fusionnées, migrations verrouillées 001–053, main CI 4/4.
-- PR #227 CSV strict est verte 4/4 sur 1b071a1aebbc48bde6e7d3b80d1f63eb1ee3792a, non fusionnée. Import bancaire réel toujours non câblé.
-- PR #229 ajoute le premier endpoint privé de réception/téléchargement des reçus, en OWNER uniquement, CSRF same-origin, signature/MIME/extension, 15 Mio, anti-doublon business, AES-256-GCM, métadonnées 053. Head documentaire actuel 735d2dc47751a174bcc4b999e4f6cdfe1aeab445; CI encore queued au dernier relevé. Pas de merge.
-- Variables de coffre optionnelles; le code ne prouve pas la persistance du chemin. Le volume Coolify, la clé, la sauvegarde et la restauration doivent être homologués par l'opérateur avant activation.
-- Aucun OCR automatique, aucune dépense persistée/approbation, aucune écriture comptable, aucun email ou paiement. UI de revue, antivirus, journal d'accès, rétention/purge, OCR homologué, import bancaire/rapprochement restent à faire.
-- LIVE, ops:prepare-db 53/53, check:runtime-db, backup/restore, OWNER/MFA, SMTP et SHA servi restent non vérifiés. Aucun déploiement ni migration réelle.
-- Le courriel TERMINÉ reste retenu. Aucune fusion sans Matt.
-
-
-## ÉTAT FACTUEL VÉRIFIÉ — 6 décembre 2026 (GPT-6 / Facturations uniquement)
-
-- `main` protégée : **`b571a1a08a94c809778d73355556daff81fbb364`**. [PR #181](https://github.com/takatakca/Facturations/pull/181) catalogue de produits/services, migration 047, **fusionnée** au SHA `950baeb458308c4addd02f190439ba181e59a3b3`; 10/10 contrôles du commit de fusion réussis. [PR #183](https://github.com/takatakca/Facturations/pull/183) durcit `/ready` contre l'absence des tables/permissions, **fusionnée** au SHA `b571a1a08a94c809778d73355556daff81fbb364`; 10/10 contrôles sur le HEAD de la PR réussis, contrôles du commit de fusion à relever séparément.
-- Le dépôt contient **47 migrations verrouillées** (001–047). L'état **réel** du ledger PostgreSQL Coolify est inconnu, `ops:prepare-db` n'a PAS été exécuté dans cette reprise, aucune sauvegarde/restore Coolify attestée. `/ready` exige maintenant `invoice_customers`, `facturations_catalog_products`, `facturations_catalog_product_events` sous le rôle runtime; un 503 avant 047 et attribution des privilèges est volontaire.
-- **Blocage LIVE :** accès opérateur Coolify non disponible; HTTPS `facturations.bolon.ca/health` et `/ready` non vérifiable (échec DNS depuis l'environnement de l'agent), aucun SHA déployé, MFA OWNER ou Stripe LIVE prouvé. Un code compilé et une CI verte ne valent pas un déploiement.
-- [Issue #182 — collision de migrations](https://github.com/takatakca/Facturations/issues/182) : le lot 1 Codex dans Drive demandait également 047; ne pas remplacer la migration 047 fusionnée. Lots d'émission native/SMTP non fusionnés, nécessitent rebase/revue des dépendances.
-- [Issue #184 — preuves opérateur de production](https://github.com/takatakca/Facturations/issues/184) : variables privées, PostgreSQL dédié 53/53 (001–053, verrou `db/migration-integrity-lock.json`), contrôle runtime, TLS, login/MFA, Stripe et parcours, avec preuves sans secrets.
-- **Directive de Matt : LIVE uniquement, aucun achat ni envoi externe sans son oui explicite PAR ITEM.** Aucune facture réelle émise, courriel SMTP envoyé, débit/refund Stripe, achat, relance, ou migration de production effectué dans cette session. Ne pas toucher TAKATAK-V1.
-- La [note Google Drive de relève](https://docs.google.com/document/d/1zp7-QT51to9iJx4zK0TeJh-lO3rVI7uWspXQZdvyUX8/edit) est mise à jour et vérifiée. Les sections précédentes conservées ci-dessous décrivent leur état à la date indiquée, et non l'état du 6 décembre.
-
-## ÉTAT FACTUEL VÉRIFIÉ — 6 décembre 2026, mise à jour après PR #186
-
-- `main` protégée : `6c60095a493a0ae5ef7bd2cf5cc7a625a84ce148`. PR #181 catalogue + migration 047 fusionnée; PR #183 readiness schéma fusionnée; PR #186 précontrôle de justificatifs fusionnée dans ce SHA.
-- CI du commit `6c60095a493a0ae5ef7bd2cf5cc7a625a84ce148` : **5/5 contrôles réussis** (Node 20, Node 22, PostgreSQL/runtime privileges, Chromium et MFA/PostgreSQL). Cette CI ne prouve pas un déploiement.
-- Le dépôt contient **47 migrations verrouillées** (001–047). Aucun accès opérateur Coolify, aucune sauvegarde/restauration de la base de production et aucun ledger PostgreSQL réel vérifiés dans cette session. `ops:prepare-db` n'a pas été exécuté.
-- Le contrôle `/ready` exige maintenant les tables client et catalogue et les permissions runtime. Un 503 tant que le schéma requis manque est volontaire.
-- **LIVE non prouvé** : aucun SHA déployé, certificat TLS public, HTTP 200 `/health` + `/ready`, MFA OWNER réel ou parcours de production vérifié. Le moteur Stripe actuel reçoit des preuves webhook signées; il ne crée pas encore de Checkout autonome.
-- [Issue #182](https://github.com/takatakca/Facturations/issues/182) demeure le suivi de réconciliation des lots Codex natifs/SMTP avec la migration 047 existante. Ne jamais réécrire 047.
-- [Issue #184](https://github.com/takatakca/Facturations/issues/184) contient la checklist des preuves opérateur LIVE. [Issue #187](https://github.com/takatakca/Facturations/issues/187) suit le vrai parcours privé de reçus/dépenses/rapprochement; PR #186 n'en est que le précontrôle de fichier.
-- **Concurrent : FreshBooks Canada**. Revue officielle consignée dans [COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md](COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md). Écarts majeurs : émission native + SMTP, reçus stockés/OCR, dépenses, rapprochement, comptabilité double entrée, factures récurrentes/rappels, propositions et suivi de projets.
-- Directive Matt : LIVE seulement; aucun achat, paiement, remboursement, émission ou envoi externe sans son « oui » explicite pour chaque item. Aucune opération de ce type ni migration de production n'a été effectuée. Ne pas toucher TAKATAK-V1.
-- Le dossier Drive de relève reste : [note de suivi](https://docs.google.com/document/d/1zp7-QT51to9iJx4zK0TeJh-lO3rVI7uWspXQZdvyUX8/edit). Les patchs Drive natifs/SMTP ne sont pas fusionnés ni exécutables tels quels avant résolution #182.
-
-
-## Catalogue privé des produits et services — branche de développement du 5 décembre 2026
-
-La base historique de Facturations n'avait pas de fiches de produits/services persistées; les articles et les taxes étaient saisis indépendamment dans chaque brouillon. Cette branche ajoute une **fonction interne et autonome** (sans Wave et sans Stripe) :
-
-- `db/047_product_catalog.sql` + verrou d'intégrité `migration-integrity-lock.json` : table `facturations_catalog_products` avec `business_id`, `sku` unique par entreprise, prix CAD en centimes, codes TPS/TVQ explicitement choisis, révision optimiste, état actif/inactif; journal `facturations_catalog_product_events` immuable. Les 46 premières migrations restent inchangées.
-- `src/product-catalog-store.js` : lecture et écriture réservées à une **session OWNER vivante et confirmée par PostgreSQL**, recherche toujours conditionnée par `business_id`, changements et audit transactionnels, refus de SKU déjà utilisé et de révision dépassée.
-- `src/browser-product-catalog.js` : pages FR/EN `/internal/products` (liste de 100 + création/édition), cache interdit, contrôle d'origine, cookie de session, CSRF HMAC, formulaire UTF-8 limité; **aucune facturation déclenchée**.
-- `app.js` et `src/dashboard-view.js` : navigation réservée au propriétaire; `ops/runtime-db-grants.sql` et `scripts/verify-runtime-db-privileges.js` : droits stricts d'un rôle runtime sans DELETE ni modification des historiques.
-- `tests/product-catalog.test.js` et `tests/product-catalog.integration.test.js` : validation de prix, taxes, échappement HTML, isolation locataire, session révoquée, audit, concurrence et unicité.
-
-**Important :** les codes de taxe sont des choix explicites TPS (5 %) et TVQ (9,975 %) et ne décident pas automatiquement du caractère taxable d'une vente. Le catalogue ne modifie pas les brouillons immuables existants, et l'application ne dispose pas encore d'un mécanisme de conversion automatique produit → ligne de facture. Aucune migration réelle ou facture de client n'a été exécutée depuis cette session. Une fois la PR examinée et les tests verts, l'opérateur appliquera la migration **047** exclusivement à la base Facturations dédiée, après sauvegarde et contrôle des privilèges.
-
-
-## Reprise du 5 décembre 2026 — nouvelle décision propriétaire
-
-- **GitHub :** `main` protégée au SHA `608b9c0ddf8ae48405c7021601d0555aed6bc077`; [PR #178](https://github.com/takatakca/Facturations/pull/178) **fusionnée**, aucune PR ouverte au moment du contrôle; 4 workflows CI du SHA au statut `success`.
-- **Wave abandonné :** `FACTURATIONS_BUSINESS_ID` prend le relais indépendant. Toutes les consignes antérieures exigeant un ID Wave pour lancer l'application sont périmées.
-- **Preuve LIVE :** pas d'accès Coolify depuis cette session, pas d'attestation des variables, ni de `ops:prepare-db` sur la base réelle, ni d'HTTPS 200 `/health` + `/ready`. Depuis ce contexte, la résolution du domaine `facturations.bolon.ca` a échoué; ne pas en conclure que le serveur Contabo est éteint. Un workflow de preuve externe est en préparation sur branche `ops/production-https-proof-20261205`.
-- **Fonctionnalités :** répertoire clients + brouillons/articles/taxes saisis et révus existent au niveau code, mais **catalogue autonome produits/taxes, parité comptable et Checkout Stripe live non finalisés**. Les événements Stripe signés alimentent la preuve de paiement seulement; aucun débit réel effectué.
-- **Blocages restants :** accès à la ressource Coolify Facturations exclusivement, identité métier/DB runtime, migration PostgreSQL dédiée, certificat public et test réel de l'authentification/MFA et du flux de facturation. Voir [la procédure actuelle](PRODUCTION_STARTUP_NO_WAVE.md).
-
-
-## État au 2026-12-02
-
-`main` `d74fb98` : code et CI verts. Production **non démarrée** : application et base existent dans Coolify, mais le conteneur s'arrêtait faute d'identifiant métier (`FACTURATIONS_BUSINESS_ID` désormais, plus `WAVE_BUSINESS_ID`) ; état historique du 2 décembre (migrations 0/46), **non confirmé** depuis ; `main` verrouille aujourd'hui 51 migrations. Détail item par item : [`FINALISATION.md`](FINALISATION.md).
-
-Dernière vérification de GitHub : **2026-10-28**. Source de vérité : [`AGENTS.md`](../AGENTS.md), [`README.md`](../README.md), [audit #27](https://github.com/takatakca/Facturations/issues/27) et [GO / NO-GO](staging-go-no-go.md). Ce document est un instantané, **pas** une preuve de déploiement.
-
-## Vérification du 28 octobre 2026
-
-`main` reste protégée au SHA `995d5cbb6296fca5ea852985c2cb9c4e4d89f2d3`; les PR #164, #166 et #171 sont ouvertes. Le HEAD de #166 avant actualisation était `9d5ebe1284b1770cdce7156130d993b1471e61c6`, 10/10 jobs réussis. Nouveau HEAD code #171 `efbe5236ca9289f7e49e497e99a0f61cea2fe7fc` : si `markDraining()` échoue, HTTP et PostgreSQL sont tout de même arrêtés avec code de sortie d'échec; test ajouté. La CI du nouveau HEAD doit être vérifiée séparément. Note de relève privée de secrets dans Google Drive : [28 octobre](https://docs.google.com/document/d/1zp7-QT51to9iJx4zK0TeJh-lO3rVI7uWspXQZdvyUX8/edit). La note Drive du 27 octobre confirme qu'il n'existe pas de connexion Facturations → Food Hub/QCMEV/ON2GO; ne pas mélanger facturation B2B et tickets de caisse.
+Sources officielles : [Coolify Maintenance and Error Pages](https://coolify.io/docs/core/networking/proxy/maintenance-and-error-pages), [No Available Server](https://coolify.io/docs/troubleshoot/applications/no-available-server), [Health Checks](https://coolify.io/docs/applications/configuration/health-checks).
 
 ## Références Git
 
-- Dépôt : `takatakca/Facturations`, branche principale protégée `main`.
-- SHA `main` vérifié au début de cette reprise : `995d5cbb6296fca5ea852985c2cb9c4e4d89f2d3`.
-- **PR #171 — Délai dur d'arrêt :** dernier HEAD `9d1e1615239efdbd3ac62e80d095c7de9095478b` : la fermeture HTTP et PostgreSQL respecte désormais une échéance commune, même si les callbacks ne reviennent pas; nouveaux tests avec timers simulés, erreur de forçage HTTP protégée; **10/10 checks GitHub Actions `success` sur le HEAD**, zéro échec; revue requise, non fusionné.
-- **PR #171 — Fermeture sûre du pool PostgreSQL :** [correction en revue](https://github.com/takatakca/Facturations/pull/171), SHA initial `897137b19bf95f82e81247127a79c9014cbee95c` (10/10 CI); HEAD `1cbf7735fbc3b43a28a77a23a9776ffbda3c99fd` (**10/10 checks GitHub Actions réussis**) : ferme PostgreSQL même si la fermeture HTTP échoue, et traite correctement les erreurs de callback HTTP; tests négatifs de fermeture et synchronisation des appels concurrents; runbook GO-LIVE actualisé; **CI du HEAD vérifiée**, revue indépendante attendue, non fusionnée.
-- **PR #170 — Disponibilité pendant l'arrêt :** [correctif autonome](https://github.com/takatakca/Facturations/pull/170), SHA `2fd6251a19deb66bc44ba36c32052f601093d82f` : `/ready` se verrouille après `markDraining()` même si une requête DB antérieure réussit tardivement, tests de race condition, guide GO-LIVE actualisé. Revue indépendante demandée, **10/10 contrôles GitHub Actions `success`** au SHA indiqué, **non fusionné**.
-- **PR #169 — Garde Stripe en production** : [correction P0](https://github.com/takatakca/Facturations/pull/169), SHA initial `c54decd8857e7e2e97526139707e328c4baa7758` (10/10 checks verts); nouveau HEAD `731faefc5a2ae833d9ab51a3145e282d5a1d6086` (**10/10 checks verts**) : refuse `FACTURATIONS_STRIPE_ALLOW_TEST_MODE=1` en production et requiert `livemode` booléen explicite, tests ajoutés (dont UTF-8 strict pour payload signé), verdict complet à vérifier sur nouveau HEAD; revue indépendante en attente, non fusionnée.
-- **PR #168 — Validation des preuves de staging** : [correctif autonome](https://github.com/takatakca/Facturations/pull/168), SHA `395d133795741ce202a3dd9eab23e10c7b7dc4e5` : horodatage UTC canonique, JSON privé limité à 64 Kio, UTF-8 strict et liens symboliques refusés; CI/revue en cours au dernier relevé, non fusionné.
-- Dernier HEAD documenté de [PR #166](https://github.com/takatakca/Facturations/pull/166) avant cette actualisation : `21111e9192dbc9eaa5ca213ad880064bce6603d0`, 10/10 checks GitHub Actions réussis; toujours empilée sur #164 et non fusionnée.
-- Nouveau correctif HTTP portail client [PR #167](https://github.com/takatakca/Facturations/pull/167), commit `16be6d2f7b716dc6ab44975ee8818665ba695ab3` : borne du champ Cookie à 4096 caractères et tests sur la non-divulgation; 10/10 contrôles GitHub Actions réussis sur le SHA indiqué, revue demandée, non fusionné.
-- Correction documentaire UTF-8 : [PR #166](https://github.com/takatakca/Facturations/pull/166), empilée sur #164; le SHA initial `f39cfaf5a2a4f8a1fc7832b3943c2d0572397a78` a réussi 5/5 jobs, les vérifications finales doivent porter sur le HEAD révisé.
-- PR documentaire [#164](https://github.com/takatakca/Facturations/pull/164) : CI du SHA `2ee146883e5bb301d3a30c6cf24dd6cdce9e2c6e` réussie; encore ouverte/non fusionnée.
-- Correctif JSON indépendant : [PR #165](https://github.com/takatakca/Facturations/pull/165), SHA `653c90cda1b8c102f5e0a57f37d17b767d900b10` (lectures de corps JSON avortées et taille bornée; 10/10 contrôles réussis au SHA indiqué, non fusionné).
-- Correctif indépendant déjà poussé : [PR #163](https://github.com/takatakca/Facturations/pull/163), SHA `347564627b5e4755d9d3de95de6c730056e7ec4c` (10 contrôles GitHub Actions réussis, fusion bloquée en attente de revue).
-- Les PR #158, #159, #160 et #162 sont **ouvertes mais non fusionnées** au dernier contrôle; ne pas attribuer leurs fonctions à `main`.
-- La chaîne de PR IA #122–#147 est également en attente; certaines branches sont empilées, inspecter les bases avant toute fusion.
 
-## Livré dans le code de main (non homologué en production)
 
-Le dépôt contient l'authentification staff avec MFA, la gestion privée de brouillons et de clients, l'approbation interne, l'autorisation séparée d'émission, les registres immuables, les PDF qualifiés, la preuve de paiement Stripe signée, le portail client en lecture et des suites de tests sur PostgreSQL jetable. Le code de `main` ne constitue **pas** la preuve d'un parcours réel de facturation ou de mise en ligne.
-
-Les états `SYNTHETIC_TEST` / `SIMULATED_EMAIL` ne sont pas des confirmations de versement ou de remise. Aucune preuve disponible dans ce dossier ne permet de déclarer une émission Wave réelle, une livraison email réelle, une homologation fiscale ou un site de production en santé.
-
-## Validation observée
-
-La PR #163 a exécuté avec succès les workflows de tests Node 20/22, Chromium MFA/PostgreSQL, navigateur et contrôle des privilèges DB. Ces résultats portent uniquement sur le SHA de la PR, **pas** sur un staging public ou un `main` fusionné.
+- Dépôt : [takatakca/Facturations](https://github.com/takatakca/Facturations).
+- `main` : `f5d6f0302686dcbcd67dbb57a150359bf9735703`.
+- PR #315 : [tests de calcul](https://github.com/takatakca/Facturations/pull/315), OPEN/DRAFT, HEAD `bf3d755b2239e4e3e5cb83af3c76c187b362c480`, 4/4 workflows PR + 4/4 push SUCCESS.
+- PR #313 : [guide TLS/Coolify](https://github.com/takatakca/Facturations/pull/313), OPEN/DRAFT.
+- PR #314 : [diagnostic sonde publique](https://github.com/takatakca/Facturations/pull/314), OPEN/DRAFT; le job LIVE est SKIPPED sur pull_request.
+- PR #316 : [audit documentaire Facturations / Interac](https://github.com/takatakca/Facturations/pull/316), OPEN/DRAFT.
+- [Audit détaillé Interac / LIVE](INTERAC_LIVE_AUDIT_2026-12-14.md), [revue concurrentielle](COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md), [checklist](FINALISATION.md), [runbook production](PRODUCTION_STARTUP_NO_WAVE.md).
 
 ## État opérationnel
 
-- **Production : NON HOMOLOGUÉE / NON DÉPLOYÉE selon la documentation vérifiée.**
-- **Staging isolé : aucune installation vérifiée**. [PR #159](https://github.com/takatakca/Facturations/pull/159) propose un kit Coolify/Contabo mais n'est pas fusionnée.
-- `facturations.bolon.ca` : HTTPS public, proxy, base dédiée et santé non prouvés.
-- Fournisseurs Wave/email/paiements réels : gates séparés non levés.
-- Protection de `main` constatée; les paramètres exacts de la règle de protection ne sont pas lisibles par ce connecteur (403), et aucune revue humaine indépendante n'a été observée sur #158, #159, #160 et #163.
+**NOT FINALIZED / NOT LIVE-CERTIFIED — NO-GO.** Les quatre workflows push de main (49231817652, 49231817598, 49231817595, 49231817591) sont SUCCESS, mais la CI n'est pas une preuve de production.
 
-## Où continuer
+Les sondes planifiée et relancée en lecture seule, run [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), jobs 151379199132 puis 151459814289, ont toutes deux échoué `PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=HTTP_503` (dernière : 2026-12-14T07:07:59Z). Le script actuellement sur main ne publie pas la route. Son ordre de contrôle vérifie le certificat et le TLS avant le statut HTTP : les runners GitHub ont donc résolu l'hôte et validé TLS pour les requêtes qui ont renvoyé 503; la route (`/health` ou `/ready`) et l'origine du 503 (proxy ou application) restent inconnues. Le candidat #314 ajoute un diagnostic de route et passe 5/5 workflows PR, mais le job LIVE est SKIPPED. Les lectures via Web n'ont retourné aucun HTTP/TLS/SHA. Un curl indépendant (racine HTTPS, `/health`, `/ready`, racine HTTP) a terminé `curl: (6) Could not resolve host` dans cet environnement; cela ne prouve pas une panne DNS mondiale. Les probes GitHub, elles, ont réussi résolution et validation TLS avant de recevoir les réponses HTTP 503. Coolify et la DB réelle restent inaccessibles à cette session; migrations 001–060, privilèges runtime, sauvegarde/restauration, OWNER/MFA et parcours E2E restent non certifiés. Google Drive est `DISABLED_BY_ADMIN / NOT_AVAILABLE`; aucune mise à jour Drive n'est revendiquée. Ne pas redéployer sur le seul 503.
 
-Consulter [`TASK_QUEUE.md`](TASK_QUEUE.md), puis [`AGENT_HANDOFF.md`](AGENT_HANDOFF.md). Toute affirmation de réussite doit citer le SHA, les checks et une preuve réelle correspondant à son périmètre.
+Le chemin de preuve fournisseur vérifié dans main est Stripe signé. Aucun adaptateur Interac vérifié ni contrat bancaire autorisé n'est attesté. L'import CSV/OFX ne rapproche que les débits contre des dépenses approuvées; les crédits entrants ne sont pas des paiements de facture dans le flux actuel. Business Request Money et l'API Instant Payments BMO nécessitent un onboarding bancaire; pour l'API BMO Interac, `ACCC` est le statut terminal documenté, pas `ACTC` ou `ACSP`.
 
+Prochaines actions : inspection READ-ONLY de la ressource Coolify et de la base dédiée par l'opérateur; confirmation du rail et onboarding par le propriétaire; puis adaptateur et tests PostgreSQL synthétiques sur documentation bancaire officielle. Aucun merge, déploiement, paiement ou courriel n'est autorisé par cette passe.
 
-## REPRISE FACTUELLE — 8 décembre 2026, 03:35 EST
 
-### État des contrôles externes
-- Le workflow GitHub `Public production HTTPS evidence` est actif. Dernière exécution planifiée trouvée : run **47966537385**, lancée le 8 décembre à **01:55:02Z** (20:55 EST le 7 décembre), sur SHA source `fe6233cf699c7291c5d990bc274a8851d7a4f540`.
-- Son job `public-https-and-readiness` a réellement observé à 01:55:16Z : HTTPS/TLS autorisé, certificat valide jusqu'au 6 mars 2027, `/health` HTTP 200 et `/ready` HTTP 200. La sortie déclare explicitement `releaseShaVerified:false` : elle ne prouve pas le SHA servi, les migrations 53/53, le rôle runtime, OWNER/MFA ni les parcours métier.
-- Cette preuve est horodatée et historique; elle ne vaut pas une nouvelle vérification à 03:35 EST. Les tentatives actuelles d'ouverture externe de `/health` et `/ready` depuis cet environnement sont inaccessibles. Ne pas extrapoler la réussite passée en statut LIVE courant.
-- Opera Browser Connector `list_tabs` retombe sur `Browser not connected`; l'autorisation propriétaire « Allow AI connection » et la connexion Opera sont toujours nécessaires. Aucun outil Coolify/terminal dédié n'est connecté ici.
+## Revalidation indépendante — 14 décembre 2026
 
-### Huit gates LIVE — état de preuve
-1. Opera connecté / « Allow AI connection » : BLOQUÉ, connecteur non connecté.
-2. Coolify + volume persistant dédié et permissions : NON VÉRIFIÉ; accès propriétaire requis.
-3. Clé privée du coffre et paramètres privés : NON VÉRIFIÉ; aucun secret demandé ni affiché.
-4. PostgreSQL Facturations dédié, ledger 53/53, rôle runtime + `check:runtime-db` : NON VÉRIFIÉ; le lock Git 001–053 et les tests CI ne sont pas la base réelle.
-5. Sauvegarde chiffrée et restauration réelle hors production : NON VÉRIFIÉ; drill CI 45 tables/815 lignes est synthétique seulement.
-6. OWNER réel + MFA et isolation inter-entreprises : NON VÉRIFIÉ en production.
-7. SMTP réel Gmail `smtp.gmail.com:587` STARTTLS : secret/app password absent; test de livraison exige accord explicite distinct de Matt et destination contrôlée. Aucun email envoyé.
-8. SHA servi par Coolify : NON VÉRIFIÉ. Le probe public indique explicitement `releaseShaVerified:false`.
+- PR #317 [test PostgreSQL tenant/Interac](https://github.com/takatakca/Facturations/pull/317) : OPEN/DRAFT, HEAD 5bd5460f65b52fddd57f439dac03b46493846ea4, 4/4 PR + 4/4 push SUCCESS. Le test PostgreSQL réel sur base jetable passe sous Node 20 et 22; suites 734/733 pass/0 fail/1 skipped. Vérifie import concurrent idempotent, isolation de deux tenants, refus de session OWNER étrangère, crédit positif refusé côté store et trigger migration 055, aucun paiement/grand livre.
+- RLS PostgreSQL : non activée / non vérifiée. Aucune instruction ENABLE ROW LEVEL SECURITY ni CREATE POLICY trouvée dans les migrations. L'isolation testée est au niveau application/store, pas RLS.
+- Remboursements : les tests d'intégration main vérifient les événements synthétiques, la filiation, les remboursements partiels, le trop-perçu, les conflits et les protections append-only; aucun remboursement réel ni adaptateur Interac.
+- Anciennes PR : #13/#16/#17/#19 fermées et fusionnées (CI historique 2/2 PR + 2/2 push chacune); #18 fermée non fusionnée (CI historique PR + push en échec). Aucun réouverture/modification.
+- Dernière sonde planifiée main [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), job 151471954048 : HTTP_503 à 07:34:24Z; la route fautive n'est pas publiée. GET web sur racine, /health et /ready inaccessibles; aucune preuve SHA servi. Toujours NOT LIVE-CERTIFIED / NO-GO.
+- Revue concurrentielle officielle Canada actualisée le 14 décembre dans COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md. Aucun accès bancaire/fournisseur demandé.
 
-### État produit — pas encore 100 %
-PR #229 fournit les routes privées OWNER-only pour le coffre, mais pas l'interface de revue, le workflow dépense persistée/approbation, antivirus, rétention ni journal d'accès. OCR local reste non certifié sur l'hébergement. PR #227 est un parseur CSV pur; import bancaire connecté et rapprochement ne sont pas livrés. Grand livre/double entrée complet, Checkout autonome, récurrence persistée, propositions et suivi projets/temps restent des écarts.
 
-### Décision
-Aucun contournement, aucune migration, aucun déploiement, aucun merge, aucune facture/paiement/remboursement ni aucun email externe. Courriel `TERMINÉ — Facturations` non envoyé. Reprendre par accès Opera/Coolify du propriétaire et preuves réelles dans l'ordre du runbook.
 
+## Reprise indépendante — 2026-12-14 02:57 EST
 
-## CI et preuve LIVE — 8 décembre 2026, 03:35 EST
+**NOT FINALIZED / NOT LIVE-CERTIFIED — NO-GO.** `main` = `f5d6f0302686dcbcd67dbb57a150359bf9735703`; migrations du dépôt 001–060, ledger Coolify non vérifié. Push CI main 4/4 SUCCESS ne prouve pas la production.
 
-- Commit documentaire précédent `f7e7cb28d30aba99a572296cbbc1283ee5cf944b` : CI PR 4/4 SUCCESS (runs 48021721747, 48021721786, 48021721892, 48021721926). Node 20 et 22 : 481 tests, 480 pass, 0 fail; drill PostgreSQL synthétique 45 tables/815 lignes. Ne prouve pas la base/backup de production.
-- Probe public historique : run 47966537385, 01:55:16Z, TLS autorisé, certificat jusqu'au 2027-03-06, /health 200, /ready 200; `releaseShaVerified:false`. Preuve antérieure, pas fraîche à 03:35 EST ni preuve SHA.
-- Opera Browser Connector reste `Browser not connected`; Coolify et secrets non accessibles. Les 8 gates LIVE sont non prouvés : Opera; volume Coolify; clé coffre; PostgreSQL dédié 53/53 + runtime check; backup/restore réel; OWNER/MFA; SMTP réel autorisé; SHA servi.
-- Aucune action production, aucun merge, aucune migration, aucun paiement ou email. Produit reste incomplet selon la liste des écarts dans la section 03:35 EST ci-dessus.
+| PR | HEAD vérifié | CI PR | CI Push | Statut |
+|---|---|---:|---:|---|
+| #314 | `de45978dfd1b6919c9f3036bbc6dad6dd9390ce6` | 5/5 | 4/4 | OPEN/DRAFT; job public PR SKIPPED |
+| #315 | `30c0636624b2a662d352d6bf4514830271b1bc1a` | 4/4 | 4/4 | OPEN/DRAFT |
+| #316 | `b88b7be56040844d6fbb6ac218c8f215fcb3aa81` | 4/4 | 4/4 | OPEN/DRAFT; documentation |
+| #317 | `5bd5460f65b52fddd57f439dac03b46493846ea4` | 4/4 | 4/4 | OPEN/DRAFT; bank-credit tests/docs |
 
+Latest scheduled public probe run 49207464800 / job 151471954048 failed `HTTP_503`; TLS validation preceded the HTTP status. Route, proxy/application origin, served SHA and live PostgreSQL state remain unknown. `billing.takatak.ca` is not referenced in the repository; canonical origin in current code is `facturations.bolon.ca`. Operator must confirm any alias.
 
-## Certification CI + concurrent — 8 décembre 2026, 03:35 EST
+No Interac adapter exists. Existing refund evidence and tests are Stripe-specific/synthetic. No RLS policy is enabled in main; current isolation uses `business_id` predicates and composite constraints. The exact Interac/refund/RLS preparation and operator checklist are in [INTERAC_RLS_REFUND_TEST_PLAN.md](INTERAC_RLS_REFUND_TEST_PLAN.md).
 
-- HEAD précédent `2556ec3c79992eb0b6365703ef29e94ff0bca150` : PR CI 4/4 SUCCESS (runs 48022061899, 48022061831, 48022061761, 48022061741). Node 20/22 : 481 tests, 480 pass, 0 fail; drill backup/restore PostgreSQL CI synthétique 45 tables/815 lignes. Non-production.
-- FreshBooks Canada : page officielle /en-ca/pricing vérifiée en CAD le 8 décembre. Lite 26 CAD catalogue / 5,20 CAD promo 3 mois; Plus 42 / 8,40; Premium 72 / 14,40; Select sur devis. Plus : propositions/retainers, scan reçus dépenses, rapports comptables, double entrée, rapprochement; Premium : scan factures fournisseurs avec lignes, comptes fournisseurs, rentabilité projet. Le rapport concurrentiel détaille les fonctionnalités et sources.
-- Aucun changement de statut des 8 gates LIVE; preuve publique précédente horodatée 01:55:16Z avec /health 200 + /ready 200 et releaseShaVerified=false. Opera/Coolify non connectés; pas de merge/migration/déploiement/email/transaction.
+Next: operator READ-ONLY evidence for domain/Host/SNI, route-specific 503, TLS, full SHA, Coolify image, dedicated PostgreSQL, 60/60 applied migrations, runtime privilege preflight and backup/restore. Owner: confirm bank/rail/contract/sandbox/status/refund semantics. No merge, deployment, migration, restart, payment, refund, external message or change to inntime.ca.
 
 
-## Reprise 04:10 EST — 8 décembre 2026
+## Correction de HEAD documentaire — 2026-12-14 02:57 EST
 
-- GitHub et Google Drive relus. Main `c80cf7b2` inchangé; PR #229 `7d677a30` ouverte/non fusionnée, CI 4/4 PASS; PR #227 `1b071a1a` ouverte/non fusionnée, commentaire de certification CI 4/4 PASS. Aucun merge.
-- Migration verrouillée 053 contient déjà `facturations_receipt_files`, `facturations_expense_drafts`, `facturations_expense_reviews`; `ops/runtime-db-grants.sql` donne SELECT + INSERT au runtime et `verify-runtime-db-privileges.js` inclut ces tables. Aucune migration parallèle requise.
-- Travail actif sur #229 : interface OWNER de revue, création append-only de brouillons de dépenses et décision OWNER append-only. Pas d'écriture comptable, émission, email ou paiement. Tests ajoutés; CI du nouveau HEAD à attendre.
-- Rapprochement bancaire : parseur CSV #227 reste pur, sans import/persistance; grand livre double entrée pas encore livré; parcours facture natif présent dans code/migrations 048–051 mais non homologué LIVE; Stripe reste webhook d'évidence, pas Checkout autonome.
-- Gates LIVE non vérifiés : Opera, Coolify/volume, clé coffre, ledger réel 53/53, backup/restore réel, OWNER/MFA production, SMTP réel autorisé, SHA servi. NO-GO maintenu.
+Après l'ajout des cinq fichiers/documentations de cette reprise, le HEAD courant de PR #316 est désormais `e1e086db7b6e9452329fa4de6d35783fca766110`. Les résultats 4/4 PR + 4/4 Push du HEAD antérieur `b88b7be5` ne sont pas transférables. Les huit workflows du HEAD `e1e086db` ont été déclenchés et sont encore QUEUED au moment de cette note; certification exacte en attente. PR #316 reste OPEN/DRAFT et ses cinq fichiers modifiés sont tous documentaires.
 
+## Note de méthode — HEAD PR #316
 
-## Correctif CI — 8 décembre 2026, 04:10 EST
+La branche documentaire a reçu plusieurs commits successifs pendant cette reprise. Les SHA `b88b7be5`, `e1e086db` et `562ae728` cités dans les relevés précédents sont des références historiques, pas une affirmation du HEAD courant après cette dernière correction. **La source de vérité pour le HEAD courant est le champ `head_sha` de PR #316**. Aucun résultat CI d'un SHA antérieur ne vaut pour un nouveau commit; le HEAD courant doit avoir ses propres checks PR et Push terminés avant toute affirmation.
 
-Le premier commit du parcours de revue `017f0f49` a échoué au contrôle syntaxique Node 20/22 : les apostrophes SQL `OWNER`/`MANUAL_ENTRY`/`CAD` avaient été sur-échappées dans les chaînes JavaScript. Correctif appliqué sur le même PR : séquences d'échappement ramenées à une seule barre oblique, garde Content-Type ajoutée à la route POST et assertion de rendu alignée sur le libellé français. Ne certifier que le nouveau HEAD après CI complète.
+## Reprise indépendante — 2026-12-14 03:10 EST
 
+**NOT FINALIZED / NOT LIVE-CERTIFIED — NO-GO.** Main reste \`f5d6f0302686dcbcd67dbb57a150359bf9735703\`; les quatre derniers workflows push main sont SUCCESS, mais la sonde LIVE planifiée reste en échec HTTP_503.
 
-Second CI correction 04:10 EST : la garde Content-Type utilisait une expression régulière avec les barres obliques inverses sur-échappées (invalid regular expression flags). Corrigée en regex JS littérale valide; certification à refaire sur le HEAD suivant.
+| PR | HEAD relu | CI PR | CI Push | Statut |
+|---|---|---:|---:|---|
+| #314 | \`de45978dfd1b6919c9f3036bbc6dad6dd9390ce6\` | 5/5 | 4/4 | OPEN/DRAFT; job public PR SKIPPED |
+| #315 | \`30c0636624b2a662d352d6bf4514830271b1bc1a\` | 4/4 | 4/4 | OPEN/DRAFT |
+| #316 | \`d6400130ab08cc54fb8c801c776ddcc60bbf500e\` | 4 QUEUED | 4 QUEUED | OPEN/DRAFT au relevé, avant les nouveaux commits documentaires |
+| #317 | \`0691b17c886bd47b9528ab65ebf88de2afff78d9\` | 4/4 | 4/4 | OPEN/DRAFT; tests bancaires synthétiques |
 
+Sonde planifiée : run 49207464800/job 151471954048, \`HTTP_503\` à 07:34:24Z après validation TLS; route \`/health\` ou \`/ready\` et origine proxy/application inconnues. Les GET Web des deux origines et de leurs endpoints restent inaccessibles. \`billing.takatak.ca\` est un alias à confirmer; \`facturations.bolon.ca\` reste l'origine canonique du dépôt.
 
-Troisième correction CI 04:10 EST : le test `runtime-row-lock-privileges` a révélé que le rôle runtime ne peut pas prendre `FOR SHARE` sur les tables de session/utilisateur (par conception, sans privilège UPDATE). La validation OWNER/session reste une requête PostgreSQL dans la transaction; seul le brouillon de dépense est verrouillé `FOR UPDATE` (table autorisée au runtime). Aucune permission runtime élargie.
+Aucun adaptateur Interac vérifié; le store de preuve reste Stripe-only, et les remboursements testés sont synthétiques. Aucun RLS n'est activé; le design doit couvrir les lectures \`pool.query\` avant toute migration. Le plan technique ajoute la frontière d'adaptateur, les tests de concurrence/refund, les contraintes de hash/idempotence, et la revue concurrentielle officielle QuickBooks/FreshBooks/Zoho.
 
+Prochaines actions : revalider les workflows PR + Push du nouveau HEAD #316 après les commits documentaires; inspection opérateur READ-ONLY Host/SNI/proxy/Coolify/SHA/TLS/PostgreSQL/backup; confirmation propriétaire du rail, contrat, sandbox, finalité et remboursements; tests synthétiques concurrents et conception RLS avant implémentation. Aucun merge, déploiement, migration, redémarrage, écriture DB, appel bancaire, paiement/refund, courriel, achat, reset ou déconnexion; inntime.ca intact.
 
-Ajustement de sécurité runtime : les tables append-only `facturations_expense_drafts` et `facturations_expense_reviews` ont SELECT+INSERT seulement; suppression du `FOR UPDATE` sur la table de brouillons pour ne pas exiger de privilège absent. L'unicité `(business_id, expense_draft_id)` empêche les décisions de revue concurrentes dupliquées. Aucun privilège DB ajouté.
 
+## Correction HEAD documentaire — 2026-12-14 03:12 EST
 
-Quatrième correction CI : suppression du dernier `FOR SHARE` sur `facturations_receipt_files` (table immutable, runtime SELECT seulement). Le parcours de revue n'utilise désormais aucun verrou de ligne sur les tables append-only; les contraintes uniques SQL protègent l'idempotence des revues.
+Après ajout du complément de compatibilité adaptateur/refund/RLS et de la baseline d'inventaire des privilèges runtime, le HEAD #316 est \`064050ee24a49f0a8ed22612b51bee3b4a44bf85\`. Ses huit workflows exact-head (4 pull_request + 4 push) sont QUEUED au dernier relevé; les résultats des commits antérieurs ne se transfèrent pas. Le plan identifie 58 relations accordées en SELECT dans \`ops/runtime-db-grants.sql\` (56 tables + 2 vues) comme baseline minimale, avec 2 tables MFA recovery séparées hors privilèges runtime. Aucun RLS n'est activé.
 
 
-## Reçus — interface d'upload navigateur ajoutée
+## Revalidation exacte avant dernier relevé — 2026-12-14 03:15 EST
 
-L'écran OWNER inclut maintenant un formulaire fichier PDF/JPEG/PNG si et seulement si le coffre privé est configuré. Le navigateur récupère le CSRF depuis l'API OWNER existante puis envoie le binaire brut sur la même origine avec MIME, nom de fichier et CSRF; limites MIME/15 Mio revalidées côté serveur. Le script est servi localement, protégé par session OWNER, sans CDN ni service tiers. Tests CI requis sur le nouveau HEAD. Ce formulaire ne permet aucun usage LIVE tant que volume/clé/backup/restore et DB ne sont pas homologués.
+PR #316 est OPEN/DRAFT au HEAD \`adbf420ca5c0fad2f6232ab339a78c496730e981\`. Sur ce SHA, 4 workflows pull_request et 4 push sont déclenchés : les jobs restent QUEUED/IN_PROGRESS au relevé; combined status ne retourne aucun statut consolidé. Aucun résultat d'un commit précédent ne certifie ce HEAD. Le job push MFA/PostgreSQL est le run \`49243011026\`; les autres runs sont \`49243011056\`, \`49243011107\`, \`49243011199\` et PR \`49243014595\`, \`49243014476\`, \`49243014629\`, \`49243014633\`. Cette note crée un nouveau HEAD documentaire qui devra être contrôlé séparément.
 
 
-Correctif de construction du formulaire d'upload : script navigateur local construit en lignes concaténées, chargé par `<script src>` same-origin (CSP script-src 'self'); route JS OWNER-only. Le formulaire n'apparaît que si le coffre privé est configuré. CI à certifier sur le nouveau HEAD.
+## Reprise successor — RLS / Interac — 2026-12-14 04:20 EST
 
+- Référence main inchangée : `f5d6f0302686dcbcd67dbb57a150359bf9735703`.
+- #314 `de45978dfd1b6919c9f3036bbc6dad6dd9390ce6`: 5/5 PR + 4/4 push SUCCESS; le job public reste SKIPPED sur pull_request.
+- #315 `30c0636624b2a662d352d6bf4514830271b1bc1a`: 4/4 PR + 4/4 push SUCCESS.
+- #316 (HEAD avant cette actualisation) `8aa620c5218da61f44219c0cdd0a5432e501230f`: 4/4 PR + 4/4 push SUCCESS; cette mise à jour documentaire crée un nouveau HEAD à revalider.
+- #317 `0691b17c886bd47b9528ab65ebf88de2afff78d9`: 4/4 PR + 4/4 push SUCCESS; tests synthétiques d'import bancaire/crédits, aucun adaptateur Interac.
+- #318 [préparation RLS](https://github.com/takatakca/Facturations/pull/318), OPEN/DRAFT, HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd`: 4 workflows PR QUEUED/IN_PROGRESS, 4 workflows push IN_PROGRESS au dernier relevé. Aucun résultat terminal annoncé.
 
-Correctif upload navigateur : le fichier de route revue a été restauré depuis le dernier HEAD CI vert après une erreur de patch textuel qui avait tronqué le fichier. Le formulaire et script local sont réappliqués proprement, script-src 'self', route OWNER-only, affichage conditionnel à la présence du coffre. La nouvelle CI est obligatoire; le HEAD précédent reste le dernier état CI vert.
+Inventaire statique : 58 tables avec `business_id`; SELECT runtime sur 56 tables + 2 vues; les deux tables MFA recovery sont exclues des grants. Aucune activation/policy RLS dans 001–060. Les deux vues n'ont pas `security_invoker=true`. PR #318 ajoute le helper transaction-local pour les deux stores de synthèse et les tests sur PostgreSQL jetable; les autres stores/jobs restent à convertir. Voir [l'inventaire détaillé](RLS_TENANT_RELATION_INVENTORY_2026-12-14.md).
 
+**LIVE : NO-GO.** Dernière sonde planifiée connue : run 49207464800/job 151471954048, HTTP_503 à 07:34:24Z après validation TLS; route /health ou /ready et origine proxy/application inconnues; SHA servi non prouvé. PostgreSQL dédié Coolify, ledger réel 001–060, privilèges, backup/restore, OWNER/MFA et E2E restent non certifiés. Aucun adaptateur Interac ni contrat/rail bancaire/sandbox approuvé. Aucun accès DB de production, merge, déploiement, migration, paiement, remboursement, émission, email, achat ou reset n'a eu lieu.
 
-Correction CI formulaire upload : `renderPage` reçoit maintenant explicitement `uploadEnabled=false` par défaut; la page standard n'expose pas le formulaire ni le script, tandis que le mode coffre configuré les rend. Le test HTTP de la route JS OWNER-only passait déjà; nouveaux tests de rendu à reconfirmer.
+## Actualisation CI exacte — 2026-12-14 04:42 EST
 
+PR #318 RLS prep : HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd`, OPEN/DRAFT, 4/4 PR + 4/4 push SUCCESS. Node20/22 : `npm run check` SUCCESS; `npm test` 737 total / 736 pass / 0 fail / 1 skip. Le test A→B→A/rollback sur PostgreSQL jetable est exécuté et PASS; les deux tests négatifs de lecture interentreprises des vues sont dans les suites intégrées. Backup/restore synthétique : 59 tables / 900 lignes, SHA-256 `d2858e034d8258265e3eb9ebad7116e231b417e8112bd9ca80fffa9c7df4ad61`.
 
-## Reprise 04:10 EST — résultat du parcours reçus/dépenses
+Runs PR : `49256380300`, `49256380262`, `49256380374`, `49256380305`. Runs push : `49256348769`, `49256348891`, `49256348921`, `49256348925`. Main n'a pas bougé; #318 n'est pas fusionnée. Cette CI reste entièrement synthétique.
 
-- PR #229 current certified code HEAD `546b094a8df2b986f89be0cef5c79ca5eeeffb84` (avant le présent commit de notes) : 4/4 workflows PR SUCCESS : Wave connector/draft tests, Chromium editor, Chromium MFA/PostgreSQL, runtime DB least privilege.
-- Node 20 + Node 22 : `npm run check`, contrôle docs et 489 tests, 488 pass, 0 fail. Backup/restore CI synthétique : 45 tables, 815 lignes; ce n'est pas un backup/restore de production.
-- Parcours OWNER reçu/dépense livré dans le code de la branche : liste des reçus, upload navigateur conditionnel au coffre configuré, stockage AES-256-GCM existant, saisie manuelle de dépense, historique append-only, approbation/refus OWNER avec confirmation des champs. Aucune écriture comptable, aucun paiement, aucune émission, aucun email.
-- L'upload browser JS est servi same-origin, uniquement OWNER, CSP `script-src 'self'`, CSRF de l'API, MIME/signature et 15 Mio revalidés côté serveur.
-- Pas de migration additionnelle : migration 053 existante réutilisée; pas de changement de grants runtime.
-- Toujours non livré : OCR branché et certifié sur hôte, antivirus, politique de rétention et logs d'accès; import bancaire persistant et rapprochement (PR #227 n'est qu'un parseur pur); grand livre double entrée; Stripe Checkout autonome. Émission native 048–051 est présente dans le dépôt mais n'est pas homologuée LIVE; SMTP réel non testé.
-- PR #227 reste ouverte/non fusionnée, tête 1b071a1a, CI 4/4 rapportée dans son commentaire; parser CSV pur, pas de persistance. Main c80cf7b2 inchangé. Aucun merge.
-- NO-GO production inchangé : Opera « Allow AI connection » / Browser not connected, Coolify/volume, clé privée, ledger réel 53/53 + runtime, backup/restore réel, OWNER/MFA réel, SMTP réel, SHA servi tous non vérifiés. Aucun accès/secret de production utilisé.
+La dernière sonde de production connue reste HTTP_503 après validation TLS; la route et l'origine ne sont pas identifiées. La lecture directe Web de /health et /ready est inaccessible. Aucun SHA servi, ledger PostgreSQL réel, privilèges runtime effectifs ou backup/restore production n'est prouvé. RLS reste désactivée; les vues ne sont pas encore `security_invoker`; aucun adaptateur Interac/contrat/sandbox n'est attesté. NO-GO.
 
 
-## CI finale — HEAD 2cbbe17f, 8 décembre 2026, 04:10 EST
+## DERNIÈRE PREUVE PUBLIQUE — 14 décembre 2026, 12:31 HNE (17:31:33Z)
 
-- HEAD exact `2cbbe17f637082cec2a18b58ecc802263c61b4c3` (commit documentaire) : CI PR 4/4 SUCCESS : Wave connector/draft tests, Chromium editor, Chromium MFA/PostgreSQL, runtime DB least privilege.
-- Node20/22 : `npm run check`, docs, 489 tests, 488 pass, 0 fail. Backup/restore CI synthétique 45 tables/815 lignes; aucune preuve de backup/restauration production.
-- Parcours OWNER reçu/dépense : UI de revue et téléchargement, upload browser conditionnel au coffre, brouillons CAD persistés append-only, revue/approbation/refus OWNER append-only. Pas de ledger posting, paiement, émission ni email.
-- Main `c80cf7b2` inchangé; PR #229 ouverte/non fusionnée; PR #227 ouverte/non fusionnée (`1b071a1a`, parseur pur sans persistance). Aucun merge.
-- Production toujours NO-GO : Opera Browser Connector « Browser not connected »; Coolify/volume, clé coffre, PostgreSQL réel 53/53, backup/restore réel, OWNER/MFA, SMTP réel et SHA servi non vérifiés.
-- Restant produit : OCR certifié hôte, antivirus, rétention/logs accès, import bancaire persistant/rapprochement, grand livre double entrée, Stripe Checkout autonome. Émission native 048–051 existe dans le code mais pas homologuée LIVE; SMTP réel non testé.
+**PASS HTTP/TLS/readiness et identité du build — PARTIAL LIVE PROOF; NOT FINALIZED / NOT FULLY LIVE-CERTIFIED.**
 
+- Workflow planifié main [run 49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), job 151863799857, journal horodaté 2026-12-14T17:31:33.151Z.
+- Sur https://facturations.bolon.ca, /health et /ready ont tous deux répondu HTTP 200, ok:true, TLS approuvé; certificat valide jusqu'au 2027-03-06T20:06:13.000Z.
+- Les deux réponses déclarent le build f5d6f0302686dcbcd67dbb57a150359bf9735703; releaseShaVerified:true, live:true. main reste protégé et inchangé à ce SHA.
+- Cette preuve remplace comme état public le diagnostic plus ancien du 14 décembre à 12:53:31Z, où la sonde de candidat #314 avait vu HTTP 503 HTML HOSTING_SITE_NOT_AVAILABLE sur les deux routes. La cause du 503 transitoire reste non attribuée; il n'est pas correct de conclure qu'un conteneur était arrêté.
+- La sonde précise expressément que le login, les migrations de production et Stripe ne sont pas vérifiés. Le runbook interdit de déclarer l'application entièrement LIVE avant preuve des étapes 1–7; /health et /ready seuls ne suffisent pas.
+- Toujours manquant côté production : ledger réel PostgreSQL dédié 001–060 (60/60), rôle runtime et matrice de droits, sauvegarde chiffrée et restauration isolée démontrée, bootstrap OWNER + login FR/EN/MFA + isolation interentreprises, émission native et archivage PDF sous le rôle runtime. Coolify et PostgreSQL de production restent inaccessibles depuis cette session.
+- #314 avant la présente note : HEAD c2ffa719ba15796b3f3b3f7953babab8ad736fd4, 6/6 workflows PR + 4/4 push SUCCESS. #316 avant la présente note : HEAD 81b3d59edf00e85484c9a0f592e0552cf8712149, 4/4 PR + 4/4 push SUCCESS; le nouveau commit documentaire exige sa propre CI exact-head.
+- Google Drive : connecteur DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false; aucun miroir Drive n'est mis à jour. Aucune migration, écriture DB, modification Coolify/DNS/secret, restart, redeploy, facture réelle, paiement, courriel ou achat n'a été effectué.
 
-## Synchronisation finale 04:10 EST — HEAD 7a278752
+**Verdict :** les endpoints publics sont revenus à 200 et servent le bon SHA; la disponibilité HTTP/readiness est vérifiée à l'instant du contrôle. Le projet n'est pas certifié à 100 % LIVE tant que les preuves de base de données, OWNER/MFA et émission/PDF ci-dessus ne sont pas closes.
 
-Le commit `7a2787522ea70114dd94138a72da32467cad922a` (notes de projet) est certifié CI PR 4/4 SUCCESS : Wave connector/draft tests, Chromium editor, MFA/PostgreSQL, runtime DB least privilege. Node20/22 : 489 tests, 488 pass, 0 fail; backup/restore CI synthétique 45 tables/815 lignes. PR #229 ouverte/non fusionnée; #227 ouverte/non fusionnée, HEAD `1b071a1a`, CI 4/4 confirmée par commentaire; main `c80cf7b2` inchangé.
 
-Parcours OWNER reçu/dépense disponible dans le code de PR #229. Restent produit : OCR hôte, antivirus, rétention/logs, import bancaire persistant/rapprochement, grand livre double entrée, Stripe Checkout. Les huit gates LIVE restent non vérifiés; Opera Browser not connected, Coolify non accessible. NO-GO maintenu.
+## Reprise superviseur Facturations — 14 décembre 2026, 17:45 HNE (preuve à 17:47 HNE)
 
+**PASS HTTPS/readiness et SHA exact à 17:47:29.832 HNE; toujours NOT 100 % LIVE-CERTIFIED.**
 
-## Reprise 9 décembre 2026 — vérification et incrément bancaire
+- Run planifié main [49207464800](https://github.com/takatakca/Facturations/actions/runs/49207464800), tentative 24; job public [152091062771](https://github.com/takatakca/Facturations/actions/runs/49207464800/job/152091062771), compagnon de régression 152091065285 SUCCESS.
+- checkedAt=2026-12-14T22:47:29.832Z. /health et /ready : HTTP 200, ok:true, TLS trusted sur les deux routes, certificat valide jusqu'au 2027-03-06T20:06:13Z.
+- Build servi sur les deux endpoints et servedBuild = f5d6f0302686dcbcd67dbb57a150359bf9735703, exactement main; releaseShaVerified=true, live=true. Ce résultat certifie disponibilité HTTP/readiness et identité déclarée du build au moment de la mesure; pas tous les parcours applicatifs ni une disponibilité continue.
 
-- Main actuel : 4af97157a72af3c0d8ddf3c5304e967218456123. PR #227 est fusionnée dans main (merge 4af97157); les quatre workflows du commit de merge sont SUCCESS. Son parser CSV strict est désormais disponible sur main, mais il reste un parseur pur.
-- PR #229 : ouverte/non fusionnée, branche feat/private-receipt-intake-20261208, HEAD 4e3728bde2d3c68713f4cd3297bc6bb053f8d958, base c80cf7b2. Les quatre workflows PR du HEAD exact sont SUCCESS (48032032974, 48032032954, 48032033152, 48032032955); 5 check-runs Actions PASS. Une fusion autorisée a échoué HTTP 405 parce que 5 checks requis sont attendus; ne pas contourner. Le branchement doit être réconcilié avec le main après la PR.
-- Parcours reçu/dépense existant sur #229 : page OWNER /internal/receipts/review, upload conditionnel au coffre, stockage AES-256-GCM, brouillons de dépenses manuels append-only sur migration 053, approbation/refus OWNER append-only. Pas d'écriture comptable, paiement, email ou émission.
-- Migration 054 proposée dans ce nouvel incrément pour tables distinctes d'import bancaire, transactions normalisées et rapprochements OWNER; migration 053 reste inchangée/verrouillée. Import CSV persistant idempotent, données brutes non conservées; rapprochement manuel seulement si dépense déjà approuvée, sortie bancaire négative, montant exact, date <= 5 jours et preuve de mot fournisseur. Aucun rapprochement automatique, aucun ledger posting.
-- Cette migration 054 et le store sont du code proposé sur la branche PR #229; CI non encore exécutée sur ce nouvel HEAD; pas de preuve que les migrations soient appliquées sur une base.
-- Reste produit : UI bancaire, grand livre double entrée, rapports, Checkout Stripe autonome, récurrence persistée, propositions, OCR/antivirus/rétention/audit des accès. Le schéma 054 n'est pas encore livré à main.
-- G1-G8 LIVE toujours non prouvés : Opera, Coolify/volume, clé coffre, PostgreSQL 53/53 (ou 54/54 après validation de la nouvelle PR), backup/restore réel, OWNER/MFA réel, SMTP réel, SHA servi. Le 429 Drive empêche la lecture et la synchronisation Drive lors de cette reprise.
-- Aucun merge, déploiement, migration production, paiement, email client ou transaction externe.
+### Accès opérateur et console
 
+- Issue #184 commentaire [7713745790](https://github.com/takatakca/Facturations/issues/184#issuecomment-7713745790), horodaté 16:00:46 HNE, rapporte Coolify GET /api/health HTTP 200 (« OK »), GET / → 302 /login, et le texte d'interface exact **« Sign in to manage your applications and infrastructure. »**. Aucun identifiant demandé ou saisi; accès privé donc BLOQUÉ sans session authentifiée.
+- Re-test navigateur de cette session : l'outil de liste des onglets échoue exactement **Browser access requires the originating browser context. Open ChatGPT in the browser with the connected extension and try again.** Aucun connecteur Coolify/SSH/psql/PostgreSQL dédié n'est exposé. L'URL de la console n'est pas donnée dans les notes lisibles; aucune URL n'a été devinée.
+- L'inspection opérateur reste à faire en lecture seule : Maintenance/fallback proxy, Host/SNI, ressource/app/domaine, changements/déploiements, événements Traefik, image/digest/SHA, statut/healthcheck/port/réseau et logs, spécialement dans la fenêtre d'incident 15:28–15:59 UTC du 14 décembre. La cause des 503 antérieurs reste inconnue.
 
-## CI et garde de rapprochement — 9 décembre 2026
+### Google Drive
 
-- HEAD f70ccf3e36db6af54c4c14e54d0319982e1863bb : CI PR 4/4 SUCCESS. Node20/22 npm test : 502 tests, 501 pass, 0 fail, 1 skip; Chromium editor PASS; Chromium MFA/PostgreSQL PASS; runtime DB least privilege PASS. Backup/restore CI synthétique : 48 tables / 815 lignes. Aucune preuve production.
-- Import bancaire OWNER UI + store persistant 054 : import CSV idempotent, données brutes non conservées, lignes normalisées; rapprochement manuel avec dépense OWNER approuvée, débit, montant exact, date <=5 jours et preuve fournisseur; aucun journal comptable.
-- Migration 055 ajoutée ensuite pour garde DB : la table de rapprochement ne peut pas référencer une dépense non approuvée, un crédit, ou un montant qui ne correspond pas exactement au débit et au total dépense. CI du nouveau HEAD à attendre.
-- Migrations 054/055 sont du code sur PR #229 seulement; aucune migration exécutée sur production. Migration 053 reçus/dépenses reste inchangée.
+- Recherche d'accès Drive relancée : **DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false**. Lecture et écriture Drive impossibles depuis cette session. Le commentaire #184 7713745790 indique que l'autre passage a écrit et relu le checkpoint 7713673816 dans Drive; je ne peux pas confirmer le contenu complet du master Drive dans cette passe et aucune écriture Drive n'est revendiquée ici.
 
+### GitHub exact-head
 
-## ÉTAT ACTUEL — 9 décembre 2026, 10:16 EST (HEAD synchronisé)
+- main inchangé : f5d6f0302686dcbcd67dbb57a150359bf9735703.
+- PR #314 OPEN/DRAFT, HEAD c2ffa719ba15796b3f3b3f7953babab8ad736fd4 : 6/6 workflows pull_request SUCCESS, 4/4 push SUCCESS.
+- PR #316 OPEN/DRAFT, HEAD avant la présente note 82148042ef3b6085cd59b990ef903a02444abcc7 : 4/4 pull_request + 4/4 push SUCCESS. Cette mise à jour crée un nouveau HEAD; revalider les 8 workflows sur le SHA produit.
 
-### GitHub et CI
-- main : 4af97157a72af3c0d8ddf3c5304e967218456123. PR #227 fusionnée dans main; les quatre workflows du commit de merge ont réussi.
-- PR #229 : OPEN / NON MERGED; branche feat/private-receipt-intake-20261208; HEAD synchronisé 5f1cfe56896d8d0093c4ab114a3101a70636341d, base main 4af97157. Le commit 5f1cfe est un merge interne de main dans la branche PR, pas un merge vers main.
-- CI 4/4 SUCCESS sur le HEAD exact 5f1cfe : Wave Node20/22, Chromium Editor, Chromium MFA/PostgreSQL, Runtime DB least privilege. Node20/22 : 502 tests, 501 pass, 0 fail, 1 skip. Backup/restore CI synthétique : 48 tables / 815 lignes. Aucune de ces preuves ne certifie la production.
+### Gates de certification encore NON PROUVÉS en production
 
-### Parcours produit livré dans la branche PR #229 (pas encore sur main)
-- Reçus : page OWNER /internal/receipts/review, upload navigateur conditionnel au coffre privé, chiffrement AES-256-GCM, téléchargement contrôlé, validation PDF/JPEG/PNG et 15 Mio.
-- Dépenses : saisie manuelle CAD, persistance append-only avec migration 053 inchangée, approbation/refus OWNER append-only. L'approbation ne poste pas automatiquement au grand livre.
-- Banque : migration 054 pour lots CSV, transactions et rapprochements; migration 055 pour garde SQL. Page OWNER /internal/banking, import CSV collé, parser strict main, idempotence par empreinte, CSV brut non conservé, zéro montant exclu. Rapprochement manuel seulement avec dépense déjà approuvée OWNER, débit, montant exact, date <=5 jours et preuve fournisseur. Trigger DB 055 impose approbation et montant exact même si le store est contourné. Aucun journal comptable créé.
-- Les migrations 054/055 sont verrouillées dans la branche PR mais non appliquées sur une base; elles ne doivent être exécutées qu'après merge, sauvegarde réelle et procédure opérateur autorisée.
+1. Confirmer la ressource et la base PostgreSQL Facturations dédiée, version et TLS verify-full; registre réel des migrations 001–060 (attendu 60/60) par contrôle READ-ONLY.
+2. Vérifier le rôle runtime effectif, grants, ownership, vues et fonctions sur cette base.
+3. Sauvegarde de production chiffrée et restauration isolée réellement démontrée.
+4. Bootstrap OWNER, session réelle FR/EN/MFA et isolation interentreprises.
+5. Émission native sous le rôle runtime avec PDF archivé; parcours métier authentifiés.
 
-### Reste produit
-- Grand livre double entrée, plan comptable, journaux, balance de vérification, bilan et état des résultats.
-- Factures récurrentes persistées, propositions/devis et workflow d'acceptation, rapports comptables complets.
-- Stripe Checkout autonome et paiements réels restent distincts du webhook d'évidence existant.
-- OCR certifié hôte, antivirus, rétention/purge, journal d'accès des reçus, import bancaire OFX/connecté et intégration de relevés externes.
-- FreshBooks Canada a déjà été analysé; ne pas refaire l'étude. La parité n'est pas atteinte.
+ops:prepare-db est une opération mutante et n'a pas été exécutée. Pas de SQL production, merge, déploiement, redémarrage, changement DNS/secrets, facture réelle, SMTP/email, paiement/refund, achat, reset ou déconnexion. Interac réel/rail/provider n'est toujours pas attesté; RLS réel reste OFF d'après les notes de relève, ne pas le présenter comme activé.
 
-### Gates LIVE — toujours NO-GO
-1. Opera Browser Connector : Matt doit activer « Allow AI connection » (état précédent : Browser not connected).
-2. Accès Coolify Facturations dédié et validation du volume persistant monté + permissions.
-3. Clé privée du coffre et configuration privée des variables requises; aucune valeur de secret dans les notes.
-4. PostgreSQL dédié : main est au schéma 053; la branche propose 055. Vérifier 55/55 seulement après intégration et migration opérateur, puis check:runtime-db avec rôle runtime.
-5. Sauvegarde chiffrée réelle et restauration réelle de la base dédiée.
-6. OWNER réel + MFA vérifié.
-7. SMTP Gmail 587 STARTTLS configuré; test réel uniquement avec destination de contrôle et autorisation distincte.
-8. SHA réellement servi, TLS, /health, /ready et parcours E2E.
-
-- La branche PR #229 a été synchronisée avec main; la PR reste ouverte. Aucun merge vers main, déploiement, migration production, paiement, émission client, remboursement ou email externe. Le courriel TERMINÉ — Facturations n'est pas envoyé, projet non finalisé.
-- Notes GitHub et Google Drive actualisées le 9 décembre 2026; Drive accessible après un 429 temporaire.
-
-
-## Incrément grand livre — 9 décembre 2026 (branche PR #229)
-
-- Migration 056 proposée : plan comptable tenant-scoped, en-têtes d'écritures, lignes débit/crédit, événement de publication immuable. Le trigger PostgreSQL n'accepte un posting que si les lignes sont équilibrées, débitent un compte EXPENSE, créditent un compte ASSET/LIABILITY, et source = dépense existante approuvée OWNER; la date et le total doivent correspondre et l'auteur doit être un OWNER actif/vérifié. Après publication, aucune ligne additionnelle n'est acceptée.
-- Store OWNER : création de comptes, comptabilisation explicite d'une dépense déjà approuvée avec confirmation distincte, rapports balance de vérification, état des résultats et bilan. Pas de posting automatique. Aucun envoi, facture, paiement ou transaction bancaire déclenché.
-- UI privée /internal/ledger : plan comptable, formulaire de comptabilisation OWNER, journaux publiés, rapports. Cette fonctionnalité est en cours d'intégration dans la branche PR #229; migration 056 non exécutée et CI à certifier.
-- Les écritures initiales ne couvrent que les dépenses. La comptabilisation du chiffre d'affaires, factures émises, paiements, clôture d'exercice et export fiscal restent à construire/revoir.
-
-
-## Incrément récurrence persistée — 9 décembre 2026
-
-- État GitHub revérifié : main `963b8946165e0e5921bc20332bc18cdf7360e7c5`; PR #229 fusionnée dans ce SHA; PR #227 fusionnée dans `4af97157`; CI du main exact 10/10 SUCCESS. PR #230 est ouverte, documentaire, non fusionnée.
-- Reçus/dépenses (053), import bancaire/rapprochement (054/055) et grand livre double entrée/rapports (056) sont désormais présents dans main. Les migrations 053–056 sont du code intégré, pas une preuve d'application en production.
-- Nouvelle branche `feat/recurring-invoice-persistence-20261209`: migration 057 proposée, après le lock 056 (052 est déjà utilisé par le registre d'incidents); store PostgreSQL OWNER pour gabarits récurrents immuables, événements CREATED/APPROVED/PAUSED/STOPPED, snapshot hashé, idempotence des brouillons planifiés. La planification crée uniquement des brouillons via le draft store existant; jamais d'émission, envoi ou paiement automatique.
-- Tables 057 ajoutées au lock Git et à la matrice de privilèges runtime (SELECT/INSERT seulement, pas UPDATE/DELETE). Tests unitaires ajoutés; CI exacte de la branche à attendre. La migration 057 n'est pas appliquée à une base.
-- Reste produit : interface navigateur OWNER pour gabarits/récurrences et file des brouillons planifiés; persistance et workflow complet des propositions/devis (le module pur quote-lifecycle existe, mais pas de store/UI); rappels préparés (sans envoi); projets/temps; OCR hôte, antivirus, rétention et journal d'accès; Stripe Checkout autonome.
-- FreshBooks Canada a déjà été analysé dans `docs/COMPETITOR_REVIEW_FRESHBOOKS_2026-12-06.md`; aucune nouvelle analyse effectuée. Parité non atteinte.
-- Gates LIVE NO-GO inchangés : Opera « Allow AI connection », Coolify/volume persistant, clé du coffre, PostgreSQL migrations 57/57 et privilèges runtime réels, backup/restauration réelle, OWNER+MFA réel, SMTP de contrôle autorisé, SHA servi. Aucun déploiement, migration production, émission client, paiement ou email externe.
-- Courriel `TERMINÉ — Facturations` non envoyé : projet non finalisé.
-
-
-## Correctif CI PR #231 — 9 décembre 2026
-
-- HEAD initial `02859e916409c8a44c0974585995f91c9e407377` : `npm run check`, migration integrity check, docs check, Chromium smoke, MFA/PostgreSQL and runtime privilege checks passed. Node20/22 `npm test` failed 2 tests: migration-integrity.test.js still expected 56 migrations after lock 057; recurring-invoice-store test fake DB returned a customer for any ID, so the foreign-customer rejection assertion was invalid.
-- Correctifs dans le commit suivant : expected migration count updated to 57; fixture returns a customer only for the expected tenant customer UUID. Rerun CI exact HEAD required; do not reuse earlier failures or any other SHA's results.
-
-## Rapports : export CSV et preuve navigateur (2026-12-12)
-- `GET /internal/reports.csv?report=tax|receivables|cashflow|clients|products|proposals&from&to&asOf` : mêmes garde-fous que la page (OWNER, GET seulement, requête stricte, pas de clé admin, no-store, pièce jointe). Montants en décimales issues de cents entiers; noms/descriptions neutralisés contre l'injection de formules tableur (`=`, `+`, `-`, `@`). Lecture seule : rien n'est émis, envoyé ni comptabilisé. Tests : `tests/report-csv.test.js`.
-- Preuve navigateur `scripts/browser-smoke-reports.js` (Chromium local, route réelle, données synthétiques, sans base): 401 anonyme, rendu à 420 px sans défilement horizontal, échappement HTML, filtre de période, téléchargement CSV, vue EN. Lancée à la main (Playwright n'est pas dans le dépôt); pas une preuve de production.
-
-## Relevés de compte client (2026-12-12)
-- `customerStatements` (pur, `src/sales-reports.js`) : par client, solde d'ouverture avant la période, puis factures (débit), paiements vérifiés (crédit) et remboursements (débit) avec solde courant; preuves SYNTHETIC_TEST exclues et comptées. Affiché dans `/internal/reports` (FR/EN/ES) et exportable (`report=statements`). Lecture seule : aucun relevé n'est envoyé au client (l'envoi exigerait un « oui » de Matt par item). Aucune migration ni nouveau droit SQL.
-
-## Import bancaire OFX (2026-12-12)
-- `src/bank-ofx-import.js` (pur, borné 2 Mio / 5000 lignes) : relevé OFX 1.x SGML ou 2.x XML, CAD seulement, converti en CSV strict puis validé par le parseur existant (centimes entiers, formules neutralisées, empreintes, idempotence, portée entreprise). Ligne invalide comptée comme rejetée. Aucune connexion bancaire, aucun fichier conservé, aucun appariement ni écriture. Tests : `tests/bank-ofx-import.test.js`. Non vérifié sur un vrai fichier de banque.
-
-## Vue d'ensemble OWNER (2026-12-12)
-- `/internal/overview` (GET seulement, OWNER, FR/EN/ES, lien depuis le tableau de bord OWNER) : ventes et taxes facturées du mois en cours, paiements/remboursements vérifiés, total à recevoir et en retard, et « À réviser » (brouillons en attente, modèles récurrents approuvés, brouillons créés par récurrence). La « notification » des brouillons récurrents n'existe que dans cette page : aucun courriel, aucune poussée, aucun rappel créé. Les totaux de brouillons ne sont jamais présentés comme des revenus. Le tableau de bord partagé et son API JSON (indicateurs revenus à `false`) sont inchangés. Données dérivées des mêmes lectures que `/internal/reports`; aucune migration, aucun droit SQL.
-
-## Preuve navigateur de la vue d'ensemble (2026-12-12)
-- `scripts/browser-smoke-reports.js` couvre aussi `/internal/overview` sur la route réelle (Chromium, 420 px, données synthétiques, sans base) : 401 anonyme, titre, période du mois en cours, avis « rien n'a été émis ni envoyé », aucun formulaire, aucun défilement horizontal. Lancé à la main (Playwright hors CI); pas une preuve de production.
-
-## Cadrage de trois chantiers (2026-12-12)
-- `docs/CADRAGE_TROIS_CHANTIERS_2026-12-12.md` : options et recommandations pour le sélecteur d'entreprise, les taxes par défaut par fiche client et le navigateur réel en CI (constat : la CI exécute déjà des parcours Chromium sans Playwright; les smokes devis/rapports/vue d'ensemble utilisent Playwright non déclaré et restent manuels). Document seulement; décisions à Matt.
-
-## Smoke Chrome en CI des pages lecture seule (2026-12-12)
-- `scripts/browser-smoke-readonly-pages.js` + étape dans `.github/workflows/browser-smoke.yml` : le Chrome du runner (`--dump-dom`, échec franc s'il manque) rend `/internal/reports` et `/internal/overview` pour un OWNER synthétique connecté (cookie posé par une route de test), vérifie l'échappement, l'absence de formulaire, FR/EN et le refus anonyme. Aucune dépendance ajoutée, aucune base. Ne couvre ni clics ni téléchargements; devis et CSV restent couverts autrement (voir cadrage).
+**Verdict :** endpoints publics et SHA exact vérifiés à 17:47 HNE; accès privé Coolify et PostgreSQL non disponibles/authentifiés; projet pas encore certifié à 100 % LIVE.

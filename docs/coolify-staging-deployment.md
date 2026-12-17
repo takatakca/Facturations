@@ -35,10 +35,10 @@ TAKATAK server ──HTTPS + signed 60 s token──▶ /integration/v1/*  (draf
 | `FACTURATIONS_PUBLIC_ORIGIN` | `https://<facturations-staging-host>` (exact, no trailing slash) |
 | `FACTURATIONS_BUSINESS_ID` | the app's own permanent tenant key, a short stable text you choose once (for example `groupe-takatak`); the same value is used by TAKATAK as `FACTURATIONS_BUSINESS_ID`. No Wave variable is needed. |
 | `FACTURATIONS_TOTP_ENCRYPTION_KEY` | `openssl rand -hex 32` (64 hex characters) |
-| `FACTURATIONS_MIGRATION_DATABASE_URL` | internal URL from step 1 + `?sslmode=no-verify` |
+| `FACTURATIONS_MIGRATION_DATABASE_URL` | **Dedicated operator/migrator role**, not the application role. Use the same isolated Facturations DB, a hostname present in its PostgreSQL TLS certificate, and `?sslmode=verify-full`. Trust the issuing CA through the operator's private TLS configuration. **Do not** copy an unverified internal URL or a runtime role into this field. |
 | `FACTURATIONS_RUNTIME_DB_ROLE` | `facturations_app` |
 | `FACTURATIONS_RUNTIME_DB_PASSWORD` | `openssl rand -base64 36` (at least 24 characters) |
-| `FACTURATIONS_DATABASE_URL` | same host/db as step 1, user `facturations_app`, the password above, `?sslmode=no-verify` |
+| `FACTURATIONS_DATABASE_URL` | Same **dedicated** host/database as the migration URL, but with the least-privilege `facturations_app` identity and its own password. Verify the runtime TLS policy separately with `npm run check:runtime-db`; use a hostname and CA compatible with a verified certificate. This is **not** the operator migration credential. |
 | `FACTURATIONS_INTEGRATION_ENABLED` | `1` |
 | `FACTURATIONS_INTEGRATION_WRITES_ENABLED` | `1` only once TAKATAK draft creation should work, otherwise empty |
 | `FACTURATIONS_INTEGRATION_ISSUER` | e.g. `takatak-v1-staging`, the same value on TAKATAK |
@@ -47,9 +47,13 @@ TAKATAK server ──HTTPS + signed 60 s token──▶ /integration/v1/*  (draf
 
 Mark every secret as a secret in Coolify. Never commit or paste these values anywhere else.
 
-`sslmode=no-verify` encrypts traffic on Coolify's private Docker network without validating Coolify's self-signed database certificate.
+**TLS preflight — fail closed.** The operator URL must use `sslmode=verify-full` for remote PostgreSQL. Its hostname must match the certificate's SAN and the CA must be trusted by **both** the Node client and `psql` (for example, use the operator's privately configured `PGSSLROOTCERT`). Enabling SSL on the database is not by itself proof of certificate verification. An internal Docker hostname absent from the certificate is **not** a reason to fall back to `no-verify`: provision a verified endpoint and stop until the operator confirms it.
+
+The runtime URL is a **separate**, least-privilege identity. Check its TLS and grants independently. Do not change a deployed connection string, certificate, secret or proxy from this guide alone. If the verified target is unavailable or the inventory differs, leave deployment and migrations on hold; investigate `UNSAFE_MIGRATION_TARGET` or `RUNTIME_TABLE_INVENTORY_CHANGED` via the read-only checks in [PRODUCTION_STARTUP_NO_WAVE.md](PRODUCTION_STARTUP_NO_WAVE.md). No credentials, hostnames or CA material belong in GitHub issues/Drive.
 
 ## 3. First deployment: one-time console steps
+
+> **Operator-only procedure, not an automated recovery:** `ops:verify-migrations` is a read-only gate. `ops:prepare-db` may change schema and grants; `ops:bootstrap-owner` creates credentials and needs the OWNER physically present. Nothing in this page authorizes those actions, a reset, a redeployment or a customer-facing financial operation.
 
 Coolify → application → **Terminal**:
 
@@ -64,9 +68,9 @@ What each command does:
 - **`ops:prepare-db`**
   - Verifies the migration lock.
   - Refuses any database that already contains a foreign schema (for example TAKATAK) or untracked tables.
-  - Applies migrations 001–046 exactly once (the count follows `db/migration-integrity-lock.json`).
+  - Checks the immutable migration lock (001–060 as of 13 December 2026); **only an authorized operator on the verified dedicated target**, with a confirmed backup and explicit approval, may apply pending locked migrations. The number follows `db/migration-integrity-lock.json`, not this page.
   - Creates `facturations_app` and applies `ops/runtime-db-grants.sql`.
-  - Re-running it is safe: it applies only what is pending.
+  - Do not re-run it blindly. First verify the dedicated target, ledger, expected public inventory and backup; halt on any mismatch. A repeated run is permitted only after the operator's own preflight and approval.
 - **`check:runtime-db`** proves the app's role is least-privileged and uses an encrypted connection.
 - **`ops:bootstrap-owner`**
   - Works only while the business has **no** staff account.
@@ -80,10 +84,10 @@ After the first deployment, you may remove `FACTURATIONS_MIGRATION_DATABASE_URL`
 
 ## If the application restarts in a loop (no Terminal, 0 migrations)
 
-The console in step 3 opens only while the container runs. In `NODE_ENV=production` the app refuses to start until every required variable is set, so a missing variable means: container exits → Coolify restarts it → no Terminal → migrations stay at 0 → the proxy shows "Site not available" (503) and a self-signed certificate.
+The console in step 3 opens only while the container runs. In `NODE_ENV=production` a missing required variable **can** prevent startup and lead to a proxy HTTP 503. **A 503 alone does not establish this root cause.** It can also indicate a proxy, routing, upstream or hosting incident. Never infer the state of migrations, credentials or certificates from the 503 page without service logs.
 
 1. Coolify → application → **Logs**. The first line names the problem and lists every missing variable by name, for example `(missing: FACTURATIONS_BUSINESS_ID)`. Values are never printed.
-2. Add the missing variables from the table in step 2, then **Redeploy**.
+2. Only if the application logs prove missing variables and the owner/operator has separately authorized the change, set the private variables without printing them. **Do not redeploy automatically in response to HTTP 503.** Any redeployment remains an explicitly approved operator step.
 3. Once the container stays up, run step 3. `/ready` returns 200 only after `ops:prepare-db` and the restart.
 
 `FACTURATIONS_BUSINESS_ID` is written on every row and cannot be changed later without migrating data. It is the app's own key (Wave is abandoned, `docs/DECISION-APP-MAISON-2026-12-04.md`); the legacy `WAVE_BUSINESS_ID` is read only as a fallback for a database created before the rename. Give TAKATAK the same value.

@@ -5,6 +5,7 @@
 // financial state. Business-scoped, never writes, never exposes customer
 // contact data, provider payloads, hashes or snapshots.
 
+const { withTenantTransaction } = require('./tenant-transaction');
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const STATES = new Set([
   'NO_EVIDENCE', 'UNPAID', 'PARTIALLY_PAID', 'PAID', 'OVERPAID',
@@ -47,7 +48,7 @@ function toResult(row) {
 }
 
 function createIntegrationIssuanceReadStore({ pool, businessId } = {}) {
-  if (!pool || typeof pool.query !== 'function') throw new TypeError('Dedicated PostgreSQL pool required');
+  if (!pool || typeof pool.connect !== 'function') throw new TypeError('Dedicated PostgreSQL pool required');
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
     throw new TypeError('Dedicated business ID required');
   }
@@ -57,23 +58,25 @@ function createIntegrationIssuanceReadStore({ pool, businessId } = {}) {
     if (typeof draftId !== 'string' || !UUID.test(draftId)) {
       throw new IssuanceReadError('INVALID_DRAFT_ID');
     }
-    const draft = await pool.query(
-      'SELECT id FROM invoice_drafts WHERE business_id=$1 AND id=$2',
-      [tenant, draftId.toLowerCase()]
-    );
-    if (!draft.rows.length) throw new IssuanceReadError('NOT_FOUND', 404);
-    const found = await pool.query(
-      `SELECT i.id, i.official_invoice_number, i.provider, i.provider_confirmed_at,
-              i.issued_snapshot->>'currency' AS currency,
-              s.invoice_total_cents AS total_cents, s.balance_cents,
-              s.financial_state, s.proof_scope
-         FROM facturations_issued_invoices AS i
-         JOIN facturations_payment_evidence_summary AS s
-           ON s.business_id=i.business_id AND s.issued_invoice_id=i.id
-        WHERE i.business_id=$1 AND i.draft_id=$2`,
-      [tenant, draftId.toLowerCase()]
-    );
-    return toResult(found.rows[0]);
+    return withTenantTransaction(pool, tenant, async client => {
+      const draft = await client.query(
+        'SELECT id FROM invoice_drafts WHERE business_id=$1 AND id=$2',
+        [tenant, draftId.toLowerCase()]
+      );
+      if (!draft.rows.length) throw new IssuanceReadError('NOT_FOUND', 404);
+      const found = await client.query(
+        `SELECT i.id, i.official_invoice_number, i.provider, i.provider_confirmed_at,
+                i.issued_snapshot->>'currency' AS currency,
+                s.invoice_total_cents AS total_cents, s.balance_cents,
+                s.financial_state, s.proof_scope
+           FROM facturations_issued_invoices AS i
+           JOIN facturations_payment_evidence_summary AS s
+             ON s.business_id=i.business_id AND s.issued_invoice_id=i.id
+          WHERE i.business_id=$1 AND i.draft_id=$2`,
+        [tenant, draftId.toLowerCase()]
+      );
+      return toResult(found.rows[0]);
+    });
   }
 
   return Object.freeze({ getIssuanceByDraftId });

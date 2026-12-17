@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const { promisify } = require('node:util');
 const { StaffAuthError } = require('./staff-auth-store');
+const { withTenantTransaction } = require('./tenant-transaction');
 const scrypt = promisify(crypto.scrypt);
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const UUID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -20,7 +21,7 @@ function digest(token) {
 }
 
 function createStaffInvitationStore({ pool, businessId }) {
-  if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new Error('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
@@ -34,11 +35,7 @@ function createStaffInvitationStore({ pool, businessId }) {
     if (typeof staffId !== 'string' || !UUID_PATTERN.test(staffId)) {
       throw new StaffAuthError('INVALID_STAFF_ID', 422);
     }
-    const client = await pool.connect();
-    let inTransaction = false;
-    try {
-      await client.query('BEGIN');
-      inTransaction = true;
+    return withTenantTransaction(pool, tenant, async client => {
       const found = await client.query(
         `SELECT id,enabled,email_verified_at FROM facturations_staff_users
           WHERE business_id=$1 AND id=$2 FOR UPDATE`,
@@ -60,17 +57,8 @@ function createStaffInvitationStore({ pool, businessId }) {
           VALUES ($1,$2,$3,now()+interval '24 hours') RETURNING expires_at`,
         [tenant, staffId, digest(token)]
       );
-      await client.query('COMMIT');
-      inTransaction = false;
       return { token, expiresAt: saved.rows[0].expires_at };
-    } catch (error) {
-      if (inTransaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   // Redeem only AFTER securely delivering the one-time token to the intended mailbox.
@@ -83,17 +71,13 @@ function createStaffInvitationStore({ pool, businessId }) {
     const tokenHash = digest(token);
     // Resolve staff ID without locking; lock the STAFF row first in both issuance and redemption.
     // Recheck invitation state under lock to prevent reissue/redeem races and deadlocks.
-    const lookup = await pool.query(
+    const lookup = await withTenantTransaction(pool, tenant, client => client.query(
       `SELECT user_id FROM facturations_staff_invitations WHERE business_id=$1 AND token_hash=$2`,
       [tenant, tokenHash]
-    );
+    ));
     if (!lookup.rows.length) throw new StaffAuthError('INVALID_INVITATION');
 
-    const client = await pool.connect();
-    let inTransaction = false;
-    try {
-      await client.query('BEGIN');
-      inTransaction = true;
+    return withTenantTransaction(pool, tenant, async client => {
       const users = await client.query(
         `SELECT id,email_normalized,role,enabled,email_verified_at
            FROM facturations_staff_users WHERE business_id=$1 AND id=$2 FOR UPDATE`,
@@ -130,17 +114,8 @@ function createStaffInvitationStore({ pool, businessId }) {
           WHERE business_id=$1 AND user_id=$2 AND revoked_at IS NULL`,
         [tenant, user.id]
       );
-      await client.query('COMMIT');
-      inTransaction = false;
       return { id: user.id, email: user.email_normalized, role: user.role, businessId: tenant, emailVerified: true };
-    } catch (error) {
-      if (inTransaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   return Object.freeze({ issueInvitation, redeemInvitation });

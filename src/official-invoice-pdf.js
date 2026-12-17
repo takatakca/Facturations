@@ -376,6 +376,9 @@ function renderIssuedInvoicePdf(invoice, issuerProfile = null) {
 
 module.exports = {
   renderIssuedInvoicePdf,
+  // Validation can be reused by a separately versioned renderer; v1/v2 bytes are untouched.
+  validateIssuedInvoice,
+  validateIssuerProfile,
   OfficialInvoicePdfError,
   encodePdfWinAnsi: winAnsi,
 };

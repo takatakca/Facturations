@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const { createNativeInvoiceIssuance } = require('./native-invoice-issuance');
 const { createIssuerProfileStore } = require('./issuer-profile-store');
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -102,7 +103,7 @@ function validateQualifiedLookup(input) {
 }
 
 function createIssuanceAuthorizationStore({ pool, businessId, renderer }) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
@@ -115,7 +116,7 @@ function createIssuanceAuthorizationStore({ pool, businessId, renderer }) {
     const digest = crypto.createHash('sha256').update(fields.sessionToken, 'utf8').digest();
     let found;
     try {
-      found = await pool.query(
+      found = await withTenantTransaction(pool, tenant, client => client.query(
         `SELECT a.id,a.draft_id,a.authorized_by,a.provider,a.authorized_at,
                 ii.id AS issued_invoice_id,ii.official_invoice_number
            FROM facturations_staff_sessions AS s
@@ -131,7 +132,7 @@ function createIssuanceAuthorizationStore({ pool, businessId, renderer }) {
             AND s.revoked_at IS NULL AND s.expires_at > now()
             AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'`,
         [tenant, fields.ownerId, digest, fields.draftId]
-      );
+      ));
     } catch {
       throw new IssuanceAuthorizationError('STORAGE_UNAVAILABLE', 503);
     }
@@ -142,11 +143,7 @@ function createIssuanceAuthorizationStore({ pool, businessId, renderer }) {
   async function authorize(input) {
     const fields = validateWrite(input);
     const digest = crypto.createHash('sha256').update(fields.sessionToken, 'utf8').digest();
-    const client = await pool.connect();
-    let transaction = false;
-    try {
-      await client.query('BEGIN');
-      transaction = true;
+    return withTenantTransaction(pool, tenant, async client => {
       const owner = await client.query(
         `SELECT u.id FROM facturations_staff_sessions AS s
            JOIN facturations_staff_users AS u
@@ -208,17 +205,8 @@ function createIssuanceAuthorizationStore({ pool, businessId, renderer }) {
           throw new IssuanceAuthorizationError('ALREADY_AUTHORIZED', 409);
         }
       }
-      await client.query('COMMIT');
-      transaction = false;
       return resultOf(row);
-    } catch (error) {
-      if (transaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   const profiles = createIssuerProfileStore({ pool, businessId: tenant });
@@ -258,7 +246,7 @@ function createIssuanceAuthorizationStore({ pool, businessId, renderer }) {
     const digest = crypto.createHash('sha256').update(fields.sessionToken, 'utf8').digest();
     let found;
     try {
-      found = await pool.query(
+      found = await withTenantTransaction(pool, tenant, client => client.query(
         `SELECT q.id,q.content_sha256,q.byte_length,q.pdf_bytes,
                 i.id AS issued_invoice_id,i.official_invoice_number
            FROM facturations_staff_sessions AS s
@@ -272,7 +260,7 @@ function createIssuanceAuthorizationStore({ pool, businessId, renderer }) {
             AND s.revoked_at IS NULL AND s.expires_at > now()
             AND u.enabled AND u.email_verified_at IS NOT NULL AND u.role='OWNER'`,
         [tenant, fields.ownerId, digest, fields.draftId]
-      );
+      ));
     } catch {
       throw new IssuanceAuthorizationError('STORAGE_UNAVAILABLE', 503);
     }

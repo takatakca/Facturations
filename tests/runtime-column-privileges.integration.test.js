@@ -76,7 +76,9 @@ test('runtime matrix rejects extra column grants and sequence drift on disposabl
     }
     assert.equal((await verify()).sequences, 10);
     const ledger = await verifyAppliedMigrations(owner, db);
-    assert.equal(ledger.applied, ledger.total);
+    assert.equal(ledger.total, 63);
+    assert.equal(ledger.applied, ledger.total - 1);
+    assert.equal(ledger.rls, 'OFF_STAGED_063');
     await owner.query('ALTER TABLE facturations_staff_totp ADD COLUMN future_field text');
     for (const [grant, relation, grantee = role] of [
       ['SELECT(filename)', 'facturations_schema_migrations'],

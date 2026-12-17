@@ -50,15 +50,23 @@ test('store accepts an OFX statement through the same OWNER-session import path'
   const client = { async query(sql, values = []) {
     calls.push({ sql, values });
     if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [] };
+    if (sql === "SELECT set_config('app.business_id', $1, true) AS business_id") {
+      assert.deepEqual(values, ['biz-a']);
+      return { rows: [{ business_id: values[0] }] };
+    }
     if (sql.includes('facturations_staff_sessions')) return { rows: [{ id: OWNER }] };
     if (sql.includes('SELECT id,accepted_count,rejected_count FROM facturations_bank_imports')) return { rows: [] };
     if (sql.includes('INSERT INTO facturations_bank_imports')) return { rows: [{ id: '22222222-2222-4222-8222-222222222222' }] };
     if (sql.includes('INSERT INTO facturations_bank_transactions')) return { rows: [{ id: '44444444-4444-4444-8444-444444444444' }] };
     return { rows: [] };
   }, release() {} };
-  const store = createBankImportStore({ pool: { connect: async () => client, query: client.query }, businessId: 'biz-a' });
+  const store = createBankImportStore({ pool: { connect: async () => client, query: async () => { throw new Error('Unexpected pool.query outside tenant transaction'); } }, businessId: 'biz-a' });
   const result = await store.importCsv({ sessionToken: 'A'.repeat(43), ownerId: OWNER, csv: SGML });
   assert.equal(result.accepted, 2);
   assert.equal(result.rejected, 1);
+  assert.equal(calls[0].sql, 'BEGIN');
+  assert.equal(calls[1].sql, "SELECT set_config('app.business_id', $1, true) AS business_id");
+  assert.ok(calls[2].sql.includes('facturations_staff_sessions'));
+  assert.equal(calls.at(-1).sql, 'COMMIT');
   await assert.rejects(store.importCsv({ sessionToken: 'A'.repeat(43), ownerId: OWNER, csv: SGML.replace('CAD', 'EUR') }), { code: 'UNSUPPORTED_CURRENCY' });
 });

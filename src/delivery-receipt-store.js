@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const {withTenantTransaction}=require('./tenant-transaction');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
@@ -68,7 +69,7 @@ function resultOf(row){
 }
 
 function createDeliveryReceiptStore({pool,businessId}){
-  if(!pool || typeof pool.connect!=='function' || typeof pool.query!=='function'){
+  if(!pool || typeof pool.connect!=='function'){
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if(typeof businessId!=='string' || !businessId.trim() || businessId.trim().length>200){
@@ -82,10 +83,10 @@ function createDeliveryReceiptStore({pool,businessId}){
       throw new DeliveryReceiptError('INVALID_DELIVERY_RECEIPT_LOOKUP');
     }
     const attemptId=uuid(input.attemptId,'INVALID_ATTEMPT_ID');
-    const found=await pool.query(
+    const found=await withTenantTransaction(pool,tenant,client=>client.query(
       'SELECT * FROM facturations_delivery_receipts WHERE business_id=$1 AND attempt_id=$2',
       [tenant,attemptId]
-    );
+    ));
     if(!found.rows.length) throw new DeliveryReceiptError('DELIVERY_RECEIPT_NOT_FOUND',404);
     return resultOf(found.rows[0]);
   }
@@ -96,12 +97,7 @@ function createDeliveryReceiptStore({pool,businessId}){
       throw new DeliveryReceiptError('INVALID_DELIVERY_RECEIPT_REQUEST');
     }
     const attemptId=uuid(input.attemptId,'INVALID_ATTEMPT_ID');
-    const client=await pool.connect();
-    let transaction=false;
-    try{
-      await client.query('BEGIN');
-      transaction=true;
-
+    return withTenantTransaction(pool,tenant,async client=>{
       const chain=await client.query(
         `SELECT
             t.id AS attempt_id,t.authorization_id,t.issued_invoice_id,t.qualified_document_id,
@@ -181,17 +177,8 @@ function createDeliveryReceiptStore({pool,businessId}){
         }
       }
 
-      await client.query('COMMIT');
-      transaction=false;
       return resultOf(saved);
-    }catch(error){
-      if(transaction){
-        try{await client.query('ROLLBACK');}catch{}
-      }
-      throw error;
-    }finally{
-      client.release();
-    }
+    });
   }
 
   return Object.freeze({materialize,getByAttempt});

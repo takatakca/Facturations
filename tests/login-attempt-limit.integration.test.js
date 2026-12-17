@@ -9,17 +9,38 @@ const { StaffAuthError } = require('../src/staff-auth-store');
 const DATABASE = process.env.FACTURATIONS_TEST_DATABASE_URL;
 
 test('rejects invalid identity and configuration before database access', async () => {
-  let calls = 0;
-  const fake = { async query() { calls++; throw new Error('database unavailable'); } };
+  const calls = [];
+  let releases = 0;
+  const client = {
+    async query(sql, args) {
+      calls.push({ sql, args });
+      if (sql === 'INSERT INTO facturations_login_attempt_limits AS limits') throw new Error('database unavailable');
+      if (sql.includes('INSERT INTO facturations_login_attempt_limits AS limits')) throw new Error('database unavailable');
+      if (sql.includes("set_config('app.business_id'")) return { rows: [{ business_id: args[0] }] };
+      return { rows: [] };
+    },
+    release(error) { assert.equal(error, null); releases++; },
+  };
+  let connects = 0;
+  const fake = { async connect() { connects++; return client; } };
   assert.throws(() => createLoginAttemptLimit({ pool: fake, businessId: '' }), /business ID/);
   assert.throws(() => createLoginAttemptLimit({ pool: {}, businessId: 'a' }), /pool/);
   const limit = createLoginAttemptLimit({ pool: fake, businessId: 'fictional-business' });
   for (const email of ['', 'not-an-email', 'staff@example.test\nBcc:unsafe@example.test']) {
     await assert.rejects(limit.reserve(email), error => error instanceof StaffAuthError && error.code === 'INVALID_EMAIL');
   }
-  assert.equal(calls, 0);
+  assert.equal(connects, 0);
   await assert.rejects(limit.reserve('valid@example.test'), /database unavailable/);
-  assert.equal(calls, 1);
+  assert.equal(connects, 1);
+  assert.deepEqual(calls.map(c => c.sql), [
+    'BEGIN',
+    "SELECT set_config('app.business_id', $1, true) AS business_id",
+    calls[2].sql,
+    'ROLLBACK'
+  ]);
+  assert.match(calls[2].sql,/INSERT INTO facturations_login_attempt_limits AS limits/);
+  assert.equal(calls[2].args[0],'fictional-business');
+  assert.equal(releases,1);
 });
 
 test('isolated PostgreSQL: atomic limits, expiry, normalization and business isolation',

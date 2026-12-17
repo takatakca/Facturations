@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
@@ -59,7 +60,7 @@ function asResult(row) {
 }
 
 function createDeliveryAttemptStore({ pool, businessId, provider = 'SIMULATED_EMAIL' }) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
@@ -74,11 +75,7 @@ function createDeliveryAttemptStore({ pool, businessId, provider = 'SIMULATED_EM
       throw new DeliveryAttemptError('INVALID_PREPARE_REQUEST');
     }
     const authorizationId = uuid(input.authorizationId, 'INVALID_AUTHORIZATION_ID');
-    const client = await pool.connect();
-    let transaction = false;
-    try {
-      await client.query('BEGIN');
-      transaction = true;
+    return withTenantTransaction(pool, tenant, async client => {
       const found = await client.query(
         `SELECT a.id,a.issued_invoice_id,a.qualified_document_id,a.qualified_document_sha256,
                 a.expected_recipient_email,a.recipient_snapshot_hash,a.state,
@@ -140,17 +137,8 @@ function createDeliveryAttemptStore({ pool, businessId, provider = 'SIMULATED_EM
           throw new DeliveryAttemptError('PREPARE_CONFLICT',409);
         }
       }
-      await client.query('COMMIT');
-      transaction = false;
       return asResult(row);
-    } catch (error) {
-      if (transaction) {
-        try { await client.query('ROLLBACK'); } catch {}
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   async function get(input) {
@@ -159,21 +147,17 @@ function createDeliveryAttemptStore({ pool, businessId, provider = 'SIMULATED_EM
       throw new DeliveryAttemptError('INVALID_ATTEMPT_LOOKUP');
     }
     const attemptId = uuid(input.attemptId, 'INVALID_ATTEMPT_ID');
-    const found = await pool.query(
+    const found = await withTenantTransaction(pool, tenant, client => client.query(
       'SELECT * FROM facturations_delivery_attempts WHERE business_id=$1 AND id=$2 AND provider=$3',
       [tenant,attemptId,provider]
-    );
+    ));
     if (!found.rows.length) throw new DeliveryAttemptError('ATTEMPT_NOT_FOUND',404);
     return asResult(found.rows[0]);
   }
 
   async function transition(attemptId, allowed, nextState, sql, params, eventCode) {
     const id = uuid(attemptId,'INVALID_ATTEMPT_ID');
-    const client = await pool.connect();
-    let transaction = false;
-    try {
-      await client.query('BEGIN');
-      transaction = true;
+    return withTenantTransaction(pool, tenant, async client => {
       const found = await client.query(
         'SELECT * FROM facturations_delivery_attempts WHERE business_id=$1 AND id=$2 AND provider=$3 FOR UPDATE',
         [tenant,id,provider]
@@ -194,17 +178,8 @@ function createDeliveryAttemptStore({ pool, businessId, provider = 'SIMULATED_EM
          VALUES ($1,$2,$3,$4,$5)`,
         [tenant,id,row.state,nextState,eventCode]
       );
-      await client.query('COMMIT');
-      transaction = false;
       return asResult(updated.rows[0]);
-    } catch (error) {
-      if (transaction) {
-        try { await client.query('ROLLBACK'); } catch {}
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   function start(input) {

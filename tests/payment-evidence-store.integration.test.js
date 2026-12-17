@@ -16,7 +16,7 @@ const {
   createPaymentEvidenceStore,
   PaymentEvidenceError,
 }=require('../src/payment-evidence-store');
-const {createPaymentSummaryStore}=require('../src/payment-summary-store');
+const {createPaymentSummaryStore,PaymentSummaryError}=require('../src/payment-summary-store');
 const {buildWaveIssuancePreflight}=require('../src/wave-issuance-preflight');
 
 const DATABASE=process.env.FACTURATIONS_TEST_DATABASE_URL;
@@ -408,10 +408,18 @@ test('payment evidence ledger is synthetic-only, idempotent, tenant-scoped and a
       'refund-to-refund lineage must fail closed in PostgreSQL'
     );
 
+    const foreignBusinessId='payment-other-'+crypto.randomUUID();
     const foreign=createPaymentEvidenceStore({
-      pool,businessId:'payment-other-'+crypto.randomUUID(),providerKey:'SYNTHETIC_PROCESSOR',
+      pool,businessId:foreignBusinessId,providerKey:'SYNTHETIC_PROCESSOR',
     });
+    const foreignSummaryStore=createPaymentSummaryStore({pool,businessId:foreignBusinessId});
     assert.deepEqual(await foreign.listByIssuedInvoice({issuedInvoiceId:issued.id}),[]);
+    await assert.rejects(
+      foreignSummaryStore.getByIssuedInvoice({issuedInvoiceId:issued.id}),
+      error=>error instanceof PaymentSummaryError &&
+        error.code==='PAYMENT_SUMMARY_NOT_FOUND' &&
+        error.statusCode===404
+    );
 
     await assert.rejects(
       pool.query(

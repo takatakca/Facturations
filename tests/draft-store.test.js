@@ -26,6 +26,9 @@ function fakePool() {
   async function query(sql, args = []) {
     calls.push({ sql, args });
     if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [] };
+    if (sql.startsWith("SELECT set_config('app.business_id'")) {
+      return { rows: [{ business_id: args[0] }] };
+    }
     if (sql.startsWith('INSERT INTO invoice_customers')) {
       const key = args[0] + ':' + args[3];
       if (!customers.has(key)) customers.set(key, CUSTOMER);

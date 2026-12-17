@@ -44,7 +44,7 @@ test('approval listing rejects unexpected/duplicate query parameters and bounds 
     'pageSize=51', 'page=1001', 'page=1.2', 'pageSize=1&pageSize=2']) {
     assert.throws(() => urlOptions(query), error => error instanceof ApprovalLedgerError || error.code?.startsWith('INVALID_'));
   }
-  assert.throws(() => createApprovalLedger({ pool: { query() {} }, businessId: '' }), /business ID/);
+  assert.throws(() => createApprovalLedger({ pool: { connect() {} }, businessId: '' }), /business ID/);
 });
 
 test('only OWNER or private service may list approvals; failed sessions never fall back to admin', async () => {
@@ -109,17 +109,16 @@ test('approval lookup validates draft id and returns minimized status', async ()
   const seen = [];
   const ledger = createApprovalLedger({
     businessId: BUSINESS,
-    pool: {
-      async query(sql, params) {
+    pool: { async connect() { return { async query(sql, params) {
         seen.push({ sql, params });
+        if (sql.includes("set_config('app.business_id'")) return { rows: [{ business_id: params[0] }] };
         return { rows: [{
           id: '33333333-3333-4333-8333-333333333333',
           draft_id: '22222222-2222-4222-8222-222222222222',
           approved_at: new Date('2026-09-27T21:00:00.000Z'),
           total_cents: '85000',
         }] };
-      },
-    },
+      }, release() {} }; } },
   });
   const result = await ledger.getApprovalByDraftId('22222222-2222-4222-8222-222222222222');
   assert.deepEqual(result, {
@@ -133,7 +132,7 @@ test('approval lookup validates draft id and returns minimized status', async ()
     emailed: false,
     paid: false,
   });
-  assert.deepEqual(seen[0].params, [BUSINESS, '22222222-2222-4222-8222-222222222222']);
+  assert.deepEqual(seen[2].params, [BUSINESS, '22222222-2222-4222-8222-222222222222']);
   await assert.rejects(
     () => ledger.getApprovalByDraftId('not-a-uuid'),
     error => error instanceof ApprovalLedgerError && error.code === 'INVALID_DRAFT_ID'
@@ -141,7 +140,7 @@ test('approval lookup validates draft id and returns minimized status', async ()
 
   const empty = createApprovalLedger({
     businessId: BUSINESS,
-    pool: { async query() { return { rows: [] }; } },
+    pool: { async connect() { return { async query(sql, params) { if (sql.includes("set_config('app.business_id'")) return { rows: [{ business_id: params[0] }] }; return { rows: [] }; }, release() {} }; } },
   });
   assert.equal(await empty.getApprovalByDraftId('22222222-2222-4222-8222-222222222222'), null);
 });

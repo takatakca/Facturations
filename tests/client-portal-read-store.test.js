@@ -149,7 +149,7 @@ test('browser invoice page uses a minimal snapshot projection and stable cursor 
     financial_state:'NO_EVIDENCE',proof_scope:'NONE',has_verified_provider_evidence:false,
   }));
   const authStore={async getSession(token){assert.equal(token,SESSION);return {businessId:BUSINESS,customerId:CUSTOMER};}};
-  const pool={async query(sql,values){calls.push({sql,values});return {rows};}};
+  const pool={async query(){assert.fail('direct pool query bypasses tenant transaction');},async connect(){return {async query(sql,values){if(sql==='BEGIN'||sql==='COMMIT'||sql==='ROLLBACK')return {rows:[]};if(sql.includes("set_config('app.business_id'")){assert.equal(values[0],BUSINESS);return {rows:[{business_id:values[0]}]};}calls.push({sql,values});return {rows};},release(){}};}};
   const store=createClientPortalReadStore({pool,businessId:BUSINESS,authStore});
 
   const first=await store.listInvoicePage({sessionToken:SESSION,cursor:null});
@@ -174,7 +174,7 @@ test('browser invoice page uses a minimal snapshot projection and stable cursor 
 test('browser invoice pagination rejects malformed cursors before issuing a listing query',async()=>{
   let queries=0;
   const authStore={async getSession(){return {businessId:BUSINESS,customerId:CUSTOMER};}};
-  const pool={async query(){queries++;return {rows:[]};}};
+  const pool={async query(){assert.fail('direct pool query bypasses tenant transaction');},async connect(){queries++;assert.fail('invalid cursor must not open a transaction');}};
   const store=createClientPortalReadStore({pool,businessId:BUSINESS,authStore});
   await assert.rejects(
     store.listInvoicePage({sessionToken:SESSION,cursor:'***not-a-cursor***'}),

@@ -1,16 +1,50 @@
-## RELÈVE — 14 décembre 2026, 14:45 HNE — angle disponibilité indépendante
+## REPRISE LIVE — 14 décembre 2026, mise à jour après vérification de 17:51:44Z
 
-- Projet/dépôt : `takatakca/Facturations`, `main=f5d6f0302686dcbcd67dbb57a150359bf9735703`.
-- Preuve publique la plus fraîche : `2026-12-14T19:45:50.880Z`, run `49207464800`, job `151962312247`; `/health=200`, `/ready=200`, TLS trusted, build SHA exact main, `releaseShaVerified=true`. Certificat jusqu’au `2027-03-06T20:06:13Z`.
-- Les relevés précédents du 14 décembre incluent `ECONNREFUSED` et `HTTP_503`, dont page d’hébergement `HOSTING_SITE_NOT_AVAILABLE`. Le dernier PASS est ponctuel et ne résout pas le flap. **P0 #184 reste OPEN; état global NON FINALISÉ / NON CERTIFIÉ EN CONTINU.**
-- Quatre CI push main sont SUCCESS sur ce SHA : 49374474694, 49374474620, 49374474903, 49374474584. La CI de PR/diagnostic est distincte de la sonde HTTPS; ne pas la citer comme preuve réseau.
-- 19 PR (incluant #322) et 4 issues ouvertes vérifiées; conserver #184. #314 diagnostic, #316 note, #318 préparation RLS ne sont ni mergeées ni déployées dans cette reprise.
-- Aucune session Coolify/Traefik/PostgreSQL opérateur accessible ici; aucune inspection interne ni modification n’a été faite. La sonde locale échoue sur le DNS de l’environnement, ce n’est pas une preuve de panne de la production.
-- Drive non synchronisé : recherche Library sans résultat et connecteur Google Drive indisponible dans cette session.
-- Prochain geste attendu : Matt désigne/autorise un opérateur avec accès **strictement READ-ONLY** à Coolify/Traefik et au catalogue de la base PostgreSQL dédiée, afin d’identifier Maintenance Mode/fallback/Host-SNI/conteneur/healthcheck/port/logs et lire ledger/roles/ACL/backup. Ensuite seulement, établir une fenêtre de vérification de stabilité. Aucun redémarrage, DNS, fallback change, migration, write, merge/deploy, courriel ou opération financière.
-- Rapport complet : [PRODUCTION_AVAILABILITY_AUDIT_2026-12-14.md](PRODUCTION_AVAILABILITY_AUDIT_2026-12-14.md).
+**NON FINALISÉ / NOT FULLY LIVE-CERTIFIED.**
+
+### Vérité GitHub / CI
+- Dépôt `takatakca/Facturations`; `main` protégée et SHA `f5d6f0302686dcbcd67dbb57a150359bf9735703`, arbre 542 entrées.
+- Checks push exact-main les plus récents : Node20/22, Chromium editor, MFA/PostgreSQL isolé, runtime DB least-privilege — tous SUCCESS. Runs : 49366429753, 49366429172, 49366429349, 49366429444.
+- PR #316 (notes) OPEN/DRAFT HEAD `51148e9520cb031741248cbd39e2269417f168cb`, 4/4 PR + 4/4 push SUCCESS. #318 (RLS prep) OPEN/DRAFT `482399481e204dd3cf07bad2ac0ddac37df9c59d`, 4/4 + 4/4. #314 diagnostics OPEN/DRAFT `c2ffa719ba15796b3f3b3f7953babab8ad736fd4`, 6/6 PR + 4/4 push. #315 calculations `30c0636624b2a662d352d6bf4514830271b1bc1a`, 4/4 + 4/4. #317 bank-credit tests `0ab8820eb3b97274ad3bc91cc0d703df6a13581a`, 4/4 + 4/4. Aucun merge n'est fait dans cette relève.
+- Ruleset #24082056 actif; required PR + checks + conversations résolues, aucun bypass; approbation requise = 0 (décision Matt encore ouverte).
+
+### Statut public — distinguer incident 503 et état actuel
+- [Run 49207464800 / job 151878926882](https://github.com/takatakca/Facturations/actions/runs/49207464800/job/151878926882) est la vérification planifiée GET-only la plus récente relevée ici, horodatée `2026-12-14T17:51:44.384Z`. `/health` et `/ready` HTTP 200, `ok=true`, TLS approuvé/certificat jusqu'au 2027-03-06, SHA annoncé par les deux routes = main complète `f5d6f0302686dcbcd67dbb57a150359bf9735703`, `releaseShaVerified=true`, `live=true`.
+- Diagnostic antérieur #314 [49290516354/job 151656446079](https://github.com/takatakca/Facturations/actions/runs/49290516354/job/151656446079) : à `12:53:31.317Z`, /health et /ready renvoyaient 503 HTML `HOSTING_SITE_NOT_AVAILABLE`, TLS valide, aucun service/build exposé. Un autre job de probe main a échoué HTTP_503 à 13:19Z. Le run de 17:51Z est postérieur et SUCCESS; la cause de la panne transitoire demeure non identifiée.
+- Depuis l'environnement courant, les requêtes directes /health et /ready ont échoué par résolution DNS locale; le navigateur Web ne rend pas l'hôte accessible. N'inverser ni invalider la preuve positive du runner, ni prétendre avoir reproduit la requête depuis cet environnement.
+
+### Ce qui bloque la certification globale
+- Issue #184 P0 reste OPEN. Coolify/DB dédiés sont non accessibles à la session; aucun relevé opérateur de la ressource, image/digest, Host/SNI, maintenance/fallback, conteneur/healthcheck, port/proxy ou logs redacted.
+- Migration lock du dépôt = 001–060; registre réel PG et statut d'application 60/60 inconnus. Grants runtime de production, rôles, vues/objets, backup chiffré/restauration isolée, OWNER/MFA, isolation inter-tenant et émission native/PDF sous rôle runtime restent non vérifiés.
+- Issue #182 P0 Drive/Git/DB toujours OPEN; Drive `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`, pas de note Drive lue ni synchronisée. #187 P1 reçus/dépenses OPEN.
+- PR #318 = préparation; pas de `ENABLE ROW LEVEL SECURITY` ni de politiques activées; couverture incomplète, vues summary non invoker-safe à la dernière lecture.
+- Documentation de main reste périmée (README migrations 001–045; DEPLOYMENT 0/46 / diagnostic ancien). Revoir les documents seulement dans les PR documentation validées; ne pas modifier main directement.
+- Garde statique a11y/CSP ne vaut pas audit WCAG complet; pas de mesure runtime performance/Lighthouse, ni certification SEO/crawlability (robots/sitemap non repérés dans l'arbre).
+
+### Prochaine décision de Matt / opérateur
+1. Autoriser un opérateur à transmettre les éléments **READ-ONLY expurgés** Coolify + DB dédiée : identité/état de ressource, image/digest/SHA, Host/SNI, Maintenance/fallback, port 3000/proxy, healthcheck/logs; ledger 001–060, rôles/grants, vues, backup chiffré et restauration isolée.
+2. Décider si main doit requérir ≥1 approbation indépendante avant fusion, puisque le ruleset actif est configuré à zéro approbation obligatoire.
+3. Aucun choix de rail Interac/banque/Stripe, aucun paiement/remboursement, émission ou email ne découle de la CI ou du check HTTP. Ces gestes nécessiteraient décision distincte et explicite.
+
+**Restrictions :** aucune écriture production/DB, migration, secret/PII, Coolify write, DNS, merge, déploiement, restart, suppression, achat, facture/commande/paiement/remboursement, email ou brouillon email. Ne pas confondre HTTP 200 ponctuel avec certification 100% LIVE.
 
 # Facturations — Relève entre agents
+
+## REPRISE LIVE — 14 décembre 2026 (prioritaire sur les états historiques ci-dessous)
+
+- **Dépôt / branche** : `takatakca/Facturations`, `main` au SHA `f5d6f0302686dcbcd67dbb57a150359bf9735703` (commit de merge #301). Source de vérité pour les branches de PR : champs `head_sha` relus sur chaque PR; ne jamais réutiliser un verdict CI d'un SHA précédent.
+- **Schéma source** : le dépôt verrouille 60 migrations (001–060). Le ledger PostgreSQL de production et l'application réelle de ces migrations sont NON VÉRIFIÉS; ne pas traduire « 60 fichiers présents » par « 60 migrations appliquées ».
+- **CI main** : les quatre workflows push les plus récents observés sont SUCCESS : runs `49231817591` (Node 20/22), `49231817595` (Chromium), `49231817598` (MFA/PostgreSQL isolé), `49231817652` (runtime least-privilege). CI ne prouve pas le déploiement.
+- **Preuve HTTPS publique — échec actuel** : workflow programmé `49207464800`, job `151471954048`, terminé FAILURE le 14 décembre à `07:34:24Z`; journal exact : `PUBLIC_PRODUCTION_HTTPS_PROOF_FAIL=HTTP_503`. L'étape échoue après la vérification de certificat/TLS. Le script exécuté sur main ne publie pas quelle route (`/health` ou `/ready`) a échoué ni si le 503 vient du proxy ou de l'application. Aucun SHA servi n'est ainsi attesté.
+- **Accès externe** : les GET via le navigateur de cette session n'ont pas fourni de réponse; le curl local a échoué `curl: (6) Could not resolve host`. Ce dernier résultat ne prouve pas un défaut DNS mondial; les runners GitHub ont résolu l'hôte et validé TLS avant leur HTTP 503. Aucun accès Coolify ni connexion à la base de production disponibles ici.
+- **PR de diagnostic** : [#314](https://github.com/takatakca/Facturations/pull/314), OPEN/DRAFT, HEAD `de45978dfd1b6919c9f3036bbc6dad6dd9390ce6`; workflows de PR terminés avec succès, mais job de preuve publique SKIPPED sur `pull_request`. Son diagnostic de route nécessite un run autorisé hors PR; ne pas déclarer que le 503 est résolu.
+- **PR de notes** : [#316](https://github.com/takatakca/Facturations/pull/316), OPEN/DRAFT sur `docs/facturations-interac-live-audit-20261214`. Le HEAD documentaire `b6d04a443f3c4c3c455858cb5d7ccfd0f55b42b5` a terminé **8/8 SUCCESS** (4 PR + 4 push, voir `WORKLOG.md`). Les cycles 2–5 sont publiés et relus dans les commentaires #316; le cycle 6 et l'inventaire des blocages sont consignés et relus dans issue #184. La présente réconciliation crée un nouveau HEAD : relire `head_sha` et suivre les 8 workflows exact-head avant toute décision. Garder OPEN/DRAFT; préserver les modifications parallèles et ne pas ouvrir de PR concurrente.
+- **Drive** : non synchronisé. Aucun outil Google Drive n'est disponible dans les connecteurs de cette session; le statut consigné dans les notes du projet est `DISABLED_BY_ADMIN / NOT_AVAILABLE / installed=false`. Ne pas prétendre à une lecture ou une écriture Drive.
+- **Prochain pas externe exact** : opérateur doit, en lecture seule et sur la seule ressource Facturations, identifier Host/SNI, la route 503, l'origine proxy/application, l'image/digest et SHA du conteneur, l'ID/heure/logs du déploiement Coolify; fournir aussi le registre réel 001–060, la preuve des privilèges runtime, puis les éléments de sauvegarde chiffrée et de restauration isolée. Ne pas redémarrer/redéployer ni exécuter de migration sur le seul constat 503. Après diagnostic, faire un run public strict sur le SHA autorisé. Le propriétaire/opérateur devra ensuite valider OWNER+MFA, parcours E2E, fiscalité/Loi 25 et accessibilité en staging.
+- **Restrictions confirmées** : aucun merge, aucun marquage Ready, aucun déploiement/restart, aucune migration ou écriture DB réelle, aucun secret/DNS, aucun appel fournisseur, facture, paiement, remboursement, achat, courriel ou commande. Facturations uniquement; ne pas toucher aux autres projets.
+- Les lignes d'état datées du 6 décembre qui suivent sont historiques et ne décrivent plus le HEAD ou le statut LIVE courant.
+
+---
 
 ## ÉTAT FACTUEL VÉRIFIÉ — 6 décembre 2026, mise à jour après PR #186
 
@@ -230,3 +264,23 @@ Faire homologuer les PR #164 et #166 et réintégrer les correctifs Stripe #169 
 Main verified at `963b8946165e0e5921bc20332bc18cdf7360e7c5`; PR #229 merged, PR #227 merged, main check-runs 10/10 success. PR #230 remains open and docs-only. Reusable receipts/expenses, bank CSV import/reconciliation and double-entry GL are now integrated in main (migrations 053–056 in source; production application not verified).
 
 A new isolated branch `feat/recurring-invoice-persistence-20261209` proposes migration 057 and an OWNER-only PostgreSQL store for recurring templates, append-only approval/pause/stop events, immutable hashed snapshots, and idempotent scheduled invoice drafts. This work does not issue invoices, send emails/reminders or trigger payments. CI is pending. The UI, quote/proposal persistence/acceptance, prepared reminders and LIVE operation remain outstanding. Never run migration 057 in production without operator backup and explicit authorization.
+
+
+## Successeur — checkpoint Interac / RLS du 14 décembre 2026, 04:20 HNE
+
+Périmètre strict : `takatakca/Facturations`. Main `f5d6f0302686dcbcd67dbb57a150359bf9735703`, non modifiée.
+
+- Inventaire statique migrations 001–060 : 58 tables avec `business_id`; 56 tables + 2 vues dans le SELECT runtime; deux tables MFA recovery hors grants runtime. Voir [RLS_TENANT_RELATION_INVENTORY_2026-12-14.md](RLS_TENANT_RELATION_INVENTORY_2026-12-14.md).
+- Aucune policy RLS n'est présente/activée dans les migrations. Les deux vues de synthèse n'ont pas `security_invoker=true`; ne pas créer/appliquer la migration 061.
+- PR #318 OPEN/DRAFT, HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd`, prépare uniquement le contexte transaction-local pour les deux stores de synthèse et les tests synthétiques A→B→A, rollback et isolation de vue. CI exacte encore en cours; revalider PR + push sur le HEAD exact.
+- Les autres stores, scripts, jobs, vues, triggers, fonctions et téléchargements doivent être inventoriés et convertis avant RLS. Aucun contexte GUC ne remplace l'authentification serveur.
+- Interac : aucun adaptateur/API/webhook ni contrat bancaire/sandbox autorisé. PR #317 reste test-only CSV/OFX; un crédit n'est pas un paiement de facture.
+- LIVE : HTTP_503 sur la dernière sonde connue; route/origine/SHA servi inconnus. Coolify/PostgreSQL/ledger/backup/restore/OWNER/MFA restent des gestes opérateur.
+
+Prochaine suite indépendante : attendre la CI exacte #318; compléter la matrice `module → relation → opération → tenant source → rôle → transaction` sur les 58 tables; préparer le futur design des vues invoker-safe et des politiques sans migration active. Opérateur : inspection READ-ONLY Coolify/DB dédiée et preuves 001–060/backup-restore. Propriétaire : confirmer institution, rail Interac, contrat, sandbox, identifiants et statut terminal. Aucun merge, déploiement, migration, paiement, remboursement, facture ou envoi externe.
+
+## Delta CI PR #318 — 14 décembre 2026, 04:42 HNE
+
+PR #318 HEAD `f9525178a57a0ee1002848a27198b47cf2bb82dd` : 4/4 PR + 4/4 push SUCCESS. Node20/22 : 737 tests, 736 pass, 0 fail, 1 skip; `npm run check` et backup/restore jetable SUCCESS. Le test A→B→A/rollback a été exécuté sur PostgreSQL jetable; tests négatifs des deux vues PASS. Backup synthétique : 59 tables / 900 lignes, SHA-256 `d2858e034d8258265e3eb9ebad7116e231b417e8112bd9ca80fffa9c7df4ad61`.
+
+Prochaine action : revalider les 8 workflows de la nouvelle tête PR #316 créée par ce delta documentaire. Ne pas fusionner #318 ni #316 sans revue indépendante. Le travail RLS complet exige encore l'inventaire module→table→opération→tenant→rôle→transaction pour toutes les 58 tables, les vues invoker-safe, les fonctions/triggers et les jobs. Aucun RLS live n'est certifié.

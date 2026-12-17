@@ -23,6 +23,12 @@ function fixture(mode) {
       calls.push({ sql, values });
       if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [] };
       assert.equal(values[0], TENANT, 'every business query is tenant-scoped');
+      if (sql === "SELECT set_config('app.business_id', $1, true) AS business_id") {
+        assert.deepEqual(values, [TENANT]);
+        assert.equal(calls.length, 2, 'tenant context must precede business queries');
+        assert.equal(calls[0].sql, 'BEGIN');
+        return { rows: [{ business_id: TENANT }] };
+      }
       if (sql.includes('facturations_staff_sessions')) {
         assert.equal(values[1], OWNER);
         return { rows: [{ id: OWNER }] };

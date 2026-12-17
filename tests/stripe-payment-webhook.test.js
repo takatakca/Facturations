@@ -428,6 +428,22 @@ test('disposable PostgreSQL: Stripe-signed payment becomes VERIFIED evidence end
         `INSERT INTO facturations_payment_evidence (business_id,issued_invoice_id,provider_key,provider_event_id,provider_transaction_id,event_type,amount_cents,currency,occurred_at,source_mode,evidence_hash,webhook_body_sha256,verification_scheme)
          VALUES ($1,$2,'SYNTHETIC_PROCESSOR','evt-y','txn-y','PAYMENT_RECEIVED',1,'CAD',now(),'SYNTHETIC_TEST',$3,$3,'STRIPE_SIGNATURE_V1')`,
         [businessId, issued.id, 'c'.repeat(64)]), error => error.code === '23514');
+
+      // A mixed summary still says VERIFIED_PROVIDER_PRESENT. It must never price a live session.
+      const lookup = { issuedInvoiceId: issued.id };
+      const verified = await summaries.getForLiveCheckout(lookup);
+      assert.equal(verified.issuedInvoiceId, issued.id);
+      await syntheticStore.ingestSynthetic({ ...lookup, event: {
+        providerKey: 'SYNTHETIC_PROCESSOR', eventId: 'evt-' + crypto.randomUUID(),
+        providerTransactionId: 'txn-' + crypto.randomUUID(), eventType: 'PAYMENT_RECEIVED',
+        amountCents: 1, currency: 'CAD', occurredAt: '2026-09-26T16:00:00.000Z',
+      } });
+      const mixed = await summaries.getByIssuedInvoice(lookup);
+      assert.equal(mixed.proofScope, 'VERIFIED_PROVIDER_PRESENT');
+      assert.equal(mixed.balanceCents, verified.balanceCents - 1);
+      await assert.rejects(summaries.getForLiveCheckout(lookup),
+        error => error.code === 'PAYMENT_SUMMARY_NOT_FOUND');
+      assert.equal((await summaries.getForLiveCheckout({ issuedInvoiceId: issued2.id })).issuedInvoiceId, issued2.id);
     } finally {
       await new Promise(resolve => server.close(resolve));
     }
@@ -436,6 +452,70 @@ test('disposable PostgreSQL: Stripe-signed payment becomes VERIFIED evidence end
   }
 });
 
+
+
+test('live Checkout query fails closed on incomplete Stripe provenance without changing ordinary reports', async () => {
+  const issuedInvoiceId = crypto.randomUUID();
+  const businessId = 'stripe-provenance-' + crypto.randomUUID();
+  const calls = [];
+  const transactions = [];
+  const client = {
+    async query(sql, params) {
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
+        transactions.push(sql);
+        return { rows: [] };
+      }
+      if (sql.includes("set_config('app.business_id'")) {
+        assert.deepEqual(params, [businessId]);
+        transactions.push('tenant');
+        return { rows: [{ business_id: businessId }] };
+      }
+      calls.push({ sql, params });
+      // A matching incomplete-provenance row is excluded by the live-only
+      // NOT EXISTS guard. Ordinary reporting keeps its unfiltered projection.
+      return sql.includes('NOT EXISTS') ? { rows: [] } : {
+        rows: [{
+          issued_invoice_id: issuedInvoiceId,
+          invoice_total_cents: '1000',
+          paid_cents: '0',
+          refunded_cents: '0',
+          net_paid_cents: '0',
+          balance_cents: '1000',
+          evidence_count: '1',
+          has_payment_evidence: true,
+          has_refund_evidence: false,
+          has_verified_provider_evidence: true,
+          financial_state: 'UNPAID',
+          proof_scope: 'VERIFIED_PROVIDER_PRESENT',
+          first_evidence_at: null,
+          last_evidence_at: null,
+        }],
+      };
+    },
+    release() { transactions.push('release'); },
+  };
+  const pool = {
+    async connect() { return client; },
+    async query() { assert.fail('tenant lookup must not query the pool directly'); },
+  };
+  const summaries = createPaymentSummaryStore({ pool, businessId });
+  const lookup = { issuedInvoiceId };
+
+  await assert.rejects(summaries.getForLiveCheckout(lookup),
+    error => error.code === 'PAYMENT_SUMMARY_NOT_FOUND');
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].params, [businessId, issuedInvoiceId]);
+  assert.match(calls[0].sql, /e\.source_mode = 'VERIFIED_PROVIDER_WEBHOOK'/);
+  assert.match(calls[0].sql, /e\.verification_scheme = 'STRIPE_SIGNATURE_V1'/);
+  assert.match(calls[0].sql, /IS NOT TRUE/);
+
+  const report = await summaries.getByIssuedInvoice(lookup);
+  assert.equal(report.evidenceCount, 1, 'ordinary reporting remains unchanged');
+  assert.equal(report.proofScope, 'VERIFIED_PROVIDER_PRESENT');
+  assert.doesNotMatch(calls[1].sql, /NOT EXISTS/,
+    'ordinary reporting does not inherit the Checkout-only exclusion');
+  assert.deepEqual(transactions, ['BEGIN', 'tenant', 'COMMIT', 'release', 'BEGIN', 'tenant', 'COMMIT', 'release']);
+});
 
 test('Stripe test-mode override accepts only explicit false livemode', () => {
   const staging = { allowTestMode: true };

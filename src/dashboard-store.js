@@ -1,5 +1,7 @@
 'use strict';
 
+const { withTenantTransaction } = require('./tenant-transaction');
+
 // Read-only backend data for a future authenticated staff dashboard. No issued-invoice
 // or revenue metrics exist yet: draft amounts must never be represented as revenue.
 class DashboardError extends Error {
@@ -26,7 +28,7 @@ function pageOptions(pageValue = '1', sizeValue = '20') {
 }
 
 function createDashboardStore({ pool, businessId }) {
-  if (!pool || typeof pool.query !== 'function') throw new Error('A dedicated PostgreSQL pool is required');
+  if (!pool || typeof pool.connect !== 'function') throw new Error('A dedicated PostgreSQL pool is required');
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.length > 200) {
     throw new Error('A dedicated business ID is required');
   }
@@ -37,7 +39,7 @@ function createDashboardStore({ pool, businessId }) {
     // Every query includes the business ID. Display the recipient name from the
     // immutable invoice snapshot: directory contact details can be stale or change
     // independently of a draft. Exclude email, address, keys and the full snapshot.
-    const result = await pool.query(
+    const result = await withTenantTransaction(pool, tenant, client => client.query(
       `SELECT d.id, d.created_at, d.snapshot->>'invoiceDate' AS invoice_date,
               d.snapshot->>'dueDate' AS due_date,
               d.snapshot->>'totalCents' AS total_cents,
@@ -49,7 +51,7 @@ function createDashboardStore({ pool, businessId }) {
         ORDER BY d.created_at DESC, d.id DESC
         LIMIT $2 OFFSET $3`,
       [tenant, pageSize, offset]
-    );
+    ));
     return {
       status: 'DRAFTS_ONLY', page, pageSize,
       drafts: result.rows.map(row => ({
@@ -67,25 +69,29 @@ function createDashboardStore({ pool, businessId }) {
 
   async function getSummary() {
     // Use PostgreSQL numeric and string output to avoid JS integer overflow. Draft
-    // totals are NOT receivables, sales, payments, or revenue.
-    const [drafts, customers] = await Promise.all([
-      pool.query(
+    // totals are NOT receivables, sales, payments, or revenue. Both reads share one
+    // transaction-local tenant context and one checked-out connection.
+    return withTenantTransaction(pool, tenant, async client => {
+      const drafts = await client.query(
         `SELECT count(*)::text AS draft_count,
                 COALESCE(sum((snapshot->>'totalCents')::numeric), 0)::text AS draft_total_cents
            FROM invoice_drafts WHERE business_id=$1 AND status='DRAFT'`,
         [tenant]
-      ),
-      pool.query('SELECT count(*)::text AS customer_count FROM invoice_customers WHERE business_id=$1', [tenant]),
-    ]);
-    return {
-      status: 'DRAFTS_ONLY', currency: 'CAD',
-      draftCount: drafts.rows[0].draft_count,
-      draftTotalCents: drafts.rows[0].draft_total_cents,
-      customerCount: customers.rows[0].customer_count,
-      issuedInvoicesAvailable: false,
-      paymentsAvailable: false,
-      revenueAvailable: false,
-    };
+      );
+      const customers = await client.query(
+        'SELECT count(*)::text AS customer_count FROM invoice_customers WHERE business_id=$1',
+        [tenant]
+      );
+      return {
+        status: 'DRAFTS_ONLY', currency: 'CAD',
+        draftCount: drafts.rows[0].draft_count,
+        draftTotalCents: drafts.rows[0].draft_total_cents,
+        customerCount: customers.rows[0].customer_count,
+        issuedInvoicesAvailable: false,
+        paymentsAvailable: false,
+        revenueAvailable: false,
+      };
+    });
   }
 
   return Object.freeze({ listDrafts, getSummary });

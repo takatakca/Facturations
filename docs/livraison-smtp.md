@@ -1,12 +1,10 @@
 # Recette du lot 3 — envoi du PDF archivé par SMTP
 
-## Appliquer le correctif
+## Préparer la recette locale
 
-Ce lot est intégré sur la branche `claude/smtp-049`, empilée sur le câblage navigateur de l’émission native (PR #191) et la migration 048 reconstruite (PR #190). Le lot 3 ajoute la migration 049 ; le fournisseur de facture est `FACTURATIONS` (renommé par la migration 050 ; `NATIVE` avant). Le patch Drive d’origine n’est plus à appliquer.
+Le lot 3 est intégré depuis la PR #192. Utiliser les migrations verrouillées du dépôt. La 047 ajoute le catalogue, la 048 reconstruit l’émission native (#190), la 049 autorise la livraison et la 050 renomme le fournisseur NATIVE en FACTURATIONS. Le SQL de la 049 est identique au lot 3 conservé dans Drive. Ce dernier référence une ancienne version de la 048. Ne pas réappliquer ce correctif historique. Voir le [rapprochement du ticket #182](https://github.com/takatakca/Facturations/issues/182#issuecomment-7604320689).
 
 ```sh
-git apply --check /chemin/FACTURATIONS-lot-3-smtp.patch
-git apply --index /chemin/FACTURATIONS-lot-3-smtp.patch
 npm ci --ignore-scripts --no-audit --no-fund
 npm run check:migrations
 npm run check:project-docs
@@ -24,7 +22,22 @@ FACTURATIONS_SMTP_TEST_RECEIPT_DIR="$receipt_parent/preuve" \
   node --test tests/smtp-delivery.integration.test.js
 ```
 
-Le répertoire `preuve` doit être nouveau. Le test crée ses propres sociétés, clients et identifiants fictifs. Il ouvre un relais authentifié en TLS sur la boucle locale et capture le message après transmission SMTP. Les paramètres du relais métier ne sont pas requis. La recette sous le rôle applicatif restreint est supportée pour l’émission depuis la décision propriétaire 2026-12-06 (option C, migration 051 ; test `tests/runtime-native-issuance.integration.test.js`). Elle reste NON supportée pour l’envoi SMTP lui-même : les gardes de livraison (034, 035, 044) verrouillent encore des tables sans UPDATE sous ce rôle et n’ont pas été revues — elles demandent leur propre décision avant toute recette d’envoi sous ce rôle.
+Le répertoire `preuve` doit être nouveau. Le test crée ses propres sociétés, clients et identifiants fictifs. Il ouvre un relais authentifié en TLS sur la boucle locale et capture le message après transmission SMTP. Les paramètres du relais métier ne sont pas requis.
+
+### Contrôle du rôle applicatif avant transport
+
+La migration 051 couvre l’émission, la reprise et la lecture du PDF. La recette avec le propriétaire de la base ne garantit pas que le rôle applicatif puisse livrer le document. Sur la base jetable à deux rôles du workflow `runtime-db-least-privilege`, lancer `node --test tests/runtime-native-issuance.integration.test.js`. Vérifier que le sous-test SMTP a réellement été exécuté. Sans les deux URL de test locales, le test est ignoré.
+
+Le sous-test reproduit deux erreurs PostgreSQL `42501` distinctes sur des verrous `FOR KEY SHARE`. Il vérifie que la base ne conserve aucune ligne de l’étape rejetée.
+
+| Étape | Garde | Table verrouillée |
+| --- | --- | --- |
+| Autorisation du PDF | 044 | `facturations_qualified_invoice_documents` |
+| Préparation de la tentative | 034 | `facturations_delivery_authorizations` |
+
+Pour isoler le second refus, le propriétaire de la base jetable prépare uniquement le prérequis fictif. Le rôle applicatif tente ensuite la préparation. Aucun transport SMTP n’est créé dans ce sous-test. Un résultat vert confirme les deux refus et l’absence d’écriture partielle. **La livraison sous ce rôle demeure bloquée.**
+
+La [décision sur la 051](RUNTIME_ISSUANCE_PRIVILEGE_DECISION_2026-12-06.md) réserve les fonctions de livraison à une décision séparée. Conserver les droits directs actuels. Après accord et revue du correctif, remplacer les deux attentes de refus par des contrôles positifs sous le rôle restreint. Conserver les tests de refus du mauvais destinataire, de non-duplication et d’intégrité du PDF. La garde 035 remplacée par la 038 concerne les reçus simulés.
 
 ## Comparer les deux fichiers indépendamment
 

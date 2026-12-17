@@ -35,6 +35,10 @@ const { attachBrowserIncidentRegister } = require('./src/browser-incident-regist
 const { createRecurringInvoiceStore } = require('./src/recurring-invoice-store');
 const { createRecurringScheduler } = require('./src/recurring-scheduler');
 const { attachBrowserRecurringInvoices } = require('./src/browser-recurring-invoices');
+const { attachBrowserPayLink } = require('./src/browser-pay-link');
+const { createStripeCheckout } = require('./src/stripe-checkout');
+const { createIssuedInvoiceRegistry } = require('./src/issued-invoice-registry');
+const { createPaymentSummaryStore } = require('./src/payment-summary-store');
 const { createQuoteStore } = require('./src/quote-store');
 const { createReportsStore } = require('./src/reports-store');
 const { attachBrowserReports } = require('./src/browser-reports');
@@ -44,6 +48,7 @@ const { createCustomerContactStore } = require('./src/customer-contact-store');
 const { createApprovalLedger } = require('./src/approval-ledger');
 const { createClientPortalAuthStore } = require('./src/client-portal-auth-store');
 const { createClientPortalReadStore } = require('./src/client-portal-read-store');
+const { resolveLanguage } = require('./src/browser-language');
 const { attachBrowserClientPortal } = require('./src/browser-client-portal');
 const { createReadinessProbe } = require('./src/readiness-probe');
 const { installGracefulShutdown } = require('./src/graceful-shutdown');
@@ -186,6 +191,17 @@ if (require.main === module) {
       origin: config.browserOrigin, businessId: config.businessId,
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, recurringStore, customerDirectory,
     });
+    if (config.stripeSecretKey && pool) {
+      // Creating a Checkout link charges nothing; the OWNER copies it. Mocked in tests only.
+      const summaryStore = createPaymentSummaryStore({ pool, businessId: config.businessId });
+      attachBrowserPayLink(server, {
+        origin: config.browserOrigin, businessId: config.businessId,
+        encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore,
+        registry: createIssuedInvoiceRegistry({ pool, businessId: config.businessId }), summaryStore,
+        checkout: createStripeCheckout({ secretKey: config.stripeSecretKey, businessId: config.businessId,
+          publicOrigin: config.browserOrigin, summaryStore, productionMode: config.productionMode }),
+      });
+    }
     if (incidentStore) attachBrowserIncidentRegister(server, {
       origin: config.browserOrigin, businessId: config.businessId,
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, incidentStore,
@@ -206,7 +222,7 @@ if (require.main === module) {
       origin: config.browserOrigin, businessId: config.businessId,
       encryptionKeyHex: config.totpEncryptionKeyHex, staffAuthStore, ledgerStore,
     });
-    attachBrowserClientPortal(server, { origin: config.browserOrigin,
+    attachBrowserClientPortal(server, { origin: config.browserOrigin, resolveLanguage,
       authStore: clientPortalAuthStore, readStore: clientPortalReadStore });
   }
   if (config.stripeWebhookSecret && pool) {

@@ -22,8 +22,15 @@ function storeWithRow(row){
     },
   };
   const pool={
-    async query(){
-      return {rows:[row]};
+    async connect(){
+      return {
+        async query(sql,args){
+          if(sql.includes("set_config('app.business_id'"))return {rows:[{business_id:args[0]}]};
+          if(['BEGIN','COMMIT','ROLLBACK'].includes(sql))return {rows:[]};
+          return {rows:[row]};
+        },
+        release(){},
+      };
     },
   };
   return createClientPortalReadStore({pool,businessId:BUSINESS,authStore});

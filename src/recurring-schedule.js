@@ -54,7 +54,8 @@ function dueOccurrences(template,asOf){
   const out=[];
   for(let n=0;n<MAX_OCCURRENCES;n+=1){
     const date=occurrenceDate(template.startDate,template.frequency,n);
-    if(date>asOf) break;
+    // A date past year 9999 sorts before many valid four-digit dates.
+    if(!DATE.test(date) || date>asOf) break;
     if(template.endDate && date>template.endDate) break;
     out.push({index:n,date,idempotencyKey:`recur:${template.id}:${date}`});
   }
@@ -66,7 +67,8 @@ function planScheduledDraft(template,occurrence){
   assertTemplate(template);
   if(template.approved!==true) throw new RangeError('Template is not approved');
   const date=occurrenceDate(template.startDate,template.frequency,occurrence.index);
-  if(date!==occurrence.date) throw new RangeError('Occurrence mismatch');
+  if(!DATE.test(date) || date!==occurrence.date) throw new RangeError('Occurrence mismatch');
+  if(template.paused===true || (template.endDate && date>template.endDate)) throw new RangeError('Inactive occurrence');
   return Object.freeze({
     idempotencyKey:`recur:${template.id}:${date}`,
     businessId:template.businessId,

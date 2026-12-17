@@ -102,7 +102,7 @@ test('HTML listing fails closed for missing, revoked, wrong or admin/bearer cred
 
 test('listing token format is validated before querying PostgreSQL', async () => {
   const store = createRecentWorkspaceStore({ businessId: 'synthetic-tenant', pool: {
-    async query() { throw Error('should never query'); },
+    async connect() { throw Error('should never query'); },
   } });
   await assert.rejects(store.list({ token: 'wrong' }), error =>
     error instanceof WorkspaceError && error.code === 'UNAUTHORIZED' && error.statusCode === 401);

@@ -8,6 +8,7 @@ const {
   planPendingMigrations,
   validateRuntimeRole,
   prepareDedicatedDatabase,
+  RLS_CONFIRMATION,
 } = require('../src/dedicated-db-migrator');
 
 const locked = [
@@ -61,4 +62,6 @@ test('explicit confirmation is required before any database access', async () =>
   await assert.rejects(prepareDedicatedDatabase({ client, confirmation: 'yes' }), code('CONFIRMATION_REQUIRED'));
   await assert.rejects(prepareDedicatedDatabase({ client, confirmation: 'APPLY_FACTURATIONS_MIGRATIONS',
     runtimeRole: 'postgres', runtimePassword: 'x'.repeat(30) }), code('RUNTIME_ROLE_INVALID'));
+  await assert.rejects(prepareDedicatedDatabase({ client, confirmation: 'APPLY_FACTURATIONS_MIGRATIONS', rlsConfirmation: 'yes' }), code('RLS_CONFIRMATION_REQUIRED'));
+  await assert.rejects(prepareDedicatedDatabase({ client, confirmation: 'APPLY_FACTURATIONS_MIGRATIONS', rlsConfirmation: RLS_CONFIRMATION }), code('RLS_RUNTIME_ROLE_REQUIRED'));
 });

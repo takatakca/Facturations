@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 const { promisify } = require('node:util');
 
 const scrypt = promisify(crypto.scrypt);
@@ -53,7 +54,7 @@ async function derive(password, salt) {
 }
 
 function createMfaRecoveryStore({ pool, businessId, totpStore }) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
@@ -79,12 +80,7 @@ function createMfaRecoveryStore({ pool, businessId, totpStore }) {
 
     const id = staffId(input.staffId);
     const verificationReference = reference(input.verificationReference);
-    const client = await pool.connect();
-    let transaction = false;
-    try {
-      await client.query('BEGIN');
-      transaction = true;
-
+    return withTenantTransaction(pool, tenant, async client => {
       const user = await client.query(
         `SELECT id,role,enabled,email_verified_at
            FROM facturations_staff_users
@@ -135,22 +131,13 @@ function createMfaRecoveryStore({ pool, businessId, totpStore }) {
         [tenant, authorization.rows[0].id]
       );
 
-      await client.query('COMMIT');
-      transaction = false;
       return Object.freeze({
         authorizationId: authorization.rows[0].id,
         staffId: id,
         token,
         expiresAt: authorization.rows[0].expires_at,
       });
-    } catch (error) {
-      if (transaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   async function redeem(input) {
@@ -164,21 +151,16 @@ function createMfaRecoveryStore({ pool, businessId, totpStore }) {
     const password = passwordValue(input.password);
     const tokenHash = digest(input.token);
 
-    const lookup = await pool.query(
-      `SELECT id,user_id
-         FROM facturations_mfa_recovery_authorizations
-        WHERE business_id=$1 AND token_hash=$2`,
-      [tenant, tokenHash]
-    );
-    if (!lookup.rows.length) {
-      throw new MfaRecoveryError('INVALID_RECOVERY_CREDENTIALS', 401);
-    }
-
-    const client = await pool.connect();
-    let transaction = false;
-    try {
-      await client.query('BEGIN');
-      transaction = true;
+    return withTenantTransaction(pool, tenant, async client => {
+      const lookup = await client.query(
+        `SELECT id,user_id
+           FROM facturations_mfa_recovery_authorizations
+          WHERE business_id=$1 AND token_hash=$2`,
+        [tenant, tokenHash]
+      );
+      if (!lookup.rows.length) {
+        throw new MfaRecoveryError('INVALID_RECOVERY_CREDENTIALS', 401);
+      }
 
       const users = await client.query(
         `SELECT id,email_normalized,role,enabled,email_verified_at,password_salt,password_hash
@@ -238,22 +220,13 @@ function createMfaRecoveryStore({ pool, businessId, totpStore }) {
         [tenant, authorization.id]
       );
 
-      await client.query('COMMIT');
-      transaction = false;
       return Object.freeze({
         authorizationId: authorization.id,
         staffId: user.id,
         secretBase32: rotated.secretBase32,
         mustActivate: true,
       });
-    } catch (error) {
-      if (transaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   return Object.freeze({ issueTrusted, redeem });

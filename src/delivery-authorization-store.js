@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { withTenantTransaction } = require('./tenant-transaction');
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -48,7 +49,7 @@ function resultOf(row) {
 }
 
 function createDeliveryAuthorizationStore({ pool, businessId, provider = 'SIMULATED_EMAIL' }) {
-  if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
+  if (!pool || typeof pool.connect !== 'function') {
     throw new TypeError('Dedicated PostgreSQL pool required');
   }
   if (typeof businessId !== 'string' || !businessId.trim() || businessId.trim().length > 200) {
@@ -64,11 +65,11 @@ function createDeliveryAuthorizationStore({ pool, businessId, provider = 'SIMULA
       throw new DeliveryAuthorizationError('INVALID_DELIVERY_AUTHORIZATION_LOOKUP');
     }
     const qualifiedDocumentId = uuid(input.qualifiedDocumentId, 'INVALID_QUALIFIED_DOCUMENT_ID');
-    const found = await pool.query(
+    const found = await withTenantTransaction(pool, tenant, client => client.query(
       `SELECT * FROM facturations_delivery_authorizations
         WHERE business_id=$1 AND qualified_document_id=$2 AND provider=$3`,
       [tenant, qualifiedDocumentId, provider]
-    );
+    ));
     if (!found.rows.length) throw new DeliveryAuthorizationError('DELIVERY_AUTHORIZATION_NOT_FOUND', 404);
     return resultOf(found.rows[0]);
   }
@@ -91,12 +92,7 @@ function createDeliveryAuthorizationStore({ pool, businessId, provider = 'SIMULA
     const expectedRecipientEmail = email(input.expectedRecipientEmail);
     const sessionHash = crypto.createHash('sha256').update(input.sessionToken, 'utf8').digest();
 
-    const client = await pool.connect();
-    let transaction = false;
-    try {
-      await client.query('BEGIN');
-      transaction = true;
-
+    return withTenantTransaction(pool, tenant, async client => {
       const owner = await client.query(
         `SELECT u.id
            FROM facturations_staff_sessions AS s
@@ -184,17 +180,8 @@ function createDeliveryAuthorizationStore({ pool, businessId, provider = 'SIMULA
         }
       }
 
-      await client.query('COMMIT');
-      transaction = false;
       return resultOf(saved);
-    } catch (error) {
-      if (transaction) {
-        try { await client.query('ROLLBACK'); } catch { /* Preserve original error. */ }
-      }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   return Object.freeze({ authorize, getByQualifiedDocument });

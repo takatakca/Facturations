@@ -23,23 +23,30 @@ test('pagination is bounded and rejects invalid forms', () => {
     assert.throws(() => pageOptions(value, '20'), error => error instanceof DashboardError && error.code === 'INVALID_PAGE');
   }
   for (const value of ['0', '-1', '51', '001', '1.2', 'abc']) {
-    assert.throws(() => pageOptions('1', value), error => error.code === 'INVALID_PAGE_SIZE');
+    assert.throws(() => pageOptions('1', value), error => error instanceof DashboardError && error.code === 'INVALID_PAGE_SIZE');
   }
 });
 
-test('read-only store always applies business scope and does not return private customer contact data', async () => {
+test('read-only store sets transaction-local tenant context on the same client for every read', async () => {
   const statements = [];
-  const pool = { async query(sql, args) {
-    statements.push({ sql, args });
-    if (sql.includes('FROM invoice_drafts AS d')) return { rows: [{
-      id: '11111111-1111-4111-8111-111111111111',
-      created_at: new Date('2026-09-20T00:00:00Z'), invoice_date: '2026-09-20', due_date: '2026-10-20',
-      total_cents: '2900', customer_name: 'Synthetic example', email: 'must-not-leak@example.test',
-    }] };
-    if (sql.includes('sum(')) return { rows: [{ draft_count: '1', draft_total_cents: '2900' }] };
-    if (sql.includes('FROM invoice_customers')) return { rows: [{ customer_count: '1' }] };
-    throw Error('Unexpected SQL');
-  } };
+  let releases = 0;
+  const client = {
+    async query(sql, args) {
+      statements.push({ sql, args });
+      if (sql.includes("set_config('app.business_id'")) return { rows: [{ business_id: args[0] }] };
+      if (sql.includes('FROM invoice_drafts AS d')) return { rows: [{
+        id: '11111111-1111-4111-8111-111111111111',
+        created_at: new Date('2026-09-20T00:00:00Z'), invoice_date: '2026-09-20', due_date: '2026-10-20',
+        total_cents: '2900', customer_name: 'Synthetic example', email: 'must-not-leak@example.test',
+      }] };
+      if (sql.includes('sum(')) return { rows: [{ draft_count: '1', draft_total_cents: '2900' }] };
+      if (sql.includes('FROM invoice_customers')) return { rows: [{ customer_count: '1' }] };
+      if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [] };
+      throw Error('Unexpected SQL');
+    },
+    release(error) { assert.equal(error, null); releases++; },
+  };
+  const pool = { async connect() { return client; } };
   const store = createDashboardStore({ pool, businessId: 'business-example' });
   const list = await store.listDrafts(pageOptions('2', '5'));
   assert.equal(list.drafts.length, 1);
@@ -50,12 +57,18 @@ test('read-only store always applies business scope and does not return private 
   assert.deepEqual(summary, { status: 'DRAFTS_ONLY', currency: 'CAD', draftCount: '1',
     draftTotalCents: '2900', customerCount: '1', issuedInvoicesAvailable: false,
     paymentsAvailable: false, revenueAvailable: false });
-  assert.equal(statements.length, 3);
-  for (const statement of statements) {
-    assert.match(statement.sql, /business_id\s*=\s*\$1/);
-    assert.equal(statement.args[0], 'business-example');
-  }
-  assert.deepEqual(statements[0].args, ['business-example', 5, 5]);
+
+  assert.equal(statements.filter(s => s.sql === 'BEGIN').length, 2);
+  assert.equal(statements.filter(s => s.sql === 'COMMIT').length, 2);
+  assert.equal(statements.filter(s => s.sql === 'ROLLBACK').length, 0);
+  const contexts = statements.filter(s => s.sql.includes("set_config('app.business_id'"));
+  assert.equal(contexts.length, 2);
+  assert.ok(contexts.every(s => s.args[0] === 'business-example'));
+  const tenantQueries = statements.filter(s => /business_id\s*=\s*\$1/.test(s.sql));
+  assert.equal(tenantQueries.length, 3);
+  assert.ok(tenantQueries.every(s => s.args[0] === 'business-example'));
+  assert.deepEqual(tenantQueries[0].args, ['business-example', 5, 5]);
+  assert.equal(releases, 2);
 });
 
 test('read APIs reject unauthorized, invalid queries, and unconfigured storage without Wave calls', async () => {

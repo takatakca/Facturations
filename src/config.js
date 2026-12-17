@@ -91,6 +91,17 @@ function loadConfig(env = process.env) {
     throw new Error('FACTURATIONS_STRIPE_ALLOW_TEST_MODE requires FACTURATIONS_STRIPE_WEBHOOK_SECRET');
   }
   const stripeAllowTestMode = rawTestMode === '1';
+  // Server-side key used ONLY to create Checkout Sessions (no charge is made by
+  // creating one). Use a restricted key (rk_) limited to Checkout Sessions write.
+  const stripeSecretKey = (env.FACTURATIONS_STRIPE_SECRET_KEY || '').trim();
+  if (stripeSecretKey) {
+    const match = /^(?:sk|rk)_(live|test)_[A-Za-z0-9]{16,}$/.exec(stripeSecretKey);
+    if (!match) throw new Error('FACTURATIONS_STRIPE_SECRET_KEY must be a Stripe secret or restricted key');
+    if (!stripeWebhookSecret) throw new Error('FACTURATIONS_STRIPE_SECRET_KEY requires FACTURATIONS_STRIPE_WEBHOOK_SECRET');
+    if (match[1] === 'test' && !stripeAllowTestMode) {
+      throw new Error('A Stripe test key requires FACTURATIONS_STRIPE_ALLOW_TEST_MODE=1 (staging only)');
+    }
+  }
   const browserOrigin = (env.FACTURATIONS_PUBLIC_ORIGIN || '').trim();
 
   // Receipt vault is optional and fail-closed. The directory must be a mounted,
@@ -186,6 +197,7 @@ function loadConfig(env = process.env) {
     integrationSecret,
     stripeWebhookSecret,
     stripeAllowTestMode,
+    stripeSecretKey,
     receiptVault,
   });
 }

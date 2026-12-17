@@ -50,7 +50,7 @@ function attachBrowserReceiptIntake(server,{origin,businessId,encryptionKeyHex,s
      !/^[a-f0-9]{64}$/i.test(encryptionKeyHex||'')||
      typeof staffAuthStore?.getSession!=='function'||
      !['findByFingerprint','recordReceipt','getReceipt'].every(k=>typeof receiptStore?.[k]==='function')||
-     typeof vault?.put!=='function'||typeof vault?.get!=='function'){
+     typeof vault?.put!=='function'||typeof vault?.getForReceipt!=='function'){
     throw new TypeError('Private receipt intake requires OWNER auth, dedicated storage and encryption');
   }
   const csrfKey=crypto.createHmac('sha256',Buffer.from(encryptionKeyHex,'hex'))
@@ -86,9 +86,10 @@ function attachBrowserReceiptIntake(server,{origin,businessId,encryptionKeyHex,s
         const evidence=preflightReceiptEvidence({businessId:tenant,bytes,filename,mimeType});
         const prior=await receiptStore.findByFingerprint(evidence.fingerprint);
         if(prior){
-          const existingBytes=vault.get({businessId:tenant,fingerprint:evidence.fingerprint});
-          if(existingBytes.length!==Number(prior.size_bytes))return deny(res,503);
-          return sendJson(res,200,{id:prior.id,duplicate:true,status:'REVIEW_REQUIRED',accountingPosted:false});
+          const existingBytes=vault.getForReceipt({businessId:tenant,receipt:prior});
+          if(prior.fingerprint!==evidence.fingerprint||!existingBytes.equals(bytes))return deny(res,503);
+          return sendJson(res,200,{id:prior.id,duplicate:true,status:'REVIEW_REQUIRED',accountingPosted:false,
+            customerMessageSent:false,paymentTriggered:false});
         }
         const stored=vault.put({businessId:tenant,fingerprint:evidence.fingerprint,bytes});
         if(typeof stored.keyId!=='string')return deny(res,503);
@@ -107,8 +108,7 @@ function attachBrowserReceiptIntake(server,{origin,businessId,encryptionKeyHex,s
         if(!UUID.test(id))return deny(res,404);
         const receipt=await receiptStore.getReceipt(id);
         if(!receipt)return deny(res,404);
-        const bytes=vault.get({businessId:tenant,fingerprint:receipt.fingerprint});
-        if(bytes.length!==Number(receipt.size_bytes))return deny(res,503);
+        const bytes=vault.getForReceipt({businessId:tenant,receipt});
         const extension=receipt.mime_type==='application/pdf'?'pdf':receipt.mime_type==='image/png'?'png':'jpg';
         res.writeHead(200,{...HEADERS,'Content-Type':receipt.mime_type,
           'Content-Length':String(bytes.length),'Content-Disposition':`attachment; filename="receipt-${receipt.id}.${extension}"`});

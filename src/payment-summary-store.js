@@ -1,5 +1,7 @@
 'use strict';
 
+const { withTenantTransaction } = require('./tenant-transaction');
+
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const STATES=new Set([
   'NO_EVIDENCE','UNPAID','PARTIALLY_PAID','PAID','OVERPAID',
@@ -50,28 +52,47 @@ function resultOf(row){
 }
 
 function createPaymentSummaryStore({pool,businessId}={}){
-  if(!pool || typeof pool.query!=='function') throw new TypeError('Dedicated PostgreSQL pool required');
+  if(!pool || typeof pool.connect!=='function' || typeof pool.query!=='function') throw new TypeError('Dedicated PostgreSQL pool required');
   if(typeof businessId!=='string' || !businessId.trim() || businessId.trim().length>200){
     throw new TypeError('Dedicated business ID required');
   }
   const tenant=businessId.trim();
 
-  async function getByIssuedInvoice(input){
+  async function readSummary(input,liveCheckout){
     if(!input || typeof input!=='object' || Array.isArray(input) ||
        Object.keys(input).join(',')!=='issuedInvoiceId'){
       throw new PaymentSummaryError('INVALID_PAYMENT_SUMMARY_LOOKUP');
     }
     const issuedInvoiceId=uuid(input.issuedInvoiceId,'INVALID_ISSUED_INVOICE_ID');
-    const found=await pool.query(
-      `SELECT * FROM facturations_payment_evidence_summary
-        WHERE business_id=$1 AND issued_invoice_id=$2`,
+    const found=await withTenantTransaction(pool,tenant,client=>client.query(
+      // A verified event can coexist with synthetic or incomplete-provenance rows.
+      // Fail closed on NULL as well as false; use the same SQL snapshot as the
+      // balance, without changing ordinary reports.
+      liveCheckout
+        ? `SELECT s.* FROM facturations_payment_evidence_summary AS s
+            WHERE s.business_id=$1 AND s.issued_invoice_id=$2
+              AND NOT EXISTS (
+                SELECT 1 FROM facturations_payment_evidence AS e
+                WHERE e.business_id=$1 AND e.issued_invoice_id=$2
+                  AND (
+                    e.source_mode = 'VERIFIED_PROVIDER_WEBHOOK'
+                    AND e.provider_key = 'STRIPE'
+                    AND e.verification_scheme = 'STRIPE_SIGNATURE_V1'
+                    AND e.webhook_body_sha256 ~ '^[a-f0-9]{64}$'
+                  ) IS NOT TRUE
+              )`
+        : `SELECT * FROM facturations_payment_evidence_summary
+            WHERE business_id=$1 AND issued_invoice_id=$2`,
       [tenant,issuedInvoiceId]
-    );
+    ));
     if(!found.rows.length) throw new PaymentSummaryError('PAYMENT_SUMMARY_NOT_FOUND',404);
     return resultOf(found.rows[0]);
   }
 
-  return Object.freeze({getByIssuedInvoice});
+  return Object.freeze({
+    getByIssuedInvoice:input=>readSummary(input,false),
+    getForLiveCheckout:input=>readSummary(input,true),
+  });
 }
 
 module.exports={createPaymentSummaryStore,PaymentSummaryError};

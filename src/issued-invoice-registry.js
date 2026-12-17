@@ -76,11 +76,11 @@ function createIssuedInvoiceRegistry({ pool, businessId }) {
       throw new IssuedInvoiceRegistryError('INVALID_ISSUED_INVOICE_LOOKUP');
     }
     const id = uuid(input.id, 'INVALID_ISSUED_INVOICE_ID');
-    const found = await pool.query(
+    const found = await withTenantTransaction(pool, tenant, client => client.query(
       `SELECT * FROM facturations_issued_invoices
         WHERE business_id=$1 AND id=$2`,
       [tenant, id]
-    );
+    ));
     if (!found.rows.length) {
       throw new IssuedInvoiceRegistryError('ISSUED_INVOICE_NOT_FOUND', 404);
     }

@@ -39,7 +39,10 @@ function auditReadStore(text) {
     if (!/p\.customer_id=\$2/.test(body) || !/d\.customer_id=\$2/.test(body)) problems.push('query not bound to the session customer on both publication and draft');
     if (!/r\.id IS NULL/.test(body)) problems.push('query does not exclude revoked publications');
     if (!/ISSUED_CONFIRMED/.test(body)) problems.push('query does not require a confirmed issued invoice');
-    if (!/\[\s*tenant\s*,\s*session\.customerId/.test(q)) problems.push('parameters do not start with tenant and session.customerId');
+    const inlineTenantCustomer = /\[\s*tenant\s*,\s*session\.customerId/.test(q);
+    const valueArrayIsTenantScoped = /\bconst\s+values\s*=\s*cursor\s*\?\s*\[\s*tenant\s*,\s*session\.customerId\s*,\s*cursor\.authorizedAt\s*,\s*cursor\.publicationId\s*\]\s*:\s*\[\s*tenant\s*,\s*session\.customerId\s*\]\s*;/s.test(text);
+    const usesBoundValues = /client\.query\([\s\S]*,\s*values\s*\)?\s*$/.test(q) && valueArrayIsTenantScoped;
+    if (!inlineTenantCustomer && !usesBoundValues) problems.push('parameters do not start with tenant and session.customerId');
   }
   if (/pool\.query\(/.test(text)) problems.push('direct pool query bypasses tenant transaction');
   const wrappedQueries = (text.match(/withTenantTransaction\(pool,tenant,client=>client\.query\(/g) || []).length;
@@ -89,4 +92,12 @@ test('detectors are not vacuous', () => {
   const good = "const UUID=/x/; async function sessionOf(t){ if(session.businessId!==tenant || !UUID.test(session.customerId)) throw 1; }\n" +
     "async function g(){ const found=await withTenantTransaction(pool,tenant,client=>client.query(\"SELECT 1 FROM p WHERE p.business_id=$1 AND p.customer_id=$2 AND d.customer_id=$2 AND r.id IS NULL AND i.status='ISSUED_CONFIRMED'\",\n [tenant,session.customerId]));\n}\n";
   assert.deepEqual(auditReadStore(good), []);
+  const goodWithBoundValues = [
+    'const UUID=/x/; async function sessionOf(t){ if(session.businessId!==tenant || !UUID.test(session.customerId)) throw 1; }',
+    'const values=cursor?[tenant,session.customerId,cursor.authorizedAt,cursor.publicationId]:[tenant,session.customerId];',
+    'async function g(){',
+    'const found=await withTenantTransaction(pool,tenant,client=>client.query(listSelect+"WHERE p.business_id=$1 AND p.customer_id=$2 AND d.customer_id=$2 AND r.id IS NULL AND i.status=\'ISSUED_CONFIRMED\'",values));',
+    '}',
+  ].join('\n');
+  assert.deepEqual(auditReadStore(goodWithBoundValues), []);
 });

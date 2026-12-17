@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto=require('node:crypto');
+const {withTenantTransaction}=require('./tenant-transaction');
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
@@ -117,7 +118,7 @@ function decodeCursor(value){
 }
 
 function createClientPortalReadStore({pool,businessId,authStore}={}){
-  if(!pool || typeof pool.query!=='function') throw new TypeError('Dedicated PostgreSQL pool required');
+  if(!pool || typeof pool.connect!=='function') throw new TypeError('Dedicated PostgreSQL pool required');
   if(typeof businessId!=='string' || !businessId.trim() || businessId.trim().length>200){
     throw new TypeError('Dedicated business ID required');
   }
@@ -169,7 +170,7 @@ function createClientPortalReadStore({pool,businessId,authStore}={}){
       'LEFT JOIN facturations_client_portal_publication_revocations r ON r.business_id=p.business_id AND r.publication_id=p.id ';
     const cursorSql=cursor?'AND (p.authorized_at,p.id)<($3::timestamptz,$4::uuid) ':'';
     const values=cursor?[tenant,session.customerId,cursor.authorizedAt,cursor.publicationId]:[tenant,session.customerId];
-    const found=await pool.query(
+    const found=await withTenantTransaction(pool,tenant,client=>client.query(
       listSelect+
       "WHERE p.business_id=$1 AND p.customer_id=$2 AND d.customer_id=$2 "+
       "AND r.id IS NULL AND i.status='ISSUED_CONFIRMED' "+
@@ -178,7 +179,7 @@ function createClientPortalReadStore({pool,businessId,authStore}={}){
       cursorSql+
       "ORDER BY p.authorized_at DESC,p.id DESC LIMIT 21",
       values
-    );
+    ));
     const pageRows=found.rows.slice(0,20);
     return Object.freeze({
       invoices:Object.freeze(pageRows.map(listInvoiceResult)),
@@ -192,7 +193,7 @@ function createClientPortalReadStore({pool,businessId,authStore}={}){
       throw new ClientPortalReadError('INVALID_PORTAL_LIST_REQUEST');
     }
     const session=await sessionOf(input.sessionToken);
-    const found=await pool.query(
+    const found=await withTenantTransaction(pool,tenant,client=>client.query(
       baseSelect+
       "WHERE p.business_id=$1 AND p.customer_id=$2 AND d.customer_id=$2 "+
       "AND r.id IS NULL AND i.status='ISSUED_CONFIRMED' "+
@@ -200,7 +201,7 @@ function createClientPortalReadStore({pool,businessId,authStore}={}){
       "AND q.content_sha256=p.qualified_document_sha256 "+
       "ORDER BY p.authorized_at DESC,p.id DESC LIMIT 100",
       [tenant,session.customerId]
-    );
+    ));
     return Object.freeze(found.rows.map(invoiceResult));
   }
 
@@ -211,7 +212,7 @@ function createClientPortalReadStore({pool,businessId,authStore}={}){
     }
     const session=await sessionOf(input.sessionToken);
     const issuedInvoiceId=uuid(input.issuedInvoiceId,'INVALID_ISSUED_INVOICE_ID');
-    const found=await pool.query(
+    const found=await withTenantTransaction(pool,tenant,client=>client.query(
       baseSelect+
       "WHERE p.business_id=$1 AND p.customer_id=$2 AND d.customer_id=$2 "+
       "AND p.issued_invoice_id=$3 AND r.id IS NULL "+
@@ -219,7 +220,7 @@ function createClientPortalReadStore({pool,businessId,authStore}={}){
       "AND q.document_kind='QUALIFIED_INVOICE_PDF' "+
       "AND q.content_sha256=p.qualified_document_sha256",
       [tenant,session.customerId,issuedInvoiceId]
-    );
+    ));
     if(!found.rows.length) throw new ClientPortalReadError('PORTAL_INVOICE_NOT_FOUND',404);
     return invoiceResult(found.rows[0]);
   }
@@ -242,7 +243,7 @@ function createClientPortalReadStore({pool,businessId,authStore}={}){
       "AND p.qualified_document_id=$3 AND r.id IS NULL "+
       "AND i.status='ISSUED_CONFIRMED' AND q.document_kind='QUALIFIED_INVOICE_PDF' "+
       "AND q.content_sha256=p.qualified_document_sha256";
-    const found=await pool.query(sql,[tenant,session.customerId,qualifiedDocumentId]);
+    const found=await withTenantTransaction(pool,tenant,client=>client.query(sql,[tenant,session.customerId,qualifiedDocumentId]));
     if(!found.rows.length) throw new ClientPortalReadError('PORTAL_PDF_NOT_FOUND',404);
     const row=found.rows[0];
     if(row.content_type!=='application/pdf' || !Buffer.isBuffer(row.pdf_bytes) ||

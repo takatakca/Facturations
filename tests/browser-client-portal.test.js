@@ -391,3 +391,45 @@ test('portal storage outages and missing invoices return localized structured er
     await new Promise(resolve=>server.close(resolve));
   }
 });
+
+
+test('client portal browser uses cursor pagination, preserves language context and rejects malformed cursors',async()=>{
+  const cursor='eyJwYWdlIjoyfQ';
+  const next='eyJwYWdlIjozfQ';
+  const seen=[];
+  const invoice={
+    issuedInvoiceId:INVOICE_ID,qualifiedDocumentId:DOCUMENT_ID,
+    officialInvoiceNumber:'FAC-PAGE-1',invoiceDate:'2026-12-01',dueDate:'2026-12-31',
+    currency:'CAD',totalCents:12500,qualifiedDocumentSha256:'a'.repeat(64),
+    publishedAt:'2026-12-14T12:00:00.000Z',
+    payment:{paidCents:0,refundedCents:0,netPaidCents:0,balanceCents:12500,financialState:'NO_EVIDENCE',proofScope:'NONE',externallyVerified:false},
+  };
+  const server=http.createServer((req,res)=>{res.writeHead(404);res.end();});
+  attachBrowserClientPortal(server,{
+    origin:ORIGIN,
+    authStore:{async redeemAccessLink(){assert.fail();},async revokeSession(){return false;}},
+    readStore:{
+      async listInvoicePage(input){seen.push(input);return {invoices:[invoice],nextCursor:next};},
+      async getInvoice(){assert.fail();},
+      async getQualifiedPdf(){assert.fail();},
+    },
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const port=server.address().port;
+  const cookie='__Host-facturations_client_session='+SESSION_TOKEN;
+  try{
+    const page=await request(port,{path:'/portal?lang=en&cursor='+cursor,headers:{Cookie:cookie}});
+    assert.equal(page.status,200);
+    assert.deepEqual(seen,[{sessionToken:SESSION_TOKEN,cursor}]);
+    const html=page.body.toString();
+    assert.match(html,/View more invoices/);
+    assert.match(html,new RegExp('/portal\\?lang=en&amp;cursor='+next));
+    assert.match(html,new RegExp('/portal\\?lang=fr&amp;cursor='+cursor));
+    assert.match(html,new RegExp('/portal\\?lang=es&amp;cursor='+cursor));
+    const malformed=await request(port,{path:'/portal?lang=en&cursor=***',headers:{Cookie:cookie}});
+    assert.equal(malformed.status,422);
+    assert.equal(seen.length,1);
+  }finally{
+    await new Promise(resolve=>server.close(resolve));
+  }
+});

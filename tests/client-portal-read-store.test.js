@@ -123,3 +123,55 @@ test('portal invoice accepts each supported financial state with a coherent proo
   const verified=storeWithRow(invoiceRow({financial_state:'PAID',proof_scope:'VERIFIED_PROVIDER_PRESENT',has_verified_provider_evidence:true}));
   assert.equal((await verified.getInvoice({sessionToken:SESSION,issuedInvoiceId:'33333333-3333-4333-8333-333333333333'})).payment.externallyVerified,true);
 });
+
+
+test('browser invoice page uses a minimal snapshot projection and stable cursor pagination',async()=>{
+  const calls=[];
+  const rows=Array.from({length:21},(_,i)=>({
+    publication_id:'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),
+    issued_invoice_id:'10000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),
+    qualified_document_id:'20000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),
+    qualified_document_sha256:'a'.repeat(64),
+    authorized_at:new Date(Date.UTC(2026,11,14,12,0,0)-i*1000),
+    official_invoice_number:'FAC-PAGE-'+String(i+1),
+    invoice_date:'2026-12-01',
+    due_date:'2026-12-31',
+    currency:'CAD',
+    total_cents:String(10000+i),
+    paid_cents:'0',refunded_cents:'0',net_paid_cents:'0',balance_cents:String(10000+i),
+    financial_state:'NO_EVIDENCE',proof_scope:'NONE',has_verified_provider_evidence:false,
+  }));
+  const authStore={async getSession(token){assert.equal(token,SESSION);return {businessId:BUSINESS,customerId:CUSTOMER};}};
+  const pool={async query(sql,values){calls.push({sql,values});return {rows};}};
+  const store=createClientPortalReadStore({pool,businessId:BUSINESS,authStore});
+
+  const first=await store.listInvoicePage({sessionToken:SESSION,cursor:null});
+  assert.equal(first.invoices.length,20);
+  assert.ok(first.nextCursor);
+  assert.equal(first.invoices[0].totalCents,10000);
+  assert.ok(calls[0].sql.includes("issued_snapshot->>'invoiceDate'"));
+  assert.ok(calls[0].sql.includes('LIMIT 21'));
+  assert.ok(!calls[0].sql.includes('i.issued_snapshot,'));
+  assert.deepEqual(calls[0].values,[BUSINESS,CUSTOMER]);
+
+  const second=await store.listInvoicePage({sessionToken:SESSION,cursor:first.nextCursor});
+  assert.equal(second.invoices.length,20);
+  assert.ok(calls[1].sql.includes('(p.authorized_at,p.id)<($3::timestamptz,$4::uuid)'));
+  assert.deepEqual(calls[1].values,[
+    BUSINESS,CUSTOMER,
+    rows[19].authorized_at.toISOString(),
+    rows[19].publication_id,
+  ]);
+});
+
+test('browser invoice pagination rejects malformed cursors before issuing a listing query',async()=>{
+  let queries=0;
+  const authStore={async getSession(){return {businessId:BUSINESS,customerId:CUSTOMER};}};
+  const pool={async query(){queries++;return {rows:[]};}};
+  const store=createClientPortalReadStore({pool,businessId:BUSINESS,authStore});
+  await assert.rejects(
+    store.listInvoicePage({sessionToken:SESSION,cursor:'***not-a-cursor***'}),
+    error=>error instanceof ClientPortalReadError && error.code==='INVALID_PORTAL_CURSOR',
+  );
+  assert.equal(queries,0);
+});

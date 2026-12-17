@@ -33,10 +33,10 @@ for (const lang of ['fr', 'en', 'es']) {
   const pages = {
     access: renderAccess(lang, 'T'.repeat(43)),
     signedOut: renderSignedOut(lang),
-    list: renderList([invoice], lang),
+    list: renderList({invoices:[invoice],nextCursor:'eyJwYWdlIjoyfQ'}, lang),
     detail: renderDetail(invoice, lang),
     bank: renderBankPage({ data: bankData, lang, csrf: 'C'.repeat(43),
-      importSummary: { accepted: 3, rejected: 1, persisted: 2 }, duplicate: false }),
+      importSummary: { accepted: 3, rejected: 1, persisted: 2 }, resultKind: 'IMPORT_CREATED' }),
   };
   for (const [name, html] of Object.entries(pages)) {
     for (const width of [320, 375, 768, 1024]) {
@@ -190,9 +190,9 @@ async function cdpPage(binary, html, label) {
   }
 }
 async function checkKeyboardFocus(binary) {
-  const portal=renderList([invoice],'fr');
+  const portal=renderList({invoices:[invoice],nextCursor:'eyJwYWdlIjoyfQ'},'fr');
   const bank=renderBankPage({data:bankData,lang:'fr',csrf:'C'.repeat(43),
-    importSummary:{accepted:3,rejected:1,persisted:2},duplicate:false});
+    importSummary:{accepted:3,rejected:1,persisted:2},resultKind:'IMPORT_CREATED'});
   const portalCount=await cdpPage(binary,portal,'portal-list');
   const bankCount=await cdpPage(binary,bank,'banking');
   console.log('PASS: native Chromium Tab order and visible keyboard focus ('+portalCount+' portal targets, '+bankCount+' banking targets)');

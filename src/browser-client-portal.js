@@ -32,7 +32,7 @@ const COPY=Object.freeze({
     signedOutText:'Utilisez le lien privé reçu pour accéder à vos factures. Aucun numéro de facture ne permet de contourner la connexion.',
     invoices:'Factures publiées', empty:'Aucune facture publiée pour le moment.',
     number:'Facture', date:'Date', due:'Échéance', total:'Total', balance:'Solde',
-    state:'État financier', proof:'Portée de preuve', details:'Voir les détails',
+    state:'État financier', proof:'Portée de preuve', details:'Voir les détails', more:'Voir plus de factures',
     paid:'Payé', refunded:'Remboursé', net:'Net payé', published:'Publiée',
     pdf:'Voir le PDF officiel', back:'Retour aux factures', logout:'Se déconnecter',
     proofSynthetic:'Les données financières affichées proviennent uniquement de preuves de test synthétiques.',
@@ -58,7 +58,7 @@ const COPY=Object.freeze({
     signedOutText:'Use the private link you received to access your invoices. An invoice number alone never bypasses sign-in.',
     invoices:'Published invoices', empty:'No published invoices yet.',
     number:'Invoice', date:'Date', due:'Due', total:'Total', balance:'Balance',
-    state:'Financial status', proof:'Evidence scope', details:'View details',
+    state:'Financial status', proof:'Evidence scope', details:'View details', more:'View more invoices',
     paid:'Paid', refunded:'Refunded', net:'Net paid', published:'Published',
     pdf:'View official PDF', back:'Back to invoices', logout:'Sign out',
     proofSynthetic:'Financial data shown here comes only from synthetic test evidence.',
@@ -84,7 +84,7 @@ const COPY=Object.freeze({
     signedOutText:'Utilice el enlace privado que recibió para acceder a sus facturas. Un número de factura por sí solo nunca permite eludir el inicio de sesión.',
     invoices:'Facturas publicadas', empty:'Aún no hay facturas publicadas.',
     number:'Factura', date:'Fecha', due:'Vencimiento', total:'Total', balance:'Saldo',
-    state:'Estado financiero', proof:'Alcance de la prueba', details:'Ver los detalles',
+    state:'Estado financiero', proof:'Alcance de la prueba', details:'Ver los detalles', more:'Ver más facturas',
     paid:'Pagado', refunded:'Reembolsado', net:'Neto pagado', published:'Publicada',
     pdf:'Ver el PDF oficial', back:'Volver a las facturas', logout:'Cerrar sesión',
     proofSynthetic:'Los datos financieros mostrados provienen únicamente de pruebas sintéticas de ensayo.',
@@ -124,6 +124,15 @@ function languageOf(url){
   if([...url.searchParams.keys()].some(key=>key!=='lang') || url.searchParams.getAll('lang').length>1) return null;
   const language=url.searchParams.get('lang')??'fr';
   return Object.hasOwn(COPY,language)?language:null;
+}
+function portalListQuery(url){
+  if([...url.searchParams.keys()].some(key=>!['lang','cursor'].includes(key)) ||
+     url.searchParams.getAll('lang').length>1 || url.searchParams.getAll('cursor').length>1) return null;
+  const language=url.searchParams.get('lang')??'fr';
+  if(!Object.hasOwn(COPY,language)) return null;
+  const cursor=url.searchParams.get('cursor');
+  if(cursor!==null && (cursor.length<1 || cursor.length>512 || !/^[A-Za-z0-9_-]+$/u.test(cursor))) return null;
+  return Object.freeze({language,cursor});
 }
 function languageWithToken(url){
   if([...url.searchParams.keys()].some(key=>!['lang','token'].includes(key)) ||
@@ -200,15 +209,20 @@ function statusView(payment,language){
   if(!label || !className) throw new TypeError('Unsupported financial state');
   return Object.freeze({label,className});
 }
-function renderList(invoices,language){
+function renderList(input,language,currentCursor=null){
   const t=COPY[language];
+  const pageData=Array.isArray(input)?{invoices:input,nextCursor:null}:input;
+  if(!pageData || !Array.isArray(pageData.invoices)) throw new TypeError('Portal invoice page required');
+  const invoices=pageData.invoices;
   const cards=invoices.map(item=>{
     const status=statusView(item.payment,language);
     const headingId='invoice-'+String(item.issuedInvoiceId).replace(/[^A-Za-z0-9_-]/g,'');
     const invoiceLabel=t.number+' '+item.officialInvoiceNumber;
     return `<article class="card" aria-labelledby="${escapeHtml(headingId)}"><div class="row"><div><h3 id="${escapeHtml(headingId)}" class="number">${escapeHtml(invoiceLabel)}</h3><div class="muted">${escapeHtml(t.date)}: ${escapeHtml(item.invoiceDate)} · ${escapeHtml(t.due)}: ${escapeHtml(item.dueDate)}</div></div><div class="money">${escapeHtml(money(item.totalCents,language))}</div></div><dl class="grid"><div class="metric"><dt>${escapeHtml(t.state)}</dt><dd><span class="status ${status.className}">${escapeHtml(status.label)}</span></dd></div><div class="metric"><dt>${escapeHtml(t.balance)}</dt><dd>${escapeHtml(money(item.payment.balanceCents,language))}</dd></div></dl><p class="notice" role="note">${escapeHtml(proofNotice(item.payment,language))}</p><a class="button secondary" href="/portal/invoices/${encodeURIComponent(item.issuedInvoiceId)}?lang=${language}">${escapeHtml(t.details+': '+invoiceLabel)}</a></article>`;
   }).join('');
-  return page(language,t.welcome,`<section aria-labelledby="published-title"><h2 id="published-title">${escapeHtml(t.invoices)}</h2><div class="cards">${cards||`<div class="panel empty">${escapeHtml(t.empty)}</div>`}</div></section><div class="actions"><form method="post" action="/portal/logout?lang=${language}"><button class="secondary" type="submit">${escapeHtml(t.logout)}</button></form></div>`);
+  const next=pageData.nextCursor?`<p class="actions"><a class="button secondary" rel="next" href="/portal?lang=${language}&amp;cursor=${encodeURIComponent(pageData.nextCursor)}">${escapeHtml(t.more)}</a></p>`:'';
+  const hrefFor=code=>'/portal?lang='+code+(currentCursor?'&cursor='+encodeURIComponent(currentCursor):'');
+  return page(language,t.welcome,`<section aria-labelledby="published-title"><h2 id="published-title">${escapeHtml(t.invoices)}</h2><div class="cards">${cards||`<div class="panel empty">${escapeHtml(t.empty)}</div>`}</div>${next}</section><div class="actions"><form method="post" action="/portal/logout?lang=${language}"><button class="secondary" type="submit">${escapeHtml(t.logout)}</button></form></div>`,hrefFor);
 }
 function renderDetail(item,language){
   const t=COPY[language];
@@ -248,7 +262,7 @@ function attachBrowserClientPortal(server,{origin,authStore,readStore}={}){
      typeof origin!=='string' || !/^https:\/\//u.test(origin) || new URL(origin).origin!==origin ||
      !authStore || typeof authStore.redeemAccessLink!=='function' ||
      typeof authStore.revokeSession!=='function' ||
-     !readStore || typeof readStore.listInvoices!=='function' ||
+     !readStore || (typeof readStore.listInvoicePage!=='function' && typeof readStore.listInvoices!=='function') ||
      typeof readStore.getInvoice!=='function' || typeof readStore.getQualifiedPdf!=='function'){
     throw new TypeError('HTTPS client portal dependencies required');
   }
@@ -278,7 +292,8 @@ function attachBrowserClientPortal(server,{origin,authStore,readStore}={}){
       return reply(response,200,{'Content-Type':'text/html; charset=utf-8'},renderAccess(parsed.language,parsed.token));
     }
 
-    const language=languageOf(url);
+    const listQuery=portalRoute?portalListQuery(url):null;
+    const language=portalRoute?listQuery?.language:languageOf(url);
     if(!language) return reply(response,422,{'Content-Type':'text/html; charset=utf-8'},renderError(hint,'invalid'));
 
     if(accessRoute){
@@ -324,8 +339,10 @@ function attachBrowserClientPortal(server,{origin,authStore,readStore}={}){
 
     try{
       if(portalRoute){
-        const invoices=await readStore.listInvoices({sessionToken});
-        return reply(response,200,{'Content-Type':'text/html; charset=utf-8'},renderList(invoices,language));
+        const pageResult=typeof readStore.listInvoicePage==='function'
+          ? await readStore.listInvoicePage({sessionToken,cursor:listQuery.cursor})
+          : {invoices:await readStore.listInvoices({sessionToken}),nextCursor:null};
+        return reply(response,200,{'Content-Type':'text/html; charset=utf-8'},renderList(pageResult,language,listQuery.cursor));
       }
       if(invoiceMatch){
         const invoice=await readStore.getInvoice({sessionToken,issuedInvoiceId:invoiceMatch[1]});

@@ -109,23 +109,39 @@ function safeNetworkErrorCode(error) {
   return /^[A-Z0-9_]{2,50}$/.test(value) ? value : 'NETWORK_ERROR';
 }
 
-function probeRoute(path, expectedSha) {
+function probeRoute(path, expectedSha, { requestImpl = https.request, deadlineMs = TIMEOUT_MS } = {}) {
   if (!PATHS.includes(path)) return Promise.resolve({ path: 'not-allowed', errorCode: 'PATH_NOT_ALLOWED' });
   return new Promise(resolve => {
     let settled = false;
+    const started = performance.now();
+    const elapsed = () => Math.round(performance.now() - started);
+    const timingMs = { lookup: null, tcp: null, tls: null, headers: null };
+    let waitingFor = 'socket';
     const finish = result => {
       if (settled) return;
       settled = true;
-      resolve(result);
+      clearTimeout(deadline);
+      resolve({ ...result, waitingFor: result.errorCode ? waitingFor : null,
+        timingMs: { ...timingMs, total: elapsed() } });
     };
     let request;
+    const timeout = () => {
+      if (settled) return;
+      finish({ path, errorCode: 'REQUEST_TIMEOUT' });
+      request.destroy();
+    };
+    // A socket idle timeout alone does not bound name resolution or the handshake.
+    const deadline = setTimeout(timeout, deadlineMs);
     try {
-      request = https.request(new URL(path, ORIGIN), {
+      request = requestImpl(new URL(path, ORIGIN), {
         method: 'GET',
         rejectUnauthorized: true,
+        agent: false,
         timeout: TIMEOUT_MS,
         headers: { Accept: 'application/json', 'Cache-Control': 'no-store' },
       }, response => {
+        timingMs.headers = elapsed();
+        waitingFor = 'body';
         const chunks = [];
         let size = 0;
         const tlsAuthorized = response.socket?.authorized === true;
@@ -156,7 +172,24 @@ function probeRoute(path, expectedSha) {
       finish({ path, errorCode: 'REQUEST_INIT_FAILED' });
       return;
     }
-    request.on('timeout', () => request.destroy(Object.assign(new Error('timeout'), { code: 'REQUEST_TIMEOUT' })));
+    request.once('socket', socket => {
+      waitingFor = 'lookup';
+      socket.on('lookup', error => {
+        if (!error && timingMs.lookup === null) {
+          timingMs.lookup = elapsed();
+          waitingFor = 'tcp';
+        }
+      });
+      socket.once('connect', () => {
+        timingMs.tcp = elapsed();
+        waitingFor = 'tls';
+      });
+      socket.once('secureConnect', () => {
+        timingMs.tls = elapsed();
+        waitingFor = 'headers';
+      });
+    });
+    request.on('timeout', timeout);
     request.on('error', error => finish({ path, errorCode: safeNetworkErrorCode(error) }));
     request.end();
   });
@@ -200,5 +233,6 @@ module.exports = {
   classifyBody,
   summarizeResponse,
   safeNetworkErrorCode,
+  probeRoute,
   run,
 };

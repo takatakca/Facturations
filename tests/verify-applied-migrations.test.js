@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { connectionOptions, verifyAppliedMigrations } = require('../scripts/verify-applied-migrations');
+const { connectionOptions, verifyAppliedMigrations, ledgerSummary } = require('../scripts/verify-applied-migrations');
 
 test('operator connection uses verified TLS off loopback and rejects ambiguous targets', () => {
   const remote = 'postgresql://owner:synthetic@example.test/dedicated';
@@ -39,4 +39,28 @@ test('the operator check always ends a failed read with a rollback', async () =>
   assert.equal(calls[0], 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   assert.ok(calls.slice(1, -1).every(sql => /^(SET LOCAL|SELECT) /.test(sql)));
   assert.equal(calls.at(-1), 'ROLLBACK');
+});
+
+test('ledger counters separate a clean prefix, a gap, and a malformed or excessive sample', () => {
+  const { migrations } = require('../scripts/verify-migration-integrity').verifyMigrationIntegrity();
+  const rows = migrations.map(m => ({
+    sequence: m.sequence, filename: m.file, git_blob_sha1: m.sha1, state: 'APPLIED', dated: true,
+  }));
+  const n = rows.length;
+  const summary = input => ledgerSummary(migrations, input);
+  const clean = length => ({
+    observed: length, capped: false, verifiedPrefix: length, gaps: 0,
+    duplicates: 0, outOfRange: 0, wrongName: 0, wrongHash: 0, notApplied: 0, invalidDate: 0,
+  });
+  for (let length = 0; length <= n; length++) {
+    assert.deepEqual(summary(rows.slice(0, length)), clean(length));
+  }
+  const gap = rows.filter(row => row.sequence !== 47);
+  assert.deepEqual(summary(gap), { ...clean(n - 1), verifiedPrefix: 46, gaps: 1 });
+  const partial = rows.slice(0, n - 1);
+  partial[1] = { ...partial[1], dated: false };
+  assert.deepEqual(summary(partial), { ...clean(n - 1), verifiedPrefix: 1, invalidDate: 1 });
+  const capped = { ...clean(n), observed: n + 1, capped: true };
+  assert.deepEqual(summary([...rows, rows.at(-1)]), { ...capped, duplicates: 1 });
+  assert.deepEqual(summary([...rows, { ...rows.at(-1), sequence: n + 1 }]), { ...capped, outOfRange: 1 });
 });
